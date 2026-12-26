@@ -1,0 +1,4 @@
+deploy|Deploy|build,test
+build|Build|
+test|Test|build
+docs|Docs|

@@ -48,3 +48,24 @@ V21/V22 explicitly optional. Update both guides and optional dict skill profile;
 verify examples and preserve prior docs/skill editions. Distinguish synthetic
 indexed map benchmark and app workload from prototype memory experiments;
 entry cap is not global quota. Never infer universal token or timing wins.
+v0.2.1 example-only release: reverify unchanged compiler and skill hashes,
+include original dependency planner author manifest unchanged and separate
+synthetic public smoke manifest. Preserve first-pass no-test/freeze, raw
+functional/stress outputs and exact scope of no repairs. Report loaded task,
+skill and profile proxy counts separately; don't infer billing/speed.
+Warm-session aggregate reports must distinguish raw vs public-spec
+adjudicated correctness, source vs newly delivered context, and inclusion
+sensitivity to build instructions; retain historical compiler provenance and
+study limitations. Publish approved aggregate artifacts only, no private logs.
+
+Final package verification: clean locked source suite 436 passed + one
+inherited ignored, exact v0.2.1 clean rebuild SHA-256
+9EDD3EAF88DE1D63777D896ECF860E98520AF3C0E5865F7F1C7E56BE9A6B0619
+differs from unchanged shipped 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50
+due to build provenance/path; no bit-identical claim. Packaged 15 project
+builds, 89 public native cases, eight stdlib and both skill starters pass.
+Planner separate tests/public.project 9/9: forward, empty, Unicode/repeated
+deps, invalid priority, duplicate, missing, cycle, capacity, args. Native
+forward stdout OK|4 build,test,deploy,docs. Output file exact bytes without
+trailing LF; repeat returns exit3 with existing file unchanged. Original
+author manifest/source preserved, public fixtures separate.

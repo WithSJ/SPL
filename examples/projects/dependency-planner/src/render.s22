@@ -1,0 +1,12 @@
+module render
+import d src/domain.s22
+export fail text -> text
+export pair text text -> text
+export detail text text -> text
+export plan [d.Task] -> text
+fail code = text.concat "ERROR:" code
+pair left right = text.concat left text.concat ":" right
+detail code value = self.pair self.fail code value
+row t = text.join [d.id_of t d.label_of t] "|"
+header chosen = text.concat "OK|" text.from_i64 len chosen
+plan chosen = text.join vec.concat [self.header chosen] map chosen self.row it "\n"

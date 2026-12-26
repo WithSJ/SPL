@@ -1,0 +1,21 @@
+module parse
+import d src/domain.s22
+export trimmed_lines text -> [text]
+export first_malformed [text] -> opt i64
+export tasks [text] -> [d.Task]
+# One element per physical line, blanks kept, so index + 1 is the line number.
+trimmed_lines input = map text.split input "\n" text.trim_ascii it
+bad_id key = or text.eq key "" text.contains key ","
+bad_list items = or > len items 16 any items text.eq text.trim_ascii it ""
+bad_deps list = and not text.eq list "" self.bad_list text.split list ","
+bad_parts key name list = or self.bad_id key or text.eq name "" self.bad_deps list
+bad_fields fields = or != len fields 3 self.bad_parts text.trim_ascii at fields 0 text.trim_ascii at fields 1 text.trim_ascii at fields 2
+# The byte bound is tested before any field split; blank rows are never malformed.
+bad_row row = or > text.bytes row 4096 self.bad_fields text.split row "|"
+malformed row = and not text.eq row "" self.bad_row row
+first_malformed rows = opt.match vec.find_index rows self.malformed it opt.some + it 1 opt.none
+# Construction below is only reached after first_malformed returned none.
+normal list = text.join map text.split list "," text.trim_ascii it ","
+from_fields fields = d.make text.trim_ascii at fields 0 text.trim_ascii at fields 1 self.normal text.trim_ascii at fields 2
+from_row row = self.from_fields text.split row "|"
+tasks rows = map keep rows not text.eq it "" self.from_row it

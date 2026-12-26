@@ -1,0 +1,10 @@
+module planner
+import d src/domain.s22
+export ready dict d.Task d.Task -> bool
+export order [d.Task] -> [d.Task]
+# The completed-task dictionary keeps insertion order, so its values are the plan.
+ready done t = and not dict.has done d.id_of t all d.deps_of t dict.has done it
+step tasks done = opt.match vec.find tasks self.ready done it dict.set done d.id_of it it done
+# At most one step per task; fewer completions than steps taken means the graph stalled.
+complete tasks = vec.fold_until vec.range 0 len tasks dict.empty len tasks < dict.len acc it self.step tasks acc
+order tasks = dict.values self.complete tasks

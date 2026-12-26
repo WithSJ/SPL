@@ -1,5 +1,5 @@
 # SPL — Human Guide
-**Short Programming Language | V20 canonical + verified refinement | v0.2.0 prerelease | documentation revision 6 | 27 December 2026**
+**Short Programming Language | V20 canonical + verified refinement | v0.2.1 examples / v0.2.0 compiler | documentation revision 7 | 27 December 2026**
 
 > **SPL is pronounced “Spell.”** Think of an AI program as a spell: the AI casts it, the compiler checks it, and the machine executes it. “The Spell Language for AI” describes the vision. The formal language name remains SPL.
 
@@ -40,7 +40,7 @@ V20 is always selected explicitly; project commands use the manifest dialect.
 
 Use the release package (with explicit V20 dialect):
 
-Release package: SPL-Windows-v0.2.0.zip. Verify its checksum from the published release manifest.
+Release package: SPL-Windows-v0.2.1.zip. Verify its checksum from the published release manifest.
 
 Prerelease compiler SHA-256: 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50
 
@@ -323,7 +323,7 @@ proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
 Deliberate performance tradeoff, not improved token compression. See
 [toolkit benchmark](../benchmarks/SKILL_TOOLKIT.md) for both versions.
 
-## v0.2.0 experimental prerelease: optional SPL22 dictionaries
+## Historical v0.2.0 experimental prerelease: optional SPL22 dictionaries
 
 SPL20 remains the recommended canonical dialect; SPL21 remains optional
 compact experimental syntax. SPL22 is a new explicitly selected canonical
@@ -382,3 +382,52 @@ minimal Python29.43 ms; 16000 79.71 /30.66 /28.55 /45.97 ms. Modest
 cohort. Validate/filter within noise compared to vector. Main benefit
 source simplification, not universal runtime or token savings. Prior
 v0.1.2 source and evidence retained. See ../benchmarks/DICT22.md.
+
+## v0.2.1 example-only prerelease update
+
+Compiler and language semantics unchanged from v0.2.0: exact SPL22 compiler
+SHA-256 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+The optional SPL22 dialect and v0.2.0 skill remain unchanged; prefer explicitly
+selected V20 unless the project needs dictionaries or requests V21/V22.
+Internal CLI remains 0.1.0, distribution tag v0.2.1.
+
+A new offline dependency planner example (source examples/projects/dependency-planner,
+Windows package projects/dependency-planner) demonstrates a larger application
+authored with the real project-local SPL skill by Claude Opus 5.6 high.
+Original first draft frozen before any test: 7 meaningful modules, 39 functions,
+4,786 source bytes. Independent 61 datasets: 122/122 raw functional stdout/file
+checks, 42/42 stress timed exact outputs, zero source repairs. Native build
+1129.968 ms, measured run medians 9.314–17.056 ms; no matched baseline for
+this example or universal performance claim.
+
+This offline planner emits a deterministic dependency plan only. It does not
+execute tasks or commands. From its project root, with $spl set to the absolute
+release compiler path:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project build
+& $spl --refine project test tests/public.project
+.\build\planner.exe --input fixtures/forward.txt --
+```
+The original author spl.project has no test cases; the separate public smoke
+manifest adds a synthetic deterministic plan fixture without altering original
+source. Build in fresh output location. Read application spec/manifest for
+actual bounds and outputs. [Application evidence](../benchmarks/DEPENDENCY_PLANNER.md).
+
+Token proxies o200k_base/cl100k_base: source 1210/1202, manifest22/22,
+task1087/1086, whole skill1340/1345 plus five profiles2396/2390. Source
+compactness is distinct from loaded references and actual provider costs.
+
+New public aggregate retained-session study (historical v0.1.0 R4 compiler):
+five sequential independent tasks, one retained GPT-6.2-Astra high author per
+language, no future tasks/feedback or compiler before drafts frozen. Source
++config o200k SPL2549 vs Rust6156/Python4374 (-58.6%/-41.7%). Newly delivered
+docs+program totals SPL7388/Rust7598/Python5816 (-2.76% vs Rust, +27.0% vs
+Python). Including author build/readme output SPL8119 vs Rust8113/Python6256,
+essentially tied with Rust, higher than Python. Raw correctness SPL126/126,
+Rust/Python116/126 each; after public-spec diagnostic adjudication
+126/126 each (raw row-limit diagnostic-text discrepancy retained, no repairs).
+One author per arm/fixed sequence; no API billing/cache telemetry, matched
+runtime comparison or universal causal learning claim.
+[Warm-session aggregate report](../benchmarks/WARM_SESSION_REPORT.md).

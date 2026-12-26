@@ -1,0 +1,41 @@
+spl-project 1
+dialect spl22
+entry src/main.s22
+output build/public-test.exe
+test forward
+input fixtures/forward.txt
+stdout fixtures/forward.expected.txt
+end
+test empty
+input fixtures/empty.txt
+stdout fixtures/empty.expected.txt
+end
+test unicode
+input fixtures/unicode.txt
+stdout fixtures/unicode.expected.txt
+end
+test invalid_priority
+input fixtures/invalid_priority.txt
+stdout fixtures/invalid_priority.expected.txt
+end
+test duplicate
+input fixtures/duplicate.txt
+stdout fixtures/duplicate.expected.txt
+end
+test missing
+input fixtures/missing.txt
+stdout fixtures/missing.expected.txt
+end
+test cycle
+input fixtures/cycle.txt
+stdout fixtures/cycle.expected.txt
+end
+test capacity
+input fixtures/capacity.txt
+stdout fixtures/capacity.expected.txt
+end
+test args
+input fixtures/args.txt
+arg not-a-task
+stdout fixtures/args.expected.txt
+end

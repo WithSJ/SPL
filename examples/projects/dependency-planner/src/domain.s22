@@ -1,0 +1,12 @@
+module domain
+# Nominal task. deps holds trimmed dependency IDs joined by commas; IDs never contain commas.
+record Task id text label text deps text
+export record Task
+export make text text text -> Task
+export id_of Task -> text
+export label_of Task -> text
+export deps_of Task -> [text]
+make key name list = Task.new key name list
+id_of t = Task.id t
+label_of t = Task.label t
+deps_of t = if text.eq Task.deps t "" [] text.split Task.deps t ","

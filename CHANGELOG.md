@@ -1,3 +1,66 @@
+# SPL v0.2.1 - example-only prerelease update
+
+Compiler and language semantics unchanged from v0.2.0: exact SPL22 compiler
+SHA-256 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+The optional SPL22 dialect and v0.2.0 skill remain unchanged; prefer explicitly
+selected V20 unless the project needs dictionaries or requests V21/V22.
+Internal CLI remains 0.1.0, distribution tag v0.2.1.
+
+A new offline dependency planner example (source examples/projects/dependency-planner,
+Windows package projects/dependency-planner) demonstrates a larger application
+authored with the real project-local SPL skill by Claude Opus 5.6 high.
+Original first draft frozen before any test: 7 meaningful modules, 39 functions,
+4,786 source bytes. Independent 61 datasets: 122/122 raw functional stdout/file
+checks, 42/42 stress timed exact outputs, zero source repairs. Native build
+1129.968 ms, measured run medians 9.314–17.056 ms; no matched baseline for
+this example or universal performance claim.
+
+This offline planner emits a deterministic dependency plan only. It does not
+execute tasks or commands. From its project root, with $spl set to the absolute
+release compiler path:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project build
+& $spl --refine project test tests/public.project
+.\build\planner.exe --input fixtures/forward.txt --
+```
+The original author spl.project has no test cases; the separate public smoke
+manifest adds a synthetic deterministic plan fixture without altering original
+source. Build in fresh output location. Read application spec/manifest for
+actual bounds and outputs. [Application evidence](benchmarks/DEPENDENCY_PLANNER.md).
+
+Token proxies o200k_base/cl100k_base: source 1210/1202, manifest22/22,
+task1087/1086, whole skill1340/1345 plus five profiles2396/2390. Source
+compactness is distinct from loaded references and actual provider costs.
+
+New public aggregate retained-session study (historical v0.1.0 R4 compiler):
+five sequential independent tasks, one retained GPT-6.2-Astra high author per
+language, no future tasks/feedback or compiler before drafts frozen. Source
++config o200k SPL2549 vs Rust6156/Python4374 (-58.6%/-41.7%). Newly delivered
+docs+program totals SPL7388/Rust7598/Python5816 (-2.76% vs Rust, +27.0% vs
+Python). Including author build/readme output SPL8119 vs Rust8113/Python6256,
+essentially tied with Rust, higher than Python. Raw correctness SPL126/126,
+Rust/Python116/126 each; after public-spec diagnostic adjudication
+126/126 each (raw row-limit diagnostic-text discrepancy retained, no repairs).
+One author per arm/fixed sequence; no API billing/cache telemetry, matched
+runtime comparison or universal causal learning claim.
+[Warm-session aggregate report](benchmarks/WARM_SESSION_REPORT.md).
+
+Final package verification: clean locked source suite 436 passed + one
+inherited ignored, exact v0.2.1 clean rebuild SHA-256
+9EDD3EAF88DE1D63777D896ECF860E98520AF3C0E5865F7F1C7E56BE9A6B0619
+differs from unchanged shipped 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50
+due to build provenance/path; no bit-identical claim. Packaged 15 project
+builds, 89 public native cases, eight stdlib and both skill starters pass.
+Planner separate tests/public.project 9/9: forward, empty, Unicode/repeated
+deps, invalid priority, duplicate, missing, cycle, capacity, args. Native
+forward stdout OK|4 build,test,deploy,docs. Output file exact bytes without
+trailing LF; repeat returns exit3 with existing file unchanged. Original
+author manifest/source preserved, public fixtures separate.
+
+---
+
 # SPL v0.2.0 - experimental prerelease
 
 ## v0.2.0 experimental prerelease: optional SPL22 dictionaries

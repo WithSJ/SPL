@@ -1,0 +1,18 @@
+module validation
+import d src/domain.s22
+import r src/render.s22
+export problem [d.Task] -> opt text
+export id_index [d.Task] -> dict i64
+export duplicate [d.Task] dict i64 -> opt text
+export dangling d.Task dict i64 -> bool
+export report d.Task dict i64 -> opt text
+export missing [d.Task] dict i64 -> opt text
+# ID -> input position. Stops at the first repeated ID, so a short index marks its position.
+id_index tasks = vec.fold_until tasks dict.empty len tasks dict.has acc d.id_of it dict.set acc d.id_of it dict.len acc
+duplicate tasks ids = if < dict.len ids len tasks opt.some d.id_of at tasks dict.len ids opt.none
+dangling t ids = any d.deps_of t not dict.has ids it
+report t ids = opt.match vec.find d.deps_of t not dict.has ids it opt.some r.detail "MISSING" r.pair d.id_of t it opt.none
+missing tasks ids = opt.match vec.find tasks self.dangling it ids self.report it ids opt.none
+linked tasks ids = opt.match self.duplicate tasks ids opt.some r.detail "DUPLICATE" it self.missing tasks ids
+# Lazy precedence: capacity, then duplicate, then missing dependency.
+problem tasks = if > len tasks 128 opt.some r.fail "CAPACITY" self.linked tasks self.id_index tasks

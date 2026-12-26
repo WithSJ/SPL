@@ -1,0 +1,4 @@
+module app
+import q src/pipeline.s22
+import r src/render.s22
+main args input = if > len args 0 r.fail "ARGS" q.respond input

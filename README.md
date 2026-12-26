@@ -6,7 +6,7 @@ it; the machine executes it. The real goals are concise, expressive, correct
 programs and measurable token efficiency, without equating fewer characters
 with lower costs or compromising checks.
 
-**Release v0.2.0 experimental prerelease** | Windows x86-64 GNU | MIT for SPL-owned material.
+**Release v0.2.1 example-only prerelease** | Windows x86-64 GNU | MIT for SPL-owned material.
 Prefer canonical SPL20; optional bounded SPL22 and backward-compatible compact SPL21 remain
 experimental. Select the dialect explicitly; the bare CLI identifies historic
 spl0. The prerelease exact compiler SHA-256 is
@@ -14,7 +14,7 @@ spl0. The prerelease exact compiler SHA-256 is
 
 ## Quick start
 
-Download SPL-Windows-v0.2.0.zip from Releases and verify the external SHA256SUMS/checksum manifest. Source archive SPL-Source-v0.2.0.zip is separate. The source tree contains examples/projects; extracted Windows package contains projects/. Extract to
+Download SPL-Windows-v0.2.1.zip from Releases and verify the external SHA256SUMS/checksum manifest. Source archive SPL-Source-v0.2.1.zip is separate. The source tree contains examples/projects; extracted Windows package contains projects/. Extract to
 a normal local directory you control; run PowerShell there.
 ```powershell
 $spl = (Resolve-Path .\spl.exe).Path
@@ -66,7 +66,56 @@ zero failures. Portable examples: 12 projects, 22 tests, 12 builds, 8 stdlib
 selftest manifests. Clean rebuild is behaviorally verified, not bitwise
 reproducible; historical R4 binary hash is documented in the prior release.
 
-## v0.2.0 experimental prerelease: optional SPL22 dictionaries
+## v0.2.1 example-only prerelease update
+
+Compiler and language semantics unchanged from v0.2.0: exact SPL22 compiler
+SHA-256 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+The optional SPL22 dialect and v0.2.0 skill remain unchanged; prefer explicitly
+selected V20 unless the project needs dictionaries or requests V21/V22.
+Internal CLI remains 0.1.0, distribution tag v0.2.1.
+
+A new offline dependency planner example (source examples/projects/dependency-planner,
+Windows package projects/dependency-planner) demonstrates a larger application
+authored with the real project-local SPL skill by Claude Opus 5.6 high.
+Original first draft frozen before any test: 7 meaningful modules, 39 functions,
+4,786 source bytes. Independent 61 datasets: 122/122 raw functional stdout/file
+checks, 42/42 stress timed exact outputs, zero source repairs. Native build
+1129.968 ms, measured run medians 9.314–17.056 ms; no matched baseline for
+this example or universal performance claim.
+
+This offline planner emits a deterministic dependency plan only. It does not
+execute tasks or commands. From its project root, with $spl set to the absolute
+release compiler path:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project build
+& $spl --refine project test tests/public.project
+.\build\planner.exe --input fixtures/forward.txt --
+```
+The original author spl.project has no test cases; the separate public smoke
+manifest adds a synthetic deterministic plan fixture without altering original
+source. Build in fresh output location. Read application spec/manifest for
+actual bounds and outputs. [Application evidence](benchmarks/DEPENDENCY_PLANNER.md).
+
+Token proxies o200k_base/cl100k_base: source 1210/1202, manifest22/22,
+task1087/1086, whole skill1340/1345 plus five profiles2396/2390. Source
+compactness is distinct from loaded references and actual provider costs.
+
+New public aggregate retained-session study (historical v0.1.0 R4 compiler):
+five sequential independent tasks, one retained GPT-6.2-Astra high author per
+language, no future tasks/feedback or compiler before drafts frozen. Source
++config o200k SPL2549 vs Rust6156/Python4374 (-58.6%/-41.7%). Newly delivered
+docs+program totals SPL7388/Rust7598/Python5816 (-2.76% vs Rust, +27.0% vs
+Python). Including author build/readme output SPL8119 vs Rust8113/Python6256,
+essentially tied with Rust, higher than Python. Raw correctness SPL126/126,
+Rust/Python116/126 each; after public-spec diagnostic adjudication
+126/126 each (raw row-limit diagnostic-text discrepancy retained, no repairs).
+One author per arm/fixed sequence; no API billing/cache telemetry, matched
+runtime comparison or universal causal learning claim.
+[Warm-session aggregate report](benchmarks/WARM_SESSION_REPORT.md) | [Chart](benchmarks/SPL_WARM_SESSION_CHART.png) | [Token CSV](benchmarks/WARM_TOKEN_ACCOUNTING.csv).
+
+## Historical v0.2.0 experimental prerelease: optional SPL22 dictionaries
 
 SPL20 remains the recommended canonical dialect; SPL21 remains optional
 compact experimental syntax. SPL22 is a new explicitly selected canonical

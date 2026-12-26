@@ -1,0 +1,12 @@
+module pipeline
+import d src/domain.s22
+import p src/parse.s22
+import v src/validation.s22
+import n src/planner.s22
+import r src/render.s22
+export respond text -> text
+export plan_tasks [d.Task] -> text
+finish total chosen = if < len chosen total r.fail "CYCLE" r.plan chosen
+plan_tasks tasks = opt.match v.problem tasks it self.finish len tasks n.order tasks
+screened rows = opt.match p.first_malformed rows r.detail "INVALID" text.from_i64 it self.plan_tasks p.tasks rows
+respond input = self.screened p.trimmed_lines input
