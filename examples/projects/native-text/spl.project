@@ -1,0 +1,14 @@
+spl-project 1
+dialect spl14
+entry src/main.s14
+output build/app.exe
+test trim
+input fixtures/input.txt
+arg done
+stdout fixtures/expected.txt
+end
+test missing
+input fixtures/input.txt
+arg nope
+stdout fixtures/missing.txt
+end

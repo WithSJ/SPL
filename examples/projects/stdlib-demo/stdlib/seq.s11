@@ -1,0 +1,33 @@
+# Pure flat-sequence utilities. All public types are monomorphic.
+module seq
+export checked_sum [i64] -> res i64
+export checked_product [i64] -> res i64
+export min_value [i64] -> opt i64
+export max_value [i64] -> opt i64
+export find_index_i64 [i64] i64 -> opt i64
+export find_index_text [text] text -> opt i64
+export count_i64 [i64] i64 -> i64
+export count_text [text] text -> i64
+
+# Left-to-right checked arithmetic: first overflow is recoverable, not a trap.
+# Empty sum is Ok(0); empty product is Ok(1).
+checked_sum xs = vec.fold_until xs res.ok 0 res.match acc false true sum_step acc it
+sum_step state value = res.match state try.add it value res.err it
+checked_product xs = vec.fold_until xs res.ok 1 res.match acc false true product_step acc it
+product_step state value = res.match state try.mul it value res.err it
+
+# Empty extrema are None; all signed i64 endpoints are ordinary values.
+min_value xs = fold xs opt.none min_step acc it
+min_step state value = opt.match state opt.some min it value opt.some value
+max_value xs = fold xs opt.none max_step acc it
+max_step state value = opt.match state opt.some max it value opt.some value
+
+# First exact match, zero-based index; None for absent (including empty).
+# Text comparisons are exact Unicode UTF-8 values, not normalized/case-folded.
+find_index_i64 xs value = vec.find_index xs == it value
+find_index_text xs value = vec.find_index xs text.eq it value
+
+# Number of exact matching elements; empty input returns zero.
+count_i64 xs value = sum map xs if == it value 1 0
+count_text xs value = sum map xs if text.eq it value 1 0
+

@@ -1,0 +1,9 @@
+module labels
+record Entry label text chars i64
+export record Entry
+export make text -> Entry
+export matches Entry text -> bool
+export name Entry -> text
+make label = Entry.new label text.len label
+matches entry needle = text.contains Entry.label entry needle
+name entry = Entry.label entry

@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl19
+entry stdlib19-selftest.s19
+output build/stdlib19-selftest.exe
+test library
+stdout fixtures/stdlib-expected.txt
+end

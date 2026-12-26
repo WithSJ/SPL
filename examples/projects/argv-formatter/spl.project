@@ -1,0 +1,12 @@
+spl-project 1
+dialect spl11
+entry src/main.s11
+output build/app.exe
+test literal
+arg --input
+arg hello world
+stdout fixtures/expected.txt
+end
+test empty
+stdout fixtures/empty.txt
+end

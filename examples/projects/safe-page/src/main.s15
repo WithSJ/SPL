@@ -1,0 +1,4 @@
+module app
+export page [text] i64 i64 -> res [text]
+page rows start count = vec.slice rows start count
+main args input = res.match page text.split input "\n" res.match text.parse_i64 at args 0 it -1 res.match text.parse_i64 at args 1 it -1 text.join it "\n" "invalid page"

@@ -1,0 +1,16 @@
+spl0 factorial
+
+# Recursion. Prints 1! to 20!; 21! no longer fits in i64 and would trap.
+fn i64 fact(i64 n) {
+  if <= n 1 { return 1 }
+  return * n fact(- n 1)
+}
+
+fn i64 main() {
+  let i64 n 1
+  while <= n 20 {
+    print fact(n)
+    set n + n 1
+  }
+  return 0
+}

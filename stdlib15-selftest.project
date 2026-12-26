@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl15
+entry stdlib15-selftest.s15
+output build/stdlib15-selftest.exe
+test library
+stdout fixtures/stdlib-expected.txt
+end

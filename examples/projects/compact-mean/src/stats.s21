@@ -1,0 +1,3 @@
+module stats
+pub value s text -> float=res.match float.parse text.trim_ascii s it float.from_i64 0
+pub mean xs [float] -> res float=res.match float.sum xs float.div it float.from_i64 len xs res.err it

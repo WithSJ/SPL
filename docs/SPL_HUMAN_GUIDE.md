@@ -1,0 +1,245 @@
+# SPL — Human Guide
+**Short Programming Language | V20 canonical + verified refinement | v0.1.0 | documentation revision 3 | 27 December 2026**
+
+> **SPL is pronounced “Spell.”** Think of an AI program as a spell: the AI casts it, the compiler checks it, and the machine executes it. “The Spell Language for AI” describes the vision. The formal language name remains SPL.
+
+## What SPL is
+
+SPL is a compiled language designed for AI-assisted software development. The goal is to express useful programs with fewer model tokens without deliberately sacrificing functionality, correctness or safety. A person can write or read SPL as well. Its compact prefix notation avoids many punctuation and precedence rules of conventional code: + 2 3 means add 2 and 3. The order is operator then operands.
+
+This is an engineering project, not a claim that AI programming is magic or shorter source always wins. Measure actual tokenizer output, source and reference/prompt costs, retries, correctness, native execution speed and resource use. Character savings are not automatically token savings. The target is meaningful, measured efficiency compared with equivalent safe Rust, C and Python.
+
+## How the system works
+
+| Stage | Purpose |
+|---|---|
+| Write | A person or AI writes a versioned plain-text SPL file. |
+| Check | The compiler parses expressions, validates the module graph and statically checks types. |
+| Expand | The compiler lowers checked source to safe Rust. |
+| Compile | A compatible local Rust toolchain and GNU target/linker produce a native Windows executable. |
+| Run | The native executable evaluates the program with explicit bounded arguments/input where declared. |
+| Test | The local project runner compares native stdout, stderr and exit status with fixtures. |
+
+## Getting started on Windows
+
+**Version selection:** V20 is the recommended canonical dialect, not the implicit
+CLI default. Bare `spl --version` identifies the historical spl0 front end.
+For this compiler use explicit refinement commands:
+```powershell
+& $spl --refine --dialect spl20 --version
+& $spl --refine --dialect spl21 --version
+& $spl --refine project --version
+```
+The exact release compiler reports respectively:
+- spl 0.1.0 (spl20 finite f64 vectors; refinement A+C+B)
+- spl 0.1.0 (spl21 compact structural prototype; refinement A+C+B)
+- SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21)
+
+Bare `--refine --version` is rejected; specify dialect or project. Canonical
+V20 is always selected explicitly; project commands use the manifest dialect.
+
+Use the release package (with explicit V20 dialect):
+
+Release package: SPL-Windows-v0.1.0.zip. Verify its checksum from the published release manifest.
+
+Release compiler SHA-256: 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D
+
+Extract to a normal local folder you control. Open PowerShell in the extracted package root. The native SPL compiler does not need Python; check, deps and expand do not invoke rustc. Native compile/build/test require a Rust compiler supporting edition 2024, the x86_64-pc-windows-gnu target and a working linker. The verified PC used rustc 1.100.1 with this target and linker. The archive does not install dependencies or download anything. Set up the needed toolchain separately if absent; rustup is optional if the toolchain is otherwise ready.
+
+~~~powershell
+rustc --version
+rustup target list --installed
+.\spl.exe --refine project --version
+$spl = (Resolve-Path .\spl.exe).Path
+~~~
+
+### A first program
+
+In an empty, trusted project root, create main.s20:
+
+~~~text
+module app
+main = + 20 22
+~~~
+
+From that project root, with $spl set as above:
+
+~~~powershell
+& $spl --refine --dialect spl20 check main.s20
+& $spl --refine --dialect spl20 expand main.s20
+& $spl --refine --dialect spl20 compile main.s20
+& .\build\app.exe
+~~~
+
+Expected result: 42. Use a fresh output destination for repeated builds rather than overwriting an existing artifact.
+
+### A real application: finite mean
+
+The package already contains projects/finite-mean, a tested two-module SPL20 example. From the extracted package root:
+
+~~~powershell
+Set-Location projects\finite-mean
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project test
+& $spl --refine project build
+& .\build\app.exe --input fixtures/values.txt
+~~~
+
+The sample reads 1.25, 2.75 and 4.5 on separate lines and produces 2.8333333333333335. A second fixture demonstrates recoverable overflow. Malformed data are explicitly mapped to 0 by this application: that is a sample policy, not automatic parser behavior.
+
+To write returned text to a new file instead:
+
+~~~powershell
+& .\build\app.exe --input fixtures/values.txt --output result.txt
+~~~
+
+If result.txt exists, select another new name. The program does not replace an existing output. Project test builds and cleans its own temporary executable; project build refuses an existing declared output.
+
+### Modules
+
+main.s20:
+~~~text
+module app
+import m lib/math.s20
+main = m.double 21
+~~~
+
+lib/math.s20:
+~~~text
+module arithmetic
+export double i64 -> i64
+double x = * x 2
+~~~
+
+Import paths are relative to the project root. Public exports have explicit types; unexported functions stay private.
+
+### Important: the current working directory is the import root
+
+**Never assume that an import is relative to the source file that contains it.** Start the compiler in the intended project root. Every entry path, import path and manifest fixture path is relative to that current working directory, not the importing file or the folder containing a manifest.
+
+For example, suppose your project looks like this:
+
+~~~text
+my-project/
+  spl.project
+  src/
+    main.s20
+    helper.s20
+  fixtures/
+    stdout.txt
+~~~
+
+src/main.s20:
+~~~text
+module app
+import h src/helper.s20
+main = h.double 21
+~~~
+
+src/helper.s20:
+~~~text
+module helper
+export double i64 -> i64
+double n = * n 2
+~~~
+
+spl.project:
+~~~text
+spl-project 1
+dialect spl20
+entry src/main.s20
+output build/app.exe
+test rooted
+stdout fixtures/stdout.txt
+end
+~~~
+
+fixtures/stdout.txt contains 42 followed by LF. From my-project, run:
+
+~~~powershell
+& $spl --refine --dialect spl20 check src/main.s20
+& $spl --refine --dialect spl20 deps src/main.s20
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project test
+~~~
+
+These commands were verified with an isolated synthetic V20 project: direct check/deps succeeded, the manifest test passed 1/1, and the dependency listing was src/main.s20 then src/helper.s20. If the manifest itself is stored as manifests/nested.project, run from my-project with project test manifests/nested.project; all entry/import/fixture paths remain relative to my-project. That nested-manifest test also passed 1/1.
+
+**Common mistake:** using import h helper.s20 in src/main.s20 while launching the compiler from my-project. This incorrectly asks the compiler for my-project/helper.s20. Our negative synthetic case reproduced the missing-file error. If instead you intentionally change directory to src and run a standalone check or compile there, src becomes the new invocation root; in that different context, import h helper.s20 is correct. We tested that standalone example too: native compile succeeded and the executable printed 42. Do not alternate invocation roots while keeping the same imports or manifest.
+
+Keep inherited restrictions: root-relative plain files with matching dialect extension, no parent traversal, links or reparse points. These are independently tested synthetic documentation fixtures.
+
+## What V20 supports
+
+- Checked signed 64-bit integers, booleans, UTF-8 text and explicit finite binary64 floats.
+- Flat immutable homogeneous vectors (including float vectors), scalar tuples, nominal records with scalar or text fields, checked access and updates.
+- Typed optional values and recoverable results. Use the named recovery operation when failure is expected; arithmetic or bounds failures in ordinary expressions trap.
+- Modules, typed public exports, private functions, and bounded structured control; no unbounded recursion.
+- Optional reusable math, sequence and text modules in stdlib20. Copy only the matching .s20 modules required and import them. See STDLIB.md and the packaged stdlib20-selftest.project.
+- A local manifest workflow: check, deps, build, test. The manifest defines entry, output and native test fixtures.
+
+V20 uses exact ordered binary64 additions in float.sum, with checked errors. Floating-point rounding is inherent. Do not use binary64 as exact decimal money arithmetic.
+
+## Safety, limits and responsibility
+
+SPL's type, arithmetic and bounds checks aim to prevent accidental misuse. An ordinary language trap reports a source location and exits 101. Recoverable errors are typed values and are not the same as process failure.
+
+Generated programs have a narrow explicit command-line data-transform interface: bounded UTF-8 arguments, an input file only when declared, and a new output file only for a text result. File/output limit: 1 MiB. Paths are plain, relative, confined to the trusted invocation directory, with links and reparse points rejected. Output creation refuses existing files. No shell execution occurs in project tests.
+
+This is NOT a hardened sandbox. It assumes trusted operator, directories and local compiler/toolchain/PATH. Hostile concurrent directory changes and malicious tools are outside its guarantees; input hardlink aliases are not universally prevented. A failed write can leave partial newly created output. Vector, source, file and loop limits are not a global CPU/memory quota.
+
+Arbitrary filesystem/network/process APIs, concurrency, FFI, recursive/general nested data, general mutable shared state, a global package registry and broad resource isolation are not available. The project is experimental, not a production-ready or universal Rust/Python replacement. Performance and efficiency vary by workload.
+
+## Current release and development vision
+
+Dialect spl20 is the recommended verified development release in this guide. Older dialects remain explicitly selectable. A separate V21 structural compact syntax is being evaluated; it is not adopted syntax for V20. Canonical V20 remains recommended: the experimental authoring comparison scored 65/105 on both variants, uncovered a shared project-path misunderstanding, and measured cold total token savings just 0.14% despite 9.5% source reduction. Do not switch based on shorter keywords alone. V21 allows a compact inline public declaration and optional extensionless imports, but the import root is still the invocation directory. Our separate synthetic V21 check/deps/native test passed 1/1 using import h src/helper from a root with src/helper.s21; the mistaken sibling-only path failed as expected. Do not mix V20 and V21 syntax; see the optional AI reference profile only if deliberately testing the prototype.
+
+Longer-term goals include expressive general-purpose facilities, a larger tested library, portability, and practical AI-friendly toolchain workflows, with no reduction of safety requirements. The Spell identity is branding, not a syntax change.
+
+## Documentation
+
+- This human guide: concept, architecture, installation, hands-on use, examples and limitations.
+- SPL_AI_REFERENCE.md: layered, exact V20 authoring grammar, operation semantics, limits and compiler/test workflow. Give an AI only the relevant reference sections when possible.
+- Frozen distribution: PRIMER_SPL20.txt, README_FIRST.md, STDLIB.md and SPEC_SPL*.md describe full detailed version-specific semantics.
+
+Both human and AI reference documents are versioned release artifacts. Update both when a verified version changes; preserve older documents and don't promote proposed syntax to stable documentation before validation.
+
+## Version and verified refinement
+
+**v0.1.0** is an experimental software release; SPL20 and SPL21 identify
+language dialects, not software versions. Compiler SHA-256:
+7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
+V20 is recommended: explicitly use spl --refine --dialect spl20, or
+spl --refine project with a spl20 manifest. Bare spl --version reports the
+historical spl0 front end; bare --refine --version is rejected.
+Optional V21 compact forms (including original canonical forms) are selected
+with --refine --dialect spl21 and .s21 files, or a spl21 project manifest.
+No semantic migration or new syntax is required for V20.
+
+The release's implementation-only refinements cover immutable record borrowing,
+vector push and len/keep optimization. They preserve language behavior, not
+unconditional performance improvement. Inline static diagnostic source-column
+mapping is corrected. On Windows, the project test runner preflights the actual
+serialized command line against 32767 UTF-16 code units including terminating
+NUL (executable, spaces, quotes/backslash escaping and supplementary characters
+included). This is separate from logical argument byte limits; it is not a
+general system sandbox.
+
+Final native suite: 395 passed, one inherited ignored, no failures. Portable
+samples: 12 projects, 22/22 tests, 12 builds; 8 standard-library selftest
+manifests. Independently verified origin groups 8/8 plus prior 7/7, Windows
+transport 99/99, and matching generated-code/behavior checks. The exact final
+compiler also passed separate documentation V20 and V21 root-relative
+synthetic check/deps/project check/deps/test/build with 1/1 native test per
+dialect, both yielding 42. Clean offline source rebuild passed, not bitwise
+identical due to build provenance; do not infer binary identity.
+
+Measured comparison: [benchmark report](../benchmarks/README.md). R4 complex
+170/170 functional+host checks, 360/360 exact timed CLI outputs; 16/16
+expanded Rust parity R3/R4 for apps+kernels. Historical R3 kernel timings
+are clearly identified, not new R4 timing. Local o200k_base source+config
+SPL1545/Rust2761/Python2278/C4291; cold context4904/4361/3878/5891. R4 near-cap
+CLI medians slower than Rust/C and faster than Python on these measured cases.
+No universal token or timing claim.

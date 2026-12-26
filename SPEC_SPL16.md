@@ -1,0 +1,9 @@
+# SPL16 nominal Text record fields (experimental)
+
+Opt-in --dialect spl16 and .s16 files; project manifest dialect spl16. SPL15 recoverable vector payloads and all previous host/text semantics inherited. Earlier dialects remain unchanged and reject Text fields. Imports use matching .s16 extension.
+
+Record declaration supports 1..8 distinct immutable flat fields of i64, bool, text. No nested record fields, vector/tuple/ADT fields, recursion or structural type coercions. Example record Entry label text count i64. Generated Entry.new, Entry.label, Entry.with_label follow existing record rules, constructor order declaration order. Constructor and update operands eager once left-to-right. Every update returns new value, preserving original. Text is owned UTF-8 String in safe Rust, clone when an owned value is reused; read-only local and iterator field projections can borrow exact text without copying full record. Scalar-only nominal records keep Copy representation; records owning Text are Clone, not Copy. No borrowed pointer escapes SPL value semantics.
+
+Existing nominal visibility applies: explicitly exported record type can appear in public function interface, but imported constructors/getters remain opaque unless wrapped in public functions. Distinct nominal types do not unify even if identical fields. Records with text may appear in flat vectors, optional or result payloads, recoverable vector slices, fold/loop state. Vector limits and no general heap quota unchanged. Debug record display uses Rust Debug escaping for Text fields (including combining/control scalars), while direct text result is raw plus LF.
+
+Example projects/labelled-data demonstrates a separate private record module exposing typed functions that create, search and retrieve labelled records from synthetic input. Actual check/test/native build required; no assumptions of universal performance. No new arbitrary effects, concurrency, FFI or recursive heap graphs.

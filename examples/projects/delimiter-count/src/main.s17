@@ -1,0 +1,2 @@
+module app
+main args input = len text.split input at args 0

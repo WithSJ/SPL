@@ -1,0 +1,2 @@
+module app
+main = fold [1 2 3] "" text.concat acc text.from_i64 it

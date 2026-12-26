@@ -1,0 +1,2 @@
+module app
+main = loop.while 5 0 < acc 5 + acc 1

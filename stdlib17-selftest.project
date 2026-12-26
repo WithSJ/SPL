@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl17
+entry stdlib17-selftest.s17
+output build/stdlib17-selftest.exe
+test library
+stdout fixtures/stdlib-expected.txt
+end

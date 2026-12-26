@@ -1,0 +1,12 @@
+# Native exact text wrappers, SPL14 only; old SPL11 variants retain their scalar-vector cap.
+module std_strings
+export is_blank text -> bool
+export trim_ascii text -> text
+export nonempty_lines text -> [text]
+export parse_or text i64 -> i64
+export ends_with text text -> bool
+is_blank value = text.is_blank_ascii value
+trim_ascii value = text.trim_ascii value
+nonempty_lines value = keep text.split value "\n" not text.eq it ""
+parse_or value fallback = res.match text.parse_i64 value it fallback
+ends_with value suffix = text.ends value suffix

@@ -1,0 +1,21 @@
+spl0 primes
+
+# Sieve of Eratosthenes. The exit status is the number of primes found.
+fn i64 main() {
+  let [50]bool composite false
+  let i64 found 0
+  let i64 n 2
+  while < n len composite {
+    if not composite[n] {
+      print n
+      set found + found 1
+      let i64 multiple * n n
+      while < multiple len composite {
+        set composite[multiple] true
+        set multiple + multiple n
+      }
+    }
+    set n + n 1
+  }
+  return found
+}

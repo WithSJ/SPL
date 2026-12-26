@@ -1,0 +1,4 @@
+module app
+add a b = + a b
+f add = + add self.add 1 2
+main = f 4

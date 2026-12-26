@@ -1,0 +1,3 @@
+energy a = sum map a * it it
+within a bound = all a <= it bound
+main = if within [-3 0 4] 10 energy [-3 0 4] 0

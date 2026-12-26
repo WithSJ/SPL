@@ -1,0 +1,3 @@
+module search
+export matches text text -> bool
+matches line key = text.contains line key

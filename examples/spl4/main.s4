@@ -1,0 +1,2 @@
+module app
+main = res.match try.div 42 0 it error.code it

@@ -1,0 +1,3 @@
+module app
+import m src/stats
+main args input=res.match m.mean map text.split input "\n" m.value it float.to_text it text.concat "error=" text.from_i64 error.code it

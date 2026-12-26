@@ -1,0 +1,14 @@
+spl-project 1
+dialect spl16
+entry src/main.s16
+output build/app.exe
+test filter
+input fixtures/input.txt
+arg alpha
+stdout fixtures/expected.txt
+end
+test none
+input fixtures/input.txt
+arg missing
+stdout fixtures/empty.txt
+end

@@ -1,0 +1,35 @@
+# Pure exact text utilities. Comparisons are exact Unicode scalar values:
+# no normalization, case folding or locale. Whitespace means only ASCII space,
+# tab, LF and CR, not Unicode whitespace.
+module std_strings
+export is_blank text -> bool
+export trim_ascii text -> text
+export nonempty_lines text -> [text]
+export parse_or text i64 -> i64
+export ends_with text text -> bool
+
+is_space scalar = or text.eq scalar " " or text.eq scalar "\t" or text.eq scalar "\n" text.eq scalar "\r"
+
+# True for empty text. Splits into scalars: over 65536 scalars traps limit.
+is_blank value = all text.split value "" is_space it
+
+# Removes edge whitespace only; interior whitespace is kept. One split into
+# scalars, one search from each end, one slice. Over 65536 scalars traps limit.
+trim_ascii value = trim_scalars value text.split value ""
+trim_scalars value scalars = opt.match vec.find_index scalars not is_space it trim_from value scalars it ""
+# start indexes a non-space scalar, so trim_end stops after it and the slice is
+# always in bounds; the Err arm is unreachable.
+trim_from value scalars start = res.match text.slice value start - trim_end scalars start it ""
+# Exclusive end index of the last non-space scalar; requires that one exists.
+trim_end scalars = loop.while 65536 len scalars is_space at scalars - acc 1 - acc 1
+
+# LF-delimited lines in order. Only empty lines are dropped; whitespace and any
+# CR are kept, so a lone CR line remains. Over 65536 split fields traps limit.
+nonempty_lines value = keep text.split value "\n" not text.eq it ""
+
+# Strict ASCII -?[0-9]+ without trimming; fallback if malformed or out of range.
+parse_or value fallback = res.match text.parse_i64 value it fallback
+
+# Exact suffix; empty suffix is true. A suffix longer than value gives a
+# negative start, which text.slice reports as Err(Index), hence false.
+ends_with value suffix = res.match text.slice value - text.len value text.len suffix text.len suffix text.eq it suffix false

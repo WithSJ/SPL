@@ -1,0 +1,3 @@
+module app
+import s stdlib14/strings.s14
+main args input = if s.ends_with s.trim_ascii input at args 0 s.trim_ascii input "suffix not found"

@@ -1,0 +1,2 @@
+module app
+main args input = text.join keep text.split input "\n" text.contains it at args 0 "\n"

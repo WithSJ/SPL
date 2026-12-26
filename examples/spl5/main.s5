@@ -1,0 +1,2 @@
+module app
+main = text.concat "SPL " text.from_i64 5

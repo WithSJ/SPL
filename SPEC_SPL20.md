@@ -1,0 +1,9 @@
+# SPL20 finite flat f64 vectors (experimental)
+
+Opt in --dialect spl20 and .s20, manifest dialect spl20. The finite scalar f64 rules in SPL19 remain exact. Prior dialects are unaffected.
+
+The new [f64] type is a flat homogeneous immutable vector of finite binary64 values, allowed in normal typed interfaces and opt [f64]/res [f64] payloads. No float tuple/record fields, nested vectors, nested tags, implicit arithmetic or literal float syntax. Use existing float.from_i64, float.parse with explicit recovery, map, keep, all/any, vec.find/find_index, at/try.at, put, push/concat/repeat, slice/fold/control with existing bounds and type checking. Vector cap65536, literal elements max4096, empty vector requires inference. Values copied/borrowed safely; no new arbitrary effects or total resource quota.
+
+float.sum SEQUENCE -> res f64: fully evaluate typed [f64] operand first (eager source producer traps win), then accumulate from positive 0.0 strictly left-to-right, IEEE binary64 rounding; first nonfinite result Err(Overflow), finite/subnormal/underflow result allowed. Empty sum Ok(+0.0); single negative zero added to positive zero gives positive zero under standard rounding. No reordering, pairwise summation, fused arithmetic, implicit ordinary sum [f64] or exception recovery from operand traps. Numerical cancellation and precision are inherent; not exact decimal monetary arithmetic. Generated public Rust ABI callers must supply finite f64 inputs and elements including sum payloads/vectors, outside checked-source contract; no FFI.
+
+Example projects/finite-mean uses an explicit float vector, checked sum, typed public mean and recoverable arithmetic on synthetic text input. Sample maps malformed fields to 0 intentionally, not implicit parser behavior. Verify actual native results, earlier emitted byte parity and independent bitwise numerical cases before release.

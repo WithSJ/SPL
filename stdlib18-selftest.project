@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl18
+entry stdlib18-selftest.s18
+output build/stdlib18-selftest.exe
+test library
+stdout fixtures/stdlib-expected.txt
+end

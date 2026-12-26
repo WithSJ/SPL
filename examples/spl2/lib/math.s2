@@ -1,0 +1,3 @@
+module math
+export double i64 -> i64
+double x = * x 2

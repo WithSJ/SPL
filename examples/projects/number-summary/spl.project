@@ -1,0 +1,8 @@
+spl-project 1
+dialect spl11
+entry src/main.s11
+output build/app.exe
+test sum
+input fixtures/input.txt
+stdout fixtures/expected.txt
+end

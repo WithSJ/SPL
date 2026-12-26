@@ -1,0 +1,3 @@
+module app
+import m src/convert.s19
+main args input = res.match m.fahrenheit input float.to_text it text.concat "error=" text.from_i64 error.code it

@@ -1,0 +1,16 @@
+spl-project 1
+dialect spl15
+entry src/main.s15
+output build/app.exe
+test valid
+input fixtures/rows.txt
+arg 1
+arg 2
+stdout fixtures/valid.txt
+end
+test bad
+input fixtures/rows.txt
+arg 9
+arg 1
+stdout fixtures/bad.txt
+end

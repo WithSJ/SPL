@@ -1,0 +1,5 @@
+module convert
+export fahrenheit text -> res f64
+fahrenheit raw = res.match float.parse text.trim_ascii raw convert it res.err it
+convert c = res.match float.mul c float.from_i64 9 divide it res.err it
+divide n = res.match float.div n float.from_i64 5 float.add it float.from_i64 32 res.err it

@@ -1,0 +1,14 @@
+spl-project 1
+dialect spl11
+entry src/main.s11
+output build/app.exe
+test errors
+input fixtures/input.txt
+arg ERROR
+stdout fixtures/errors.txt
+end
+test info
+input fixtures/input.txt
+arg INFO
+stdout fixtures/info.txt
+end

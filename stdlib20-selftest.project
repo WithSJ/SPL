@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl20
+entry stdlib20-selftest.s20
+output build/stdlib20-selftest.exe
+test library
+stdout fixtures/stdlib-expected.txt
+end

@@ -1,0 +1,12 @@
+spl-project 1
+dialect spl20
+entry src/main.s20
+output build/app.exe
+test fractional
+input fixtures/values.txt
+stdout fixtures/expected.txt
+end
+test overflow
+input fixtures/overflow.txt
+stdout fixtures/error.txt
+end

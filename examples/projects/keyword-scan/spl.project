@@ -1,0 +1,14 @@
+spl-project 1
+dialect spl18
+entry src/main.s18
+output build/app.exe
+test matches
+input fixtures/input.txt
+arg alpha
+stdout fixtures/two.txt
+end
+test absent
+input fixtures/input.txt
+arg missing
+stdout fixtures/zero.txt
+end

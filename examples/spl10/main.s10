@@ -1,0 +1,2 @@
+module app
+main = fold ["S" "P" "L"] "" text.concat acc it

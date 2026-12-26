@@ -1,0 +1,2 @@
+module app
+main args input = text.concat "sum=" text.from_i64 sum map text.split input "\n" res.match text.parse_i64 it it 0

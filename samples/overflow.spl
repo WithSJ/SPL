@@ -1,0 +1,11 @@
+spl0 overflow
+
+# Traps with `overflow` instead of wrapping: exit status 101.
+fn i64 main() {
+  let i64 power 1
+  while true {
+    print power
+    set power * power 1000000
+  }
+  return 0
+}

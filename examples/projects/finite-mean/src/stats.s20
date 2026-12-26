@@ -1,0 +1,5 @@
+module stats
+export mean [f64] -> res f64
+export value text -> f64
+value s = res.match float.parse text.trim_ascii s it float.from_i64 0
+mean xs = res.match float.sum xs float.div it float.from_i64 len xs res.err it

@@ -1,0 +1,13 @@
+spl0 div0
+
+# Traps with `div-by-zero` in the last call: exit status 101.
+fn i64 average(i64 total i64 count) {
+  return / total count
+}
+
+fn i64 main() {
+  print average(10 4)
+  print average(-7 2)
+  print average(10 0)
+  return 0
+}

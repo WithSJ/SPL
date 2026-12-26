@@ -1,0 +1,40 @@
+# Pure checked i64 utilities.
+module std_math
+record PowState base i64 exponent i64 result i64 overflowed bool
+export checked_abs i64 -> res i64
+export sign i64 -> i64
+export clamp i64 i64 i64 -> opt i64
+export in_range i64 i64 i64 -> bool
+export checked_square i64 -> res i64
+export checked_pow i64 i64 -> res i64
+export safe_div_default i64 i64 i64 -> i64
+
+# Magnitude; the minimum i64 has no positive counterpart and is Err(Overflow).
+checked_abs n = if < n 0 try.sub 0 n res.ok n
+
+# -1, 0 or 1.
+sign n = if < n 0 -1 if > n 0 1 0
+
+# Arguments: value lo hi, bounds inclusive. clamp is None when lo > hi;
+# in_range is false for every value when lo > hi.
+clamp value lo hi = if > lo hi opt.none opt.some max lo min value hi
+in_range value lo hi = and <= lo value <= value hi
+
+checked_square n = try.mul n n
+
+# Arguments: base exponent. Negative exponent is Err(Index) (closest closed
+# Error); unrepresentable result is Err(Overflow); 0^0 is Ok(1).
+# Squaring halves the exponent, so at most 63 steps run within fuel 64.
+# The base is squared only while exponent bits remain, so an overflowing square
+# always means the true result overflows too.
+checked_pow base exponent = if < exponent 0 res.err error.index pow_finish loop.while 64 PowState.new base exponent 1 false pow_active acc pow_step acc
+pow_active state = and not PowState.overflowed state > PowState.exponent state 0
+pow_step state = if == % PowState.exponent state 2 0 pow_square state pow_multiply state
+pow_multiply state = res.match try.mul PowState.result state PowState.base state pow_square PowState.with_result state it PowState.with_overflowed state true
+pow_square state = if < PowState.exponent state 2 PowState.with_exponent state 0 res.match try.mul PowState.base state PowState.base state PowState.with_exponent PowState.with_base state it / PowState.exponent state 2 PowState.with_overflowed state true
+pow_finish state = if PowState.overflowed state res.err error.overflow res.ok PowState.result state
+
+# Arguments: dividend divisor fallback. Truncating quotient; fallback only for
+# this division's own zero-divisor or overflow error. Traps raised while
+# evaluating the caller's arguments still trap.
+safe_div_default dividend divisor fallback = res.match try.div dividend divisor it fallback

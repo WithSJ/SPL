@@ -1,0 +1,3 @@
+module app
+record Point x i64 y i64
+main = Point.with_x Point.new 3 4 8

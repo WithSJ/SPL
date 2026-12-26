@@ -1,0 +1,12 @@
+spl-project 1
+dialect spl11
+entry src/main.s11
+output build/app.exe
+test sum
+input fixtures/values.txt
+stdout fixtures/expected.txt
+end
+test overflow
+input fixtures/overflow.txt
+stdout fixtures/overflow-expected.txt
+end

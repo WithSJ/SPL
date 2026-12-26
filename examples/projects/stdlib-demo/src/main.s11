@@ -1,0 +1,4 @@
+module app
+import q stdlib/seq.s11
+import s stdlib/strings.s11
+main args input = res.match q.checked_sum map s.nonempty_lines input s.parse_or s.trim_ascii it 0 text.concat "total=" text.from_i64 it "overflow"

@@ -1,0 +1,3 @@
+module app
+import m src/search.s18
+main args input = sum map text.split input "\n" if m.matches it at args 0 1 0

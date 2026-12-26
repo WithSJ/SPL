@@ -1,0 +1,14 @@
+[package]
+name = "spl"
+version = "0.1.0"
+edition = "2024"
+description = "Short Programming Language (SPL): a small checked language that compiles to safe Rust"
+license = "MIT"
+publish = false
+
+# An explicit workspace root keeps Cargo from searching parent directories for one.
+[workspace]
+
+# Applies to the library, the command-line tool and the tests.
+[lints.rust]
+unsafe_code = "forbid"

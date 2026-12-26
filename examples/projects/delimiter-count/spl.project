@@ -1,0 +1,14 @@
+spl-project 1
+dialect spl17
+entry src/main.s17
+output build/app.exe
+test fields
+input fixtures/data.txt
+arg |
+stdout fixtures/expected.txt
+end
+test scalars
+input fixtures/short.txt
+arg
+stdout fixtures/scalars.txt
+end

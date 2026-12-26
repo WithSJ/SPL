@@ -1,0 +1,404 @@
+//! Command line (SPEC.md section 8).
+
+use crate::check::Checked;
+use crate::lexer::MAX_SOURCE_BYTES;
+use crate::paths::{Output, Root, TempDir};
+use crate::{analyze, codegen, rustc};
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const USAGE: &str = "\
+usage: spl check   FILE.spl
+       spl expand  FILE.spl [-o OUT.rs]
+       spl compile FILE.spl [-o OUT.exe]
+       spl --help | --version
+";
+
+/// Far more than the recursive phases need at the nesting limits of SPEC.md.
+const STACK_BYTES: usize = 64 << 20;
+
+/// Why a command did not succeed.
+enum Failure {
+    /// The program is not valid. Holds the whole diagnostic line.
+    Rejected(String),
+    /// Bad usage, or a path outside the policy.
+    Refused(String),
+    /// Input, output or `rustc` failed.
+    Failed(String),
+}
+
+/// Runs the compiler on a thread of its own, because the main thread's stack size
+/// depends on the platform.
+pub fn main(args: Vec<OsString>) -> ExitCode {
+    let thread = std::thread::Builder::new().stack_size(STACK_BYTES);
+    let result = match thread.spawn(|| run(args)).map(|worker| worker.join()) {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err(Failure::Failed("internal error".to_owned())),
+        Err(e) => Err(Failure::Failed(format!("cannot start a thread: {e}"))),
+    };
+    let result = result.and_then(|text| {
+        let mut out = io::stdout();
+        let written = out.write_all(text.as_bytes()).and_then(|()| out.flush());
+        written.map_err(|e| Failure::Failed(format!("cannot write to stdout: {e}")))
+    });
+    let (status, message) = match result {
+        Ok(()) => return ExitCode::SUCCESS,
+        Err(Failure::Rejected(line)) => (1, line),
+        Err(Failure::Refused(message)) => (2, format!("spl: {message}")),
+        Err(Failure::Failed(message)) => (3, format!("spl: {message}")),
+    };
+    let _ = writeln!(io::stderr(), "{}", message.trim_end());
+    ExitCode::from(status)
+}
+
+/// Runs one command and returns the text for stdout.
+fn run(args: Vec<OsString>) -> Result<String, Failure> {
+    let args: Result<Vec<String>, _> = args.into_iter().map(OsString::into_string).collect();
+    let args = args.map_err(|_| Failure::Refused("arguments must be Unicode".to_owned()))?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    if let ["--refine","project",rest @ ..] = args.as_slice() {
+        return run_project_tool(rest,true);
+    }
+    if let ["--refine","--dialect",d@("spl20"|"spl21"),rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,*d=="spl21",true);
+    }
+    if args.first()==Some(&"--refine"){
+        return Err(Failure::Refused("--refine requires --dialect spl20 or spl21, or a project command".into()));
+    }
+
+    if let ["project", rest @ ..] = args.as_slice() {
+        return run_project_tool(rest,false);
+    }
+    if let ["--dialect", "spl1d-r2", rest @ ..] = args.as_slice() {
+        return run_r2(rest);
+    }
+    if let ["--dialect", "spl2", rest @ ..] = args.as_slice() {
+        return run_spl2(rest);
+    }
+    if let ["--dialect", "spl3", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl4", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl5", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl6", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl7", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl8", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl9", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl10", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false);
+    }
+    if let ["--dialect", "spl11", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false);
+    }
+
+    if let ["--dialect", "spl14", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false);
+    }
+
+    if let ["--dialect", "spl15", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false);
+    }
+
+    if let ["--dialect", "spl16", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false);
+    }
+
+    if let ["--dialect", "spl17", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false);
+    }
+
+    if let ["--dialect", "spl18", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false);
+    }
+
+    if let ["--dialect", "spl19", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false);
+    }
+
+    if let ["--dialect", "spl20", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false);
+    }
+
+    if let ["--dialect", "spl21", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false);
+    }
+
+    let (command, file, out) = match args[..] {
+        ["--help"] => return Ok(USAGE.to_owned()),
+        ["--version"] => return Ok(format!("spl {} (spl0)\n", env!("CARGO_PKG_VERSION"))),
+        [command @ ("check" | "expand" | "compile"), file] => (command, file, None),
+        [command @ ("expand" | "compile"), file, "-o", out] => (command, file, Some(out)),
+        _ => return Err(Failure::Refused(format!("bad usage\n{USAGE}"))),
+    };
+
+    let extension = if command == "expand" { "rs" } else { "exe" };
+    let root = Root::current().map_err(Failure::Failed)?;
+    let source = root.source(file).map_err(Failure::Refused)?;
+    let output = |out: &str| root.output(out, extension).map_err(Failure::Refused);
+    let chosen = out.map(output).transpose()?;
+
+    let checked = load(&source, file)?;
+    let name = &checked.program().name.text;
+    if command == "check" {
+        return Ok(format!("ok: {name}\n"));
+    }
+    let rust = codegen::generate(&checked);
+    match (command, chosen) {
+        ("expand", None) => Ok(rust),
+        ("expand", Some(out)) => write(&out, |temp| {
+            let path = temp.path().join("program.rs");
+            fs::write(&path, &rust).map_err(|e| format!("cannot write: {e}"))?;
+            Ok(path)
+        }),
+        (_, chosen) => {
+            let out = match chosen {
+                Some(out) => out,
+                None => output(&format!("build/{name}.exe"))?,
+            };
+            write(&out, |temp| rustc::compile(&rust, temp))
+        }
+    }
+}
+
+fn load(path: &Path, shown: &str) -> Result<Checked, Failure> {
+    // One byte more than allowed is enough for the lexer to report the limit.
+    let mut source = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(MAX_SOURCE_BYTES as u64 + 1).read_to_end(&mut source))
+        .map_err(|e| Failure::Failed(format!("cannot read `{shown}`: {e}")))?;
+    analyze(&source).map_err(|e| Failure::Rejected(format!("{shown}:{e}")))
+}
+
+/// Creates a file in a temporary directory, then moves it to `out`, so that a
+/// failure never leaves a partial output.
+fn write(
+    out: &Output,
+    create: impl FnOnce(&TempDir) -> Result<PathBuf, String>,
+) -> Result<String, Failure> {
+    let shown = out.display();
+    let failed = |e| Failure::Failed(format!("cannot write `{shown}`: {e}"));
+    let temp = TempDir::new().map_err(failed)?;
+    let finished = create(&temp).map_err(Failure::Failed)?;
+    out.put(&finished).map_err(failed)?;
+    Ok(format!("wrote {shown}\n"))
+}
+
+/// Opt-in pure-kernel dialect. The default SPL0 path and messages stay unchanged.
+const R2_USAGE: &str = "usage: spl --dialect spl1d-r2 check FILE.s1\n       spl --dialect spl1d-r2 expand FILE.s1 [-o OUT.rs]\n       spl --dialect spl1d-r2 compile FILE.s1 [-o OUT.exe]\n       spl --dialect spl1d-r2 --help | --version\n";
+
+fn run_r2(args: &[&str]) -> Result<String, Failure> {
+    use crate::{spl1d_check, spl1d_emit, spl1d_parse};
+    let (command, file, out) = match args {
+        ["--help"] => return Ok(R2_USAGE.to_owned()),
+        ["--version"] => return Ok(format!("spl {} (spl1d-r2)\n", env!("CARGO_PKG_VERSION"))),
+        [command @ ("check" | "expand" | "compile"), file] => (*command, *file, None),
+        [command @ ("expand" | "compile"), file, "-o", out] => (*command, *file, Some(*out)),
+        _ => return Err(Failure::Refused(format!("bad usage\n{R2_USAGE}"))),
+    };
+    let root = Root::current().map_err(Failure::Failed)?;
+    let source_path = root.source_with_extension(file, "s1").map_err(Failure::Refused)?;
+    let extension = if command == "expand" { "rs" } else { "exe" };
+    let output = |out: &str| root.output(out, extension).map_err(Failure::Refused);
+    let chosen = out.map(output).transpose()?;
+    let mut bytes = Vec::new();
+    File::open(&source_path)
+        .and_then(|source| source.take(128 * 1024 + 1).read_to_end(&mut bytes))
+        .map_err(|e| Failure::Failed(format!("cannot read `{file}`: {e}")))?;
+    let source = std::str::from_utf8(&bytes).map_err(|_| Failure::Rejected("spl1d: 1:1: invalid UTF-8".to_owned()))?;
+    let diagnostic = |e: spl1d_parse::Diagnostic| {
+        Failure::Rejected(format!("spl1d: {}:{}: {}", e.span.line, e.span.col, e.message))
+    };
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let module = spl1d_parse::parse(source).map_err(diagnostic)?;
+    let checked = spl1d_check::check(&module).map_err(diagnostic)?;
+    if command == "check" {
+        return Ok(format!("{}\n", checked.signature_line().trim_end()));
+    }
+    if command == "compile" && !checked.has_main() {
+        return Err(Failure::Rejected("spl1d: 1:1: compile requires zero-argument main".to_owned()));
+    }
+    let rust = spl1d_emit::emit(&checked);
+    match (command, chosen) {
+        ("expand", None) => Ok(rust),
+        ("expand", Some(out)) => write(&out, |temp| {
+            let path = temp.path().join("program.rs");
+            fs::write(&path, &rust).map_err(|e| format!("cannot write: {e}"))?;
+            Ok(path)
+        }),
+        (_, chosen) => {
+            let name = source_path.file_stem().and_then(|s| s.to_str())
+                .ok_or_else(|| Failure::Refused("source file has no valid stem".to_owned()))?;
+            let out = match chosen {
+                Some(out) => out,
+                None => output(&format!("build/{name}.exe"))?,
+            };
+            write(&out, |temp| rustc::compile(&rust, temp))
+        }
+    }
+}
+
+const SPL2_USAGE: &str = "usage: spl --dialect spl2 check ENTRY.s2\n       spl --dialect spl2 deps ENTRY.s2\n       spl --dialect spl2 expand ENTRY.s2 [-o OUT.rs]\n       spl --dialect spl2 compile ENTRY.s2 [-o OUT.exe]\n       spl --dialect spl2 --help | --version\n";
+
+const SPL3_USAGE: &str = "usage: spl --dialect spl3 check ENTRY.s3\n       spl --dialect spl3 deps ENTRY.s3\n       spl --dialect spl3 expand ENTRY.s3 [-o OUT.rs]\n       spl --dialect spl3 compile ENTRY.s3 [-o OUT.exe]\n       spl --dialect spl3 --help | --version\n";
+
+const SPL4_USAGE: &str = "usage: spl --dialect spl4 check ENTRY.s4\n       spl --dialect spl4 deps ENTRY.s4\n       spl --dialect spl4 expand ENTRY.s4 [-o OUT.rs]\n       spl --dialect spl4 compile ENTRY.s4 [-o OUT.exe]\n       spl --dialect spl4 --help | --version\n";
+
+const SPL5_USAGE: &str = "usage: spl --dialect spl5 check ENTRY.s5\n       spl --dialect spl5 deps ENTRY.s5\n       spl --dialect spl5 expand ENTRY.s5 [-o OUT.rs]\n       spl --dialect spl5 compile ENTRY.s5 [-o OUT.exe]\n       spl --dialect spl5 --help | --version\n";
+
+const SPL6_USAGE: &str = "usage: spl --dialect spl6 check ENTRY.s6\n       spl --dialect spl6 deps ENTRY.s6\n       spl --dialect spl6 expand ENTRY.s6 [-o OUT.rs]\n       spl --dialect spl6 compile ENTRY.s6 [-o OUT.exe]\n       spl --dialect spl6 --help | --version\n";
+
+const SPL7_USAGE: &str = "usage: spl --dialect spl7 check ENTRY.s7\n       spl --dialect spl7 deps ENTRY.s7\n       spl --dialect spl7 expand ENTRY.s7 [-o OUT.rs]\n       spl --dialect spl7 compile ENTRY.s7 [-o OUT.exe]\n       spl --dialect spl7 --help | --version\n";
+
+const SPL8_USAGE: &str = "usage: spl --dialect spl8 check ENTRY.s8\n       spl --dialect spl8 deps ENTRY.s8\n       spl --dialect spl8 expand ENTRY.s8 [-o OUT.rs]\n       spl --dialect spl8 compile ENTRY.s8 [-o OUT.exe]\n       spl --dialect spl8 --help | --version\n";
+
+const SPL9_USAGE: &str = "usage: spl --dialect spl9 check ENTRY.s9\n       spl --dialect spl9 deps ENTRY.s9\n       spl --dialect spl9 expand ENTRY.s9 [-o OUT.rs]\n       spl --dialect spl9 compile ENTRY.s9 [-o OUT.exe]\n       spl --dialect spl9 --help | --version\n";
+
+const SPL10_USAGE: &str = "usage: spl --dialect spl10 check ENTRY.s10\n       spl --dialect spl10 deps ENTRY.s10\n       spl --dialect spl10 expand ENTRY.s10 [-o OUT.rs]\n       spl --dialect spl10 compile ENTRY.s10 [-o OUT.exe]\n       spl --dialect spl10 --help | --version\n";
+
+const SPL11_USAGE: &str = "usage: spl --dialect spl11 check ENTRY.s11\n       spl --dialect spl11 deps ENTRY.s11\n       spl --dialect spl11 expand ENTRY.s11 [-o OUT.rs]\n       spl --dialect spl11 compile ENTRY.s11 [-o OUT.exe]\n       spl --dialect spl11 --help | --version\n";
+
+const SPL14_USAGE:&str="usage: spl --dialect spl14 check|deps|expand|compile ENTRY.s14 [-o OUT.exe|OUT.rs]\n       spl --dialect spl14 --version | --help\n";
+
+const SPL15_USAGE:&str="usage: spl --dialect spl15 check|deps|expand|compile ENTRY.s15 [-o OUT.exe|OUT.rs]\n       spl --dialect spl15 --version | --help\n";
+
+const SPL16_USAGE:&str="usage: spl --dialect spl16 check|deps|expand|compile ENTRY.s16 [-o OUT.exe|OUT.rs]\n       spl --dialect spl16 --version | --help\n";
+
+const SPL17_USAGE:&str="usage: spl --dialect spl17 check|deps|expand|compile ENTRY.s17 [-o OUT.exe|OUT.rs]\n       spl --dialect spl17 --version | --help\n";
+
+const SPL18_USAGE:&str="usage: spl --dialect spl18 check|deps|expand|compile ENTRY.s18 [-o OUT.exe|OUT.rs]\n       spl --dialect spl18 --version | --help\n";
+
+const SPL19_USAGE:&str="usage: spl --dialect spl19 check|deps|expand|compile ENTRY.s19 [-o OUT.exe|OUT.rs]\n       spl --dialect spl19 --version | --help\n";
+
+const SPL20_USAGE:&str="usage: spl --dialect spl20 check|deps|expand|compile ENTRY.s20 [-o OUT.exe|OUT.rs]\n       spl --dialect spl20 --version | --help\n";
+
+const SPL21_USAGE:&str="usage: spl --dialect spl21 check|deps|expand|compile ENTRY.s21 [-o OUT.exe|OUT.rs]\n       spl --dialect spl21 --version | --help\n";
+
+fn run_spl2(args: &[&str]) -> Result<String, Failure> {run_project(args,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,refined:bool)->Result<String,Failure>{
+    use crate::{spl1d_check, spl1d_emit, spl2_project};
+    let (usage,dialect,version)=if compact_enabled{(SPL21_USAGE,"spl21","spl21 compact structural prototype")}else if float_vec_enabled{(SPL20_USAGE,"spl20","spl20 finite f64 vectors")}else if float_enabled{(SPL19_USAGE,"spl19","spl19 finite checked f64")}else if borrowed_calls_enabled{(SPL18_USAGE,"spl18","spl18 borrowed text calls")}else if fused_count_enabled{(SPL17_USAGE,"spl17","spl17 fused split count")}else if text_fields_enabled{(SPL16_USAGE,"spl16","spl16 text record fields")}else if vector_payload_enabled{(SPL15_USAGE,"spl15","spl15 recoverable vectors")}else if native_text_enabled{(SPL14_USAGE,"spl14","spl14 native text")}else if host_enabled{(SPL11_USAGE,"spl11","spl11 explicit host transform")}else if borrowed_enabled{(SPL10_USAGE,"spl10","spl10 borrowed iteration")}else if scoped_enabled{(SPL9_USAGE,"spl9","spl9 lexical scopes")}else if optimized_enabled{(SPL8_USAGE,"spl8","spl8 state ownership optimization")}else if control_enabled{(SPL7_USAGE,"spl7","spl7 bounded control")}else if vec_enabled{(SPL6_USAGE,"spl6","spl6 flat vectors")}else if text_enabled{(SPL5_USAGE,"spl5","spl5 UTF-8 text")}else if adt_enabled{(SPL4_USAGE,"spl4","spl4 structured errors")}else if records_enabled{(SPL3_USAGE,"spl3","spl3 records")}else{(SPL2_USAGE,"spl2","spl2 modules")};
+    let (command, file, out)=match args {
+        ["--help"]=>return Ok(usage.to_owned()),
+        ["--version"]=>return Ok(if refined{format!("spl {} ({version}; refinement A+C+B)\n",env!("CARGO_PKG_VERSION"))}else{format!("spl {} ({version})\n",env!("CARGO_PKG_VERSION"))}),
+        [command @ ("check"|"deps"|"expand"|"compile"), file]=>(*command,*file,None),
+        [command @ ("expand"|"compile"), file,"-o",out]=>(*command,*file,Some(*out)),
+        _=>return Err(Failure::Refused(format!("bad usage\n{usage}"))),
+    };
+    let root=Root::current().map_err(Failure::Failed)?;
+    let shown=|e:spl2_project::ProjectError|Failure::Rejected(if compact_enabled{e.show().replacen("spl2:","spl21:",1)}else if float_vec_enabled{e.show().replacen("spl2:","spl20:",1)}else if float_enabled{e.show().replacen("spl2:","spl19:",1)}else if borrowed_calls_enabled{e.show().replacen("spl2:","spl18:",1)}else if fused_count_enabled{e.show().replacen("spl2:","spl17:",1)}else if text_fields_enabled{e.show().replacen("spl2:","spl16:",1)}else if vector_payload_enabled{e.show().replacen("spl2:","spl15:",1)}else if native_text_enabled{e.show().replacen("spl2:","spl14:",1)}else if host_enabled{e.show().replacen("spl2:","spl11:",1)}else if borrowed_enabled{e.show().replacen("spl2:","spl10:",1)}else if scoped_enabled{e.show().replacen("spl2:","spl9:",1)}else if optimized_enabled{e.show().replacen("spl2:","spl8:",1)}else if control_enabled{e.show().replacen("spl2:","spl7:",1)}else if vec_enabled{e.show().replacen("spl2:","spl6:",1)}else if text_enabled{e.show().replacen("spl2:","spl5:",1)}else if adt_enabled{e.show().replacen("spl2:","spl4:",1)}else if records_enabled{e.show().replacen("spl2:","spl3:",1)}else{e.show()});
+    let project=if compact_enabled{spl2_project::load_compact(&root,file)}else if float_vec_enabled{spl2_project::load_float_vec(&root,file)}else if float_enabled{spl2_project::load_float(&root,file)}else if borrowed_calls_enabled{spl2_project::load_borrowed_calls(&root,file)}else if fused_count_enabled{spl2_project::load_fused_count(&root,file)}else if text_fields_enabled{spl2_project::load_text_fields(&root,file)}else if vector_payload_enabled{spl2_project::load_vector_payload(&root,file)}else if native_text_enabled{spl2_project::load_native_text(&root,file)}else if host_enabled{spl2_project::load_host(&root,file)}else if borrowed_enabled{spl2_project::load_borrowed(&root,file)}else if scoped_enabled{spl2_project::load_scoped(&root,file)}else if optimized_enabled{spl2_project::load_optimized(&root,file)}else if control_enabled{spl2_project::load_control(&root,file)}else if vec_enabled{spl2_project::load_vec(&root,file)}else if text_enabled{spl2_project::load_text(&root,file)}else if adt_enabled{spl2_project::load_adt(&root,file)}else if records_enabled{spl2_project::load_records(&root,file)}else{spl2_project::load(&root,file)}.map_err(shown)?;
+    if command=="deps" {
+        return Ok(project.source_map.iter().map(|(_,file)|format!("{file}\n")).collect());
+    }
+    let checked=if float_vec_enabled{spl1d_check::check_with_project_float_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if float_enabled{spl1d_check::check_with_project_float(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if text_fields_enabled{spl1d_check::check_with_project_text_fields(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vector_payload_enabled{spl1d_check::check_with_project_vector_payload(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if host_enabled{spl1d_check::check_with_project_host(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if control_enabled{spl1d_check::check_with_project_control(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vec_enabled{spl1d_check::check_with_project_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops)}else if text_enabled{spl1d_check::check_with_project_text(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops)}else if adt_enabled{spl1d_check::check_with_project_adt(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops)}else if records_enabled{spl1d_check::check_with_project(&project.ast,&project.signatures,&project.record_ops,&project.records)}else{spl1d_check::check_with_signatures(&project.ast,&project.signatures)}
+        .map_err(|e|shown(project.diagnostic(e)))?;
+    if command=="check" { return Ok(format!("{}\n",project.signature_line(&checked))) }
+    if command=="compile" && !checked.has_main(){
+        return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))
+    }
+    let rust=if refined{spl1d_emit::emit_project_refined_count(&checked,&project.source_map)}else if borrowed_calls_enabled{spl1d_emit::emit_project_borrowed_calls(&checked,&project.source_map)}else if fused_count_enabled{spl1d_emit::emit_project_fused_count(&checked,&project.source_map)}else if host_enabled{spl1d_emit::emit_project_host(&checked,&project.source_map)}else if borrowed_enabled{spl1d_emit::emit_project_borrowed(&checked,&project.source_map)}else if optimized_enabled{spl1d_emit::emit_project_optimized(&checked,&project.source_map)}else{spl1d_emit::emit_project(&checked,&project.source_map)};
+    let extension=if command=="expand"{"rs"}else{"exe"};
+    let output=|out:&str|root.output(out,extension).map_err(Failure::Refused);
+    let chosen=out.map(output).transpose()?;
+    match (command,chosen){
+        ("expand",None)=>Ok(rust),
+        ("expand",Some(out))=>write(&out,|temp|{
+            let path=temp.path().join("program.rs");
+            fs::write(&path,&rust).map_err(|e|format!("cannot write: {e}"))?;Ok(path)
+        }),
+        (_,chosen)=>{
+            let out=match chosen{Some(out)=>out,None=>output(&format!("build/{}.exe",project.root_name))?};
+            write(&out,|temp|rustc::compile(&rust,temp))
+        }
+    }
+}
+
+
+const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project --help | --version\n";
+fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
+    use crate::{spl12_manifest,spl12_runner};
+    let (command,manifest_file)=match args{
+        ["--help"]=>return Ok(PROJECT_TOOL_USAGE.into()),
+        ["--version"]=>return Ok("SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21)\n".into()),
+        [c@("check"|"deps"|"build"|"test")] => (*c,"spl.project"),
+        [c@("check"|"deps"|"build"|"test"),m] => (*c,*m),
+        _=>return Err(Failure::Refused(PROJECT_TOOL_USAGE.into())),
+    };
+    let root=Root::current().map_err(Failure::Failed)?;
+    if !manifest_file.ends_with(".project") {return Err(Failure::Refused("manifest must end in .project".into()));}
+    let path=root.fixture(manifest_file).map_err(Failure::Refused)?;
+    let mut bytes=Vec::new();
+    File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).map_err(|e|Failure::Failed(format!("cannot read manifest: {e}")))?;
+    let source=std::str::from_utf8(&bytes).map_err(|_|Failure::Rejected(format!("{manifest_file}:1: invalid UTF-8")))?;
+    let manifest=spl12_manifest::parse(source).map_err(|e|Failure::Rejected(format!("{manifest_file}:{}: {}",e.line,e.message)))?;
+    if refined&&!matches!(manifest.dialect.as_str(),"spl20"|"spl21"){return Err(Failure::Refused("--refine project requires dialect spl20 or spl21".into()));}
+    root.fixture(&manifest.entry).map_err(Failure::Refused)?;
+    // The generated build area must never double as test inputs/expected fixtures.
+    for case in &manifest.cases {
+        for p in case.input.iter().chain(std::iter::once(&case.stdout)).chain(case.stderr.iter()){
+            if p.split('/').next().is_some_and(|x|x.eq_ignore_ascii_case("build")){
+                return Err(Failure::Refused("test fixtures cannot reside in the generated build area".into()));
+            }
+        }
+    }
+    let invoke=|words:Vec<&str>|{let mut args=Vec::new();if refined{args.push(OsString::from("--refine"));}args.extend(words.into_iter().map(OsString::from));run(args)};
+    // Validate confined fixture paths and sizes before any build. Check/deps also
+    // validate manifest declarations rather than merely the source entry.
+    let prepared=spl12_runner::prepare_cases(&root,&manifest.cases).map_err(Failure::Refused)?;
+    let output_path=root.output(&manifest.output,"exe").map_err(Failure::Refused)?;
+    drop(output_path);
+    match command{
+        "check"|"deps"=>invoke(vec!["--dialect",&manifest.dialect,command,&manifest.entry]),
+        "build"=>{
+            // Unlike legacy direct compile, this project command never replaces an
+            // existing target. Trusted-root policy; not concurrent race proof.
+            match fs::symlink_metadata(&manifest.output){
+                Ok(_)=>return Err(Failure::Refused("project output already exists; choose a fresh output name".into())),
+                Err(e) if e.kind()==io::ErrorKind::NotFound=>{},
+                Err(e)=>return Err(Failure::Failed(format!("cannot inspect project output: {e}"))),
+            }
+            invoke(vec!["--dialect",&manifest.dialect,"compile",&manifest.entry,"-o",&manifest.output])
+        },
+        "test"=>{
+            if manifest.cases.is_empty(){return Err(Failure::Refused("project test requires at least one case".into()));}
+            // Reserve a fresh compiler-owned name, never overwrite the declared
+            // application executable or another existing file. RAII disposes
+            // only our generated test artifact, not a caller-supplied path.
+            fs::create_dir("build").or_else(|e| if e.kind()==io::ErrorKind::AlreadyExists{Ok(())}else{Err(e)})
+                .map_err(|e|Failure::Failed(format!("cannot create build: {e}")))?;
+            let mut serial=0u32;
+            let temp=loop{
+                let path=format!("build/spl-test-{}-{serial}.exe",std::process::id());
+                match fs::OpenOptions::new().write(true).create_new(true).open(&path){
+                    Ok(file)=>{drop(file);break ProjectTestExe(path);}
+                    Err(e) if e.kind()==io::ErrorKind::AlreadyExists=>{serial=serial.checked_add(1).ok_or_else(||Failure::Failed("no test output name".into()))?;},
+                    Err(e)=>return Err(Failure::Failed(format!("cannot reserve test output: {e}"))),
+                }
+            };
+            spl12_runner::preflight_cases(&root,&temp.0,&prepared).map_err(Failure::Refused)?;
+            invoke(vec!["--dialect",&manifest.dialect,"compile",&manifest.entry,"-o",&temp.0])?;
+            let report=spl12_runner::run_cases(&root,&temp.0,&prepared).map_err(Failure::Failed)?;
+            Ok(report)
+        },
+        _=>unreachable!(),
+    }
+}
+
+struct ProjectTestExe(String);
+impl Drop for ProjectTestExe {fn drop(&mut self){let _=fs::remove_file(&self.0);}}

@@ -1,0 +1,12 @@
+spl-project 1
+dialect spl19
+entry src/main.s19
+output build/app.exe
+test fractional
+input fixtures/celsius.txt
+stdout fixtures/expected.txt
+end
+test malformed
+input fixtures/malformed.txt
+stdout fixtures/error.txt
+end

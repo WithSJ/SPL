@@ -1,0 +1,3 @@
+module app
+import m examples/spl2/lib/math.s2
+main = m.double 21

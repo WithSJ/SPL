@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl16
+entry stdlib16-selftest.s16
+output build/stdlib16-selftest.exe
+test library
+stdout fixtures/stdlib-expected.txt
+end

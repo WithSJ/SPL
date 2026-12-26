@@ -1,0 +1,186 @@
+# SPL — AI Reference
+**Target: canonical V20, .s20; v0.1.0; reference revision 3.**
+
+SPL is pronounced “Spell”; branding only. Write valid checked source from this version, not speculative syntax. Optional V21 compact dialect is experimental; refinement is verified; select V20 unless the task explicitly requests V21. Do not invent imports, coercions, floating literals, effect APIs or operators. Resolve every type and arity. Use explicit recovery where needed. Prefer simple safe code, verify actual native behavior, preserve existing artifacts.
+
+**Context selection:** always load CORE and relevant profiles below; include SEQ/CONTROL, ADT, TEXT, FLOAT, HOST/PROJECT and STDLIB (record rules are in CORE) only as required by the task. For uncommon boundary details consult matching frozen SPEC_SPL*.md rather than guessing. This is a sectional organization of the verified V20 primer (not a claim that reduced context preserves independent authoring reliability in every task).
+
+## CORE (always load)
+SPL20 (.s20), checked prefix expressions, one definition/line. Bare CLI is historical spl0; select explicit dialect. CLI: spl --refine --dialect spl20 check|deps|expand|compile ENTRY.s20 [-o OUT.rs|OUT.exe]. Compile requires root main, emits native Rust (local rustc+GNU target/linker); check/expand no rustc.
+MODULE: first module NAME; metadata before defs: import a path.s20 (invocation-directory-relative plain file, no links; from project root, entry src/main.s20 importing src/helper.s20 uses import h src/helper.s20, NEVER import h helper.s20 unless the helper is in the invocation root), record P x i64 label text, export record P, export f T T -> T. Function f x y = EXPR. # comments outside strings. Arity-known prefix calls, no precedence/comma/parens. Bare parameter shadows local func; self.f calls current module even private/forward, a.f imported explicit export only. No recursion/cycles/duplicate module/function/alias/import/params. it/acc reserved; monomorphic inference, unresolved type error. Explicit export types seed constraints.
+TYPES: i64 signed, bool true/false, immutable UTF8 text, finite binary64 f64; [T] flat homogeneous i64/bool/text/f64/nominal record; {i64 bool ...} tuple 2..8 scalar fields; nominal P/alias.P (export record P needed in public API); record 1..8 i64/bool/text fields only; P.new fieldvals, P.x p, P.with_x p val immutable. Imported records opaque; use public functions. opt T/res T payload i64/bool/text/f64/record or one flat [T], closed error. No nested vectors/tags, recursive types or vector/ADT/tuple/record as record fields. Text record owned when escaping, read-only borrowing.
+EXPR: decimal signed i64, quoted Unicode text escapes \\,\",\n,\r,\t only; # allowed in strings; unescaped controls/newline invalid. [e ...] vector, [] inference; {e ...} tuple; get tuple literal_index. All operands eager once left-to-right except lazy cases below; no coercion.
+NUM: binary + - * / % min max < <= > >= == != and or, unary not, if cond yes no lazy; and/or short-circuit. Arithmetic checked i64, traps overflow/div-by-zero, division truncates toward zero. Equality scalar i64/bool.
+BOUNDS: per-module source128KiB/total1MiB, modules32/funcs128/records128, params16, expr depth48, token64 chars; decoded text literal max4096 bytes; vector literal max4096, growth/range/split cap65536. Reserved namespaces opt/res/error/try/text/vec/loop/self/float; explicit direct imports. No arbitrary IO/network/process/FFI/concurrency/unbounded recursion or process-wide sandbox/quota. Trusted toolchain/PATH.
+
+## Optional REFINE profile (load for refinement internals)
+Release version: explicit spl --refine --dialect spl20 --version or spl21; bare spl --version is spl0; bare --refine --version rejects. Release: spl --refine --dialect spl20|spl21 check|deps|expand|compile ENTRY; spl --refine project check|deps|build|test [MANIFEST.project]. Manifest selects dialect. V20 canonical syntax unchanged; V21 optional accepts original + compact forms, .s21; no new semantics. Roots: invoking CWD, never importing file/manifest parent. No optimizer syntax. Windows serialized command line limit 32767 UTF16 units incl NUL, actual executable + quoted/escaped args; distinct from byte/logical bounds. Check exact diagnostics/exit status on the released compiler. See release gate and optional V21 historical profile below.
+
+## Feature profiles
+
+### SEQ
+SEQ: len s, sum i64seq; at s i, put s i x checked bounds immutable; map s expr, keep s pred, all s pred, any s pred bind it (element), all/any short-circuit; fold s seed body binds it+acc, visits all unless trap, same-type state; empty returns seed. vec.push s x, vec.concat a b, vec.repeat x n; vec.find s pred -> opt T, vec.find_index s pred -> opt i64 stop first true. vec.fold_until s seed break body evaluates seq then seed, tests break with it/acc before body; true returns current acc. vec.range start end half-open ascending i64, end<=start empty. vec.slice s start count -> res [T], nonnegative in bounds, checked addition, end-at-len empty valid, else Index; owned copy. Growth/range/split max65536 elements (negative repeat limit trap); vector literal max4096.
+
+### CONTROL
+CONTROL: loop.while fuel seed pred body eval fuel then seed, reject fuel outside 0..1000000; acc bound in predicate/body, outer it retained; false returns acc even at fuel0, true+fuel0 traps limit before body; otherwise update/decrement; nested scopes shadow corresponding binders.
+
+### ADT
+ADT: opt.some x, opt.none inferred, opt.match opt some none lazy it only present arm, none inherits outer it. res.ok x, res.err error inferred, res.match res ok err lazy it=T/Error. Both arm types equal. error.zero/overflow/index/invalid_text consts, error.code e=1/2/3/4. try.add/sub/mul/div/rem a b -> res i64, try.at s i -> res T; own op recoverable, operand traps propagate.
+
+### TEXT
+TEXT: text.concat a b; text.len s Unicode scalar length; text.bytes s; text.eq/contains/starts/ends a b exact, no normalization. text.from_i64 n, text.from_bool b. text.at s i -> res i64 codepoint; text.slice s start count -> res text scalar offsets (negative/OOB Index, zero at end valid); text.parse_i64 s strict -?[0-9]+ ASCII (InvalidText malformed, Overflow out-of-range); text.is_blank_ascii s, text.trim_ascii s only space/tab/LF/CR. text.split s delim -> [text], empty delimiter scalars (empty=>[]), nonempty preserve empties; text.join texts delim -> text. len text.split fused count same limit/traps. Literal max4096 decoded bytes.
+
+### HOST
+HOST: main = EXPR / main args = EXPR ([text]) / main args input = EXPR ([text],text). App flags [--input PATH] [--output PATH] [-- PAYLOAD...] input required only arity2, output only text return new file exact bytes; otherwise text raw/other Debug or display plus LF. Args64,4096 bytes each/65536 total, strict UTF8 input/rendered output1MiB; BOM/NUL data. Relative plain file paths within trusted root, no links/reparse/overwrite. Exit0, usage/path2, IO/size/existing output3, language trap[K] at FILE:LINE:COL exit101.
+
+### PROJECT
+PROJECT: spl --refine project check|deps|build|test [MANIFEST.project], default spl.project. Lines spl-project 1 / dialect spl20 / entry src/main.s20 / output build/app.exe / test NAME / input fixtures/data.txt (optional) / arg PAYLOAD (repeat literal remainder, arg alone empty) / stdout fixtures/expected.txt / stderr fixtures/err.txt (optional empty) / exit 0 (optional) / end. Repeat <=32 cases. Exact bytes+exit; no shell. Fixtures outside build, plain relative slash paths. Build refuses existing EXE; test builds own temporary EXE, runs and cleans it. Host and project bounds apply. Optional stdlib see STDLIB_QUICK.txt.
+
+### SPL18 internal
+SPL18 internal direct Text-parameter calls borrow immutable text; public ABI owned String wrapper, owned escapes materialize; no syntax/semantic change.
+
+### FLOAT SPL19
+FLOAT SPL19 finite binary64 f64 scalar, typed f64/opt f64/res f64, same-type fold/loop state; no literals/tuples/record fields or implicit operators. float.parse text -> res f64 strict signed ASCII decimal/exponent, malformed InvalidText, nonfinite Overflow; float.from_i64 i64 -> f64 rounded; float.to_i64 f64 -> res i64 trunc, -2^63<=x<2^63; float.to_text f64 -> text roundtrip incl -0; float.add/sub/mul/div a b -> res f64, nonfinite Overflow, div +/-0 Zero; float.eq/lt/le/gt/ge a b -> bool; float.neg f64 -> f64. IEEE rounding/subnormal/signed underflow accepted; not exact decimal currency. External raw Rust ABI finite f64 precondition; no FFI. float namespace/f64 record reserved.
+
+### SPL20 flat
+SPL20 flat finite [f64] and opt/res [f64] allowed. float.sum [f64] -> res f64, fully eager seq then left-to-right IEEE additions from +0; first nonfinite Overflow, operand traps propagate first; no implicit ordinary sum, nested data or float record fields. Same cap65536 and checked vector operations. Public raw Rust ABI finite all elements required.
+
+## Precision and safety notes (load as appropriate)
+
+- Library check/expand can work without main; deps resolves the module graph, not function-body types. Native compile requires root main, which cannot be exported. Metadata precedes definitions; use one definition per line and spaces between lexical tokens (including distinguishing subtraction from a negative literal).
+- Plain ==/!= applies only to i64/bool, not whole text, record or f64 values. Use text.eq, float.eq or fieldwise record comparison. Exported nominal type visibility does not export its constructors/accessors; supply explicit public factory/accessor functions.
+- float.parse uses strict ASCII grammar [+-]?(digits[.digits*]?|.digits)([eE][+-]?digits)? with exponent digits mandatory and at least one mantissa digit. No whitespace, separators, NaN/Inf. Syntactically valid nonfinite -> Overflow; malformed -> InvalidText. float.div by +0 or -0 -> Zero. float.sum empty -> Ok(+0), first nonfinite -> Overflow, fully eager operand traps precede sum.
+- Runtime paths: ASCII [A-Za-z0-9_.-] plain component, total <=512 UTF-8 bytes; reject empty, leading/trailing dot, spaces, parent traversal, absolute/drive/UNC, colon/ADS/device names and reparse points/symlinks/junction. Existing parents required; input must be regular; output create_new refuses existing file, exact bytes without newline. Failed write can leave partial newly created output. Not hostile concurrent filesystem sandbox; input hardlinks not universally prevented. Trust local root/toolchain/PATH.
+- Project manifest v1 <=64KiB UTF-8 (optional BOM); blank/full-line # comments. Resolve ALL paths from current working project root, not importing source file or manifest parent. Entry src/main.s20 and sibling src/helper.s20 require import h src/helper.s20 when invoking from project root. If standalone cwd is src, that is a different root and import h helper.s20 becomes correct. Plain relative slash components, fixtures outside build/, output build/NAME.exe. Compare exact stdout/stderr/status. stdout <=1MiB+LF, stderr <=1MiB, aggregate expected fixtures <=16MiB, timeout30s per own child. Test builds/runs/cleans only its temporary executable, no shell. Existing output refused. No registry/network/download.
+- Check/deps/expand do not invoke rustc. Compile/build/test require edition-2024 Rust compiler + x86_64-pc-windows-gnu target + working linker. Verified rustc 1.100.1. No Python dependency for native compiler. No arbitrary IO/network/process/FFI/concurrency, no global memory/time quota or broad sandbox.
+- SPL18 borrowing is internal; ordinary values remain immutable and escaped text owned; public Rust ABI callers must supply finite f64 values/elements. Not general FFI.
+
+## Minimal module example
+
+~~~text
+module app
+main = + 20 22
+~~~
+
+Check, expand, compile then execute from the project root:
+~~~powershell
+spl --refine --dialect spl20 check main.s20
+spl --refine --dialect spl20 expand main.s20
+spl --refine --dialect spl20 compile main.s20
+.\build\app.exe
+~~~
+
+## Root-relative path example (load for multi-module/project tasks)
+
+Assume CWD=my-project, with src/main.s20, src/helper.s20, fixtures/stdout.txt and spl.project. In main:
+
+~~~text
+module app
+import h src/helper.s20
+main = h.double 21
+~~~
+
+src/helper.s20:
+~~~text
+module helper
+export double i64 -> i64
+double n = * n 2
+~~~
+
+spl.project:
+~~~text
+spl-project 1
+dialect spl20
+entry src/main.s20
+output build/app.exe
+test rooted
+stdout fixtures/stdout.txt
+end
+~~~
+
+Expected stdout fixture bytes are 42 LF. Always keep CWD=my-project for spl --refine --dialect spl20 check src/main.s20, deps and spl --refine project check/deps/test. Nested manifest manifests/nested.project does not change root; invoke spl --refine project test manifests/nested.project from my-project, with the same root-relative paths.
+
+Wrong: import h helper.s20 in src/main.s20 from my-project, unless helper.s20 actually exists at root. Never infer sibling-relative imports. Standalone CWD=my-project/src may use entry local.s20 with import h helper.s20, but that is a DIFFERENT invocation root. Synthetic checks validated root check/deps/test, nested-manifest test, incorrect path rejection and standalone native output42. A/B author drafts are unchanged.
+
+## Packaged V20 finite-mean example
+
+src/stats.s20:
+~~~text
+module stats
+export mean [f64] -> res f64
+export value text -> f64
+value s = res.match float.parse text.trim_ascii s it float.from_i64 0
+mean xs = res.match float.sum xs float.div it float.from_i64 len xs res.err it
+~~~
+
+src/main.s20:
+~~~text
+module app
+import m src/stats.s20
+main args input = res.match m.mean map text.split input "\n" m.value it float.to_text it text.concat "error=" text.from_i64 error.code it
+~~~
+
+Actual fixture example output 2.8333333333333335. Malformed input fallback0 is application policy. Root module main is the native entry; other exported functions have explicit typed interfaces. See packaged projects/finite-mean/spl.project for fixture manifest.
+
+## STDLIB profile (optional)
+Optional pure SPL20 matching modules: copy needed stdlib20/*.s20 under project root, import alias stdlib20/name.s20. No implicit imports; count library/ref bytes separately from app source.
+math.s20: checked_abs i64 -> res i64 (MIN overflow); sign i64 -> i64; clamp value lo hi -> opt i64, reversed None; in_range value lo hi -> bool inclusive; checked_square i64 -> res i64; checked_pow base exp -> res i64, negative Index, 0^0=1, checked overflow; safe_div_default a b fallback -> i64.
+seq.s20: checked_sum/product [i64] -> res i64 first overflow L->R, empty identity0/1; min_value/max_value -> opt i64; find_index_i64/text seq target -> opt i64 first exact; count_i64/text seq target -> i64.
+strings.s20: is_blank/trim_ascii text (space/tab/LF/CR only, no scalar-split cap), nonempty_lines text -> [text] LF/drop only empty (vector cap); parse_or text fallback -> i64 strict decimal; ends_with text suffix -> bool exact.
+See STDLIB.md for detailed interfaces, limitations. No arbitrary file/network/process operations.
+
+## V21 OPTIONAL EXPERIMENT profile (do not load for V20)
+
+V20 is the recommended canonical dialect; explicitly select it. V21 structural prototype is opt-in and experimental, not recommended for general authoring; no new capability or semantic change. Only if specifically asked to evaluate V21, use --refine --dialect spl21, .s21 files, manifest dialect spl21. Consult frozen SPEC_SPL21_COMPACT.md and PRIMER_SPL21.txt. Do not automatically convert V20 sources.
+
+- Same types/operations and checked semantics. Optional inline public function: pub f x int -> int = + x 1, equivalent to canonical export and definition. pub record R field TYPE combines record declaration/export; int/float aliases mean i64/f64 only in type context (not expression identifiers).
+- Extensionless import is allowed only for basenames without extension; .s21 is appended at the project-root-relative path. Explicit .s21 accepted; other extensions rejected. **Still root-relative, NEVER relative to importing file.** All earlier path restrictions apply.
+- Synthetic example tested: CWD project root, src/main.s21 contains module app, import h src/helper, main = h.double 21; src/helper.s21 contains module helper, pub double n int -> int = * n 2. project manifest dialect spl21, entry src/main.s21, same stdout fixture. Direct check/deps succeeded; native manifest test 1/1 PASS. Wrong import h helper rejected from root; from src as new standalone CWD it compiled and printed 42.
+- Technical native validation is not independent authoring validation. Fresh A/B scored 65/105 each, both authors misunderstood root-relative imports; raw code tokens reduced 9.5% but cold total savings just 0.14% in that comparison. Historical first drafts remain unchanged; compact syntax remains experimental. Root-path examples here are separately tested synthetic docs. Retain explicit V20 selection.
+- Historical standalone prototype compiler SHA256 6CC1AF3892D558E5791F1A8A0EF9762BAD2F9CBF5444D89034196606E547C04B.
+
+## Authoring / verification protocol
+
+- Choose exact released dialect; use matching core/reference, include only relevant profiles and optional stdlib. No untested syntax, implicit effects or speculative capabilities.
+- Check all modules/interfaces; implement explicit error recovery; test normal, invalid, limit, overflow and empty cases. Verify actual native executables and exact stdout/stderr/status before claiming behavior. Keep original frozen inputs immutable, distinguish toolchain/environment errors from source errors, and document limitations.
+- Count actual tokenizer source and task/reference overhead, not characters alone; compare equivalent semantics and independent native workloads. Do not claim universal token savings, speed, memory safety sandboxing or production readiness.
+
+Source of truth: frozen V20 PRIMER_SPL20.txt (SHA256 F557968A99E9C7542713FC4A6FD51D97D86B685961EC072A603E5E1610AB118F), detailed versioned SPEC_SPL*.md, SPEC_SPL12_PROJECT.md, README_FIRST.md, STDLIB.md. Historical baseline compiler SHA256 7492BE2699763E7C42B565DB943A5CE2F3CFD4549A3D028DEB4A58D595AAF060. Final release compiler SHA256 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D. This reference organizes the frozen grammar and clarifies boundaries without changing language. Do not adopt future syntax until verified.
+
+## Version and verified refinement
+
+**v0.1.0** is an experimental software release; SPL20 and SPL21 identify
+language dialects, not software versions. Compiler SHA-256:
+7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
+V20 is recommended: explicitly use spl --refine --dialect spl20, or
+spl --refine project with a spl20 manifest. Bare spl --version reports the
+historical spl0 front end; bare --refine --version is rejected.
+Optional V21 compact forms (including original canonical forms) are selected
+with --refine --dialect spl21 and .s21 files, or a spl21 project manifest.
+No semantic migration or new syntax is required for V20.
+
+The release's implementation-only refinements cover immutable record borrowing,
+vector push and len/keep optimization. They preserve language behavior, not
+unconditional performance improvement. Inline static diagnostic source-column
+mapping is corrected. On Windows, the project test runner preflights the actual
+serialized command line against 32767 UTF-16 code units including terminating
+NUL (executable, spaces, quotes/backslash escaping and supplementary characters
+included). This is separate from logical argument byte limits; it is not a
+general system sandbox.
+
+Final native suite: 395 passed, one inherited ignored, no failures. Portable
+samples: 12 projects, 22/22 tests, 12 builds; 8 standard-library selftest
+manifests. Independently verified origin groups 8/8 plus prior 7/7, Windows
+transport 99/99, and matching generated-code/behavior checks. The exact final
+compiler also passed separate documentation V20 and V21 root-relative
+synthetic check/deps/project check/deps/test/build with 1/1 native test per
+dialect, both yielding 42. Clean offline source rebuild passed, not bitwise
+identical due to build provenance; do not infer binary identity.
+
+Measured comparison: [benchmark report](../benchmarks/README.md). R4 complex
+170/170 functional+host checks, 360/360 exact timed CLI outputs; 16/16
+expanded Rust parity R3/R4 for apps+kernels. Historical R3 kernel timings
+are clearly identified, not new R4 timing. Local o200k_base source+config
+SPL1545/Rust2761/Python2278/C4291; cold context4904/4361/3878/5891. R4 near-cap
+CLI medians slower than Rust/C and faster than Python on these measured cases.
+No universal token or timing claim.
