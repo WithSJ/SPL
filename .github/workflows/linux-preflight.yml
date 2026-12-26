@@ -1,0 +1,29 @@
+name: Linux portability preflight
+on:
+  push:
+    branches: [validation/linux-spl22]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-preflight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    if: github.ref == 'refs/heads/validation/linux-spl22'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch exact public revision (no credentials or external actions)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 https://github.com/WithSJ/SPL.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Native locked build, regressions, and examples
+        shell: bash
+        run: bash ci/linux-preflight.sh

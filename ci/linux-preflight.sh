@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(pwd)"
+command -v rustc cargo cc readelf
+rustc -vV
+cargo --version
+cc --version
+uname -srm
+getconf GNU_LIBC_VERSION
+host="$(rustc -vV | sed -n 's/^host: //p')"
+[[ "$host" == x86_64-unknown-linux-gnu ]]
+export CARGO_NET_OFFLINE=true
+cargo metadata --offline --locked --no-deps --format-version 1 >/dev/null
+cargo test --offline --locked --target "$host"
+cargo build --release --offline --locked --target "$host"
+spl="$root/target/$host/release/spl"
+test -x "$spl"
+readelf -h "$spl"
+"$spl" --refine --dialect spl20 --version
+"$spl" --refine --dialect spl22 --version
+manifest_value() {
+  # Normalize CR only in metadata read for this script; never modify fixtures.
+  sed -n -e 's/\r$//' -e "s/^$1 //p" "$2"
+}
+project_cmd() {
+  local manifest="$1" operation="$2" dialect
+  dialect="$(manifest_value dialect "$manifest")"
+  case "$dialect" in
+    spl20|spl21|spl22) "$spl" --refine project "$operation" "$manifest" ;;
+    spl[0-9]*) "$spl" project "$operation" "$manifest" ;;
+    *) printf 'Unexpected manifest dialect: %s\n' "$dialect" >&2; return 1 ;;
+  esac
+}
+for dir in "$root"/examples/projects/* "$root"/skills/spl-authoring/assets/*; do
+  [[ -f "$dir/spl.project" ]] || continue
+  (
+    cd "$dir"
+    project_cmd spl.project check
+    project_cmd spl.project deps
+    if grep -q '^test ' spl.project; then project_cmd spl.project test; fi
+    for manifest in tests/*.project; do
+      [[ -f "$manifest" ]] || continue
+      project_cmd "$manifest" test
+    done
+    project_cmd spl.project build
+    output="$(manifest_value output spl.project)"
+    test -x "$output"
+    readelf -h "$output" | grep 'ELF64'
+  )
+done
+cd "$root"
+for manifest in stdlib*-selftest.project; do project_cmd "$manifest" test; done
+scratch="$(mktemp -d)"
+expect_status() {
+  local expected="$1"; shift
+  local actual=0
+  "$@" || actual=$?
+  [[ "$actual" == "$expected" ]] || { printf 'Expected status %s, got %s\n' "$expected" "$actual" >&2; return 1; }
+}
+mkdir -p "$scratch/root" "$scratch/outside"
+printf 'outside\n' > "$scratch/outside/data.txt"
+(
+  cd "$scratch/root"
+  printf 'module app\nmain args input = input\n' > main.s22
+  printf 'safe\n' > input.txt
+  ln -s ../outside external
+  ln -s main.s22 source-link.s22
+  expect_status 2 "$spl" --refine --dialect spl22 check source-link.s22
+  ln -s ../outside build
+  expect_status 2 "$spl" --refine --dialect spl22 compile main.s22
+  test ! -e ../outside/app.exe
+  unlink build
+  "$spl" --refine --dialect spl22 compile main.s22
+  test -x build/app.exe
+  readelf -h build/app.exe | grep 'ELF64'
+  expect_status 2 build/app.exe --input external/data.txt
+  expect_status 2 build/app.exe --input input.txt --output external/new.txt
+  test ! -e ../outside/new.txt
+  ln -s input.txt input-link.txt
+  expect_status 2 build/app.exe --input input-link.txt
+  build/app.exe --input input.txt --output copy.txt
+  cmp input.txt copy.txt
+  expect_status 3 build/app.exe --input input.txt --output copy.txt
+  cmp input.txt copy.txt
+  ln input.txt hardlink.txt
+  expect_status 3 build/app.exe --input input.txt --output hardlink.txt
+  cmp input.txt hardlink.txt
+)
+printf 'Linux preflight completed.\n'
