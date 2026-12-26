@@ -1,5 +1,5 @@
 # SPL — Human Guide
-**Short Programming Language | V20 canonical + verified refinement | v0.1.0 | documentation revision 3 | 27 December 2026**
+**Short Programming Language | V20 canonical + verified refinement | v0.1.1 distribution / v0.1.0 compiler | documentation revision 4 | 27 December 2026**
 
 > **SPL is pronounced “Spell.”** Think of an AI program as a spell: the AI casts it, the compiler checks it, and the machine executes it. “The Spell Language for AI” describes the vision. The formal language name remains SPL.
 
@@ -40,7 +40,7 @@ V20 is always selected explicitly; project commands use the manifest dialect.
 
 Use the release package (with explicit V20 dialect):
 
-Release package: SPL-Windows-v0.1.0.zip. Verify its checksum from the published release manifest.
+Release package: SPL-Windows-v0.1.1.zip. Verify its checksum from the published release manifest.
 
 Release compiler SHA-256: 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D
 
@@ -208,7 +208,7 @@ Both human and AI reference documents are versioned release artifacts. Update bo
 
 ## Version and verified refinement
 
-**v0.1.0** is an experimental software release; SPL20 and SPL21 identify
+**v0.1.0 compiler**, unchanged in v0.1.1 distribution, is experimental; SPL20 and SPL21 identify
 language dialects, not software versions. Compiler SHA-256:
 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
 V20 is recommended: explicitly use spl --refine --dialect spl20, or
@@ -243,3 +243,55 @@ are clearly identified, not new R4 timing. Local o200k_base source+config
 SPL1545/Rust2761/Python2278/C4291; cold context4904/4361/3878/5891. R4 near-cap
 CLI medians slower than Rust/C and faster than Python on these measured cases.
 No universal token or timing claim.
+
+## v0.1.1 distribution update: AI skill and application example
+
+This is a distribution-only release. The compiler is unchanged: v0.1.0 R4,
+SHA-256 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
+Version output remains spl 0.1.0 with explicit --refine --dialect spl20 or
+spl21. No grammar, semantics, compiler-performance or binary-change claim.
+
+The reusable [SPL authoring skill](../skills/spl-authoring/SKILL.md) teaches
+project-local AI agents the exact core grammar, module/project-root rules,
+native verification and selective feature profiles. Use canonical SPL20 with
+--refine; optional SPL21 remains experimental. SKILL.md SHA-256:
+FD47CC2ABF669D24E047F7ED27418ECEE7F838096EFF1945CC74F276A269A0A6.
+Standalone skill ZIP SHA-256:
+760690C180718408402CA5BFD3FF5B2F3D60881D7523F77402F691FC0F5154AD.
+
+For Codex copy the entire skill into a project-level .agents/skills/spl-authoring
+folder and invoke $spl-authoring; for Claude Code, .claude/skills/spl-authoring
+and /spl-authoring. In other clients use their documented skill conventions or
+explicitly provide SKILL.md and needed references. No automatic global install,
+no hooks, no permission grant; a separate compiler/toolchain remains required.
+
+New log-quality sample: source repository examples/projects/log-quality,
+Windows distribution projects/log-quality. Seven modules, 58 functions,
+9,023 source bytes. Claude Opus 5.6 high first draft, guided by the actual
+project-local skill, passed 29/29 native manifest tests. Independent Astra
+verification 385/385 checks plus 10 host gates, 52 datasets (~16k rows, 743KB),
+zero source repairs. These are this project's test results, not a guarantee
+of arbitrary model/program success. Public example and manifest fixtures are
+included; private heldout oracle/dataset/agent records are not released.
+
+Run from the log-quality project root, with $spl set to the release compiler's
+absolute path:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project test
+& $spl --refine project test tests/crlf.project
+& $spl --refine project build
+.\build\logquality.exe --input fixtures/input/mixed.tsv -- summary 500
+.\build\logquality.exe --input fixtures/input/mixed.tsv -- filter ERROR "*" 1000
+.\build\logquality.exe --input fixtures/input/mixed.tsv -- validate
+```
+The main manifest has 28 native cases; the CRLF manifest has one. Build writes
+build/logquality.exe. See the application's README and APPLICATION_SPEC.md for
+the exact flags and data contract. Build in a fresh checkout or copied example;
+existing executable output is refused.
+
+Local proxy token accounting: o200k_base/cl100k_base source 2045/2040,
+manifest 855/850, SKILL.md 1248/1253, four selected profiles 1799/1795.
+No actual provider billing, hidden reasoning or universal model-load claim.
+[Skill-guided toolkit evaluation](../benchmarks/SKILL_TOOLKIT.md).

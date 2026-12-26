@@ -1,0 +1,42 @@
+module summary
+# Overall metrics plus a per-service table capped at service_limit entries.
+import log src/log_entry.s20
+import out src/report.s20
+record Service name text total i64 info i64 warn i64 errors i64
+export render [log.Entry] i64 -> text
+
+render entries threshold = self.render_valid len entries keep entries log.is_valid it threshold
+
+render_valid row_count valid threshold = self.assemble self.metrics row_count valid threshold valid self.tabulate valid
+
+assemble lines valid table = text.join vec.push vec.concat lines map table self.service_line it out.flag "service_details_truncated" self.is_truncated valid table "\n"
+
+metrics row_count valid threshold = [out.number "rows" row_count out.number "valid" len valid out.number "invalid" - row_count len valid out.number "info" self.severity_count valid "INFO" out.number "warn" self.severity_count valid "WARN" out.number "error" self.severity_count valid "ERROR" out.metric "latency_sum" self.sum_text self.latency_sum valid out.metric "max_latency" self.max_text valid out.metric "mean_latency" self.mean_text self.latency_sum valid len valid out.number "slow" self.slow_count valid threshold]
+
+severity_count valid severity = len keep valid text.eq log.severity_of it severity
+slow_count valid threshold = len keep valid >= log.latency_of it threshold
+
+# Once the running sum overflows, the error is carried to the end.
+latency_sum valid = fold valid res.ok 0 self.add_latency acc it
+add_latency total entry = res.match total try.add it log.latency_of entry res.err it
+
+sum_text total = res.match total text.from_i64 it "overflow"
+mean_text total valid_count = if == valid_count 0 "none" res.match total text.from_i64 / it valid_count "overflow"
+# Valid latencies are never negative, so 0 is a safe starting maximum.
+max_text valid = if == len valid 0 "none" text.from_i64 fold valid 0 max acc log.latency_of it
+
+service_limit = 64
+
+# First-seen order. Listed services keep counting after the table is full;
+# services first seen after that are left out.
+tabulate valid = fold valid [] self.tally acc it
+tally table entry = opt.match vec.find_index table text.eq Service.name it log.service_of entry put table it self.bump at table it log.severity_of entry if >= len table self.service_limit table vec.push table self.first_seen entry
+
+first_seen entry = self.bump Service.new log.service_of entry 0 0 0 0 log.severity_of entry
+bump service severity = Service.new Service.name service + Service.total service 1 + Service.info service self.one_if severity "INFO" + Service.warn service self.one_if severity "WARN" + Service.errors service self.one_if severity "ERROR"
+one_if severity wanted = if text.eq severity wanted 1 0
+
+is_truncated valid table = and >= len table self.service_limit any valid not self.is_listed table log.service_of it
+is_listed table name = any table text.eq Service.name it name
+
+service_line service = text.join [Service.name service text.from_i64 Service.total service text.from_i64 Service.info service text.from_i64 Service.warn service text.from_i64 Service.errors service] "\t"

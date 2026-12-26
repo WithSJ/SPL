@@ -1,0 +1,14 @@
+rows=13
+valid=6
+invalid=7
+info=3
+warn=2
+error=1
+latency_sum=6119
+max_latency=2500
+mean_latency=1019
+slow=3
+api	3	1	1	1
+billing	2	1	1	0
+search	1	1	0	0
+service_details_truncated=false

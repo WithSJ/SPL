@@ -1,0 +1,14 @@
+rows=7
+valid=4
+invalid=3
+info=2
+warn=1
+error=1
+latency_sum=3295
+max_latency=3000
+mean_latency=823
+slow=1
+決済	2	1	0	1
+café	1	0	1	0
+αβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικλμνξ	1	1	0	0
+service_details_truncated=false

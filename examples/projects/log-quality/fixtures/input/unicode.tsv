@@ -1,0 +1,7 @@
+決済	INFO	40	支払い完了 ✅
+café	WARN	250	délai élevé
+決済	ERROR	3000	接続エラー 🚨
+αβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικλμνξ	INFO	5	exactly 64 scalars
+αβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικαβγδεζηθικλμνξο	INFO	5	65 scalars is too long
+決済	info	5	severity is case-sensitive
+café	INFO	１２	fullwidth digits are not ASCII

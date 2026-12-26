@@ -25,3 +25,11 @@ v0.1.0 final exact compiler passed 395 native tests + one inherited ignored,
 documentation fixtures passed both V20/V21. See release notes and benchmark
 provenance for independent gates. Never rewrite heldout discarded drafts to
 improve a published score.
+v0.1.1 distribution update: confirm unchanged compiler SHA and version display,
+update both guides even when grammar unchanged, and verify skill source/ZIP
+hashes and project-local discovery instructions. Keep skill core concise,
+select profiles and verify real agent-authored examples independently. Report
+first-draft results, test denominators and repair counts without publishing
+private evaluation material. Record source/config/reference tokens separately
+as tokenizer proxies, not actual billing. New skill-guided sample tested on
+exact unchanged compiler; no new language features or compiler speed claims.

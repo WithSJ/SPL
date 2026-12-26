@@ -1,0 +1,6 @@
+api	INFO	120	started
+api	ERROR	1500	upstream timeout
+billing	WARN	1000	retry scheduled
+search	INFO	0	cache hit
+billing	INFO	999	settled
+api	WARN	2500	slow cache

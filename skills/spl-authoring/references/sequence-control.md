@@ -1,0 +1,5 @@
+### SEQ
+SEQ: len s, sum i64seq; at s i, put s i x checked bounds immutable; map s expr, keep s pred, all s pred, any s pred bind it (element), all/any short-circuit; fold s seed body binds it+acc, visits all unless trap, same-type state; empty returns seed. vec.push s x, vec.concat a b, vec.repeat x n; vec.find s pred -> opt T, vec.find_index s pred -> opt i64 stop first true. vec.fold_until s seed break body evaluates seq then seed, tests break with it/acc before body; true returns current acc. vec.range start end half-open ascending i64, end<=start empty. vec.slice s start count -> res [T], nonnegative in bounds, checked addition, end-at-len empty valid, else Index; owned copy. Growth/range/split max65536 elements (negative repeat limit trap); vector literal max4096.
+
+### CONTROL
+CONTROL: loop.while fuel seed pred body eval fuel then seed, reject fuel outside 0..1000000; acc bound in predicate/body, outer it retained; false returns acc even at fuel0, true+fuel0 traps limit before body; otherwise update/decrement; nested scopes shadow corresponding binders.

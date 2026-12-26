@@ -1,0 +1,3 @@
+core	INFO	9223372036854775807	largest latency
+core	WARN	1	pushes the sum past i64
+core	ERROR	9223372036854775808	latency does not fit i64

@@ -1,0 +1,13 @@
+api	INFO	120	started
+api	ERROR	1500	upstream timeout
+billing	WARN	1000	retry scheduled
+search	INFO	0	cache hit
+billing	INFO	999	settled
+bad row without tabs
+ 	INFO	5	blank service
+api	DEBUG	10	unknown level
+api	INFO	12ms	unit suffix
+api	INFO	-1	negative latency
+
+api	INFO	7	extra	field
+api	WARN	2500	slow cache

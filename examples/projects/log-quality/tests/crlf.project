@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl20
+entry tests/crlf.s20
+output build/crlf_test.exe
+test crlf_rows
+stdout fixtures/expected/crlf_rows.txt
+end

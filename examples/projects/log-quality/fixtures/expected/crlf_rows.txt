@@ -1,0 +1,5 @@
+filter_normalized=true
+rows=5
+invalid=1
+4	fields
+diagnostics_truncated=false

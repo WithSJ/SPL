@@ -1,0 +1,75 @@
+rows=66
+valid=66
+invalid=0
+info=65
+warn=1
+error=0
+latency_sum=66
+max_latency=1
+mean_latency=1
+slow=0
+svc01	2	1	1	0
+svc02	1	1	0	0
+svc03	1	1	0	0
+svc04	1	1	0	0
+svc05	1	1	0	0
+svc06	1	1	0	0
+svc07	1	1	0	0
+svc08	1	1	0	0
+svc09	1	1	0	0
+svc10	1	1	0	0
+svc11	1	1	0	0
+svc12	1	1	0	0
+svc13	1	1	0	0
+svc14	1	1	0	0
+svc15	1	1	0	0
+svc16	1	1	0	0
+svc17	1	1	0	0
+svc18	1	1	0	0
+svc19	1	1	0	0
+svc20	1	1	0	0
+svc21	1	1	0	0
+svc22	1	1	0	0
+svc23	1	1	0	0
+svc24	1	1	0	0
+svc25	1	1	0	0
+svc26	1	1	0	0
+svc27	1	1	0	0
+svc28	1	1	0	0
+svc29	1	1	0	0
+svc30	1	1	0	0
+svc31	1	1	0	0
+svc32	1	1	0	0
+svc33	1	1	0	0
+svc34	1	1	0	0
+svc35	1	1	0	0
+svc36	1	1	0	0
+svc37	1	1	0	0
+svc38	1	1	0	0
+svc39	1	1	0	0
+svc40	1	1	0	0
+svc41	1	1	0	0
+svc42	1	1	0	0
+svc43	1	1	0	0
+svc44	1	1	0	0
+svc45	1	1	0	0
+svc46	1	1	0	0
+svc47	1	1	0	0
+svc48	1	1	0	0
+svc49	1	1	0	0
+svc50	1	1	0	0
+svc51	1	1	0	0
+svc52	1	1	0	0
+svc53	1	1	0	0
+svc54	1	1	0	0
+svc55	1	1	0	0
+svc56	1	1	0	0
+svc57	1	1	0	0
+svc58	1	1	0	0
+svc59	1	1	0	0
+svc60	1	1	0	0
+svc61	1	1	0	0
+svc62	1	1	0	0
+svc63	1	1	0	0
+svc64	1	1	0	0
+service_details_truncated=true

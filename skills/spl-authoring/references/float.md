@@ -1,0 +1,6 @@
+### FLOAT SPL19
+FLOAT SPL19 finite binary64 f64 scalar, typed f64/opt f64/res f64, same-type fold/loop state; no literals/tuples/record fields or implicit operators. float.parse text -> res f64 strict signed ASCII decimal/exponent, malformed InvalidText, nonfinite Overflow; float.from_i64 i64 -> f64 rounded; float.to_i64 f64 -> res i64 trunc, -2^63<=x<2^63; float.to_text f64 -> text roundtrip incl -0; float.add/sub/mul/div a b -> res f64, nonfinite Overflow, div +/-0 Zero; float.eq/lt/le/gt/ge a b -> bool; float.neg f64 -> f64. IEEE rounding/subnormal/signed underflow accepted; not exact decimal currency. External raw Rust ABI finite f64 precondition; no FFI. float namespace/f64 record reserved.
+
+### SPL20 flat
+SPL20 flat finite [f64] and opt/res [f64] allowed. float.sum [f64] -> res f64, fully eager seq then left-to-right IEEE additions from +0; first nonfinite Overflow, operand traps propagate first; no implicit ordinary sum, nested data or float record fields. Same cap65536 and checked vector operations. Public raw Rust ABI finite all elements required.
+float.parse grammar: [+-]?(digits[.digits*]?|.digits)([eE][+-]?digits)?; no whitespace, separators, NaN/Inf. Syntactically valid nonfinite is Overflow; malformed InvalidText. float.sum empty Ok(+0), first nonfinite Overflow; eager operand traps precede sum.
