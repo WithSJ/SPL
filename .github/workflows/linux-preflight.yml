@@ -1,4 +1,4 @@
-name: Linux portability preflight
+name: Linux portability preflight and candidate package
 on:
   push:
     branches: [validation/linux-spl22]
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Fetch exact public revision (no credentials or external actions)
+      - name: Fetch exact public revision (no credentials)
         shell: bash
         run: |
           set -euo pipefail
@@ -24,6 +24,22 @@ jobs:
           git -c credential.helper= fetch --depth=1 https://github.com/WithSJ/SPL.git "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Native locked build, regressions, and examples
+          git -c credential.helper= fetch --depth=1 https://github.com/WithSJ/SPL.git refs/tags/v0.2.1
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = fb620a179aff133220341baedb015e6f2bb57d5e
+          git diff --exit-code 'FETCH_HEAD^{commit}' HEAD -- . ':(exclude).github/workflows/linux-preflight.yml' ':(exclude)ci/linux-preflight.sh' ':(exclude)ci/linux-package.sh'
+      - name: Native locked build, regression, and public examples
         shell: bash
         run: bash ci/linux-preflight.sh
+      - name: Package exact tested compiler
+        shell: bash
+        run: bash ci/linux-package.sh
+      - name: Upload candidate archive and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: SPL-Linux-x86_64-v0.2.2-candidate
+          path: |
+            linux-release-output/SPL-Linux-x86_64-v0.2.2.tar.gz
+            linux-release-output/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
