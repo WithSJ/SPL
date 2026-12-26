@@ -69,3 +69,23 @@ deps, invalid priority, duplicate, missing, cycle, capacity, args. Native
 forward stdout OK|4 build,test,deploy,docs. Output file exact bytes without
 trailing LF; repeat returns exit3 with existing file unchanged. Original
 author manifest/source preserved, public fixtures separate.
+
+v0.2.2 distribution-only Linux gate: verify exact CI source commit/run and
+Linux binary/tar hashes, safe archive member/checksum counts, native ELF
+executables despite retained .exe project filenames, actual Ubuntu/glibc/Rust
+target, Linux fixture and path/no-overwrite checks. Keep Windows and Linux
+compiler artifacts distinct, preserve unchanged Windows binary and skill;
+minimal Linux tar is not source/example/stdlib/skill distribution. Record
+435+1 Linux vs 436+1 Windows test counts without conflating platforms.
+Do not imply universal distro support, bit-identical cross-platform builds
+or new language semantics/benchmark claims.
+
+Fresh Windows v0.2.2 gate: clean locked regression 436 passed, zero failed,
+one inherited ignored. Clean rebuild SHA-256
+5A0A0EE63F4B62663E797CB00AEFDCC0FC93CE6F472E5E3CB687A4C633F74FD7
+has a different hash; build provenance differs. Exact shipped Windows compiler unchanged
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50,
+not claimed bit-identical with rebuild. Separate staged Windows package:
+15 projects checked/dependencies/built, 89 public native cases, 8 stdlib
+selftest manifests and both skill starters passed. Linux package evidence
+remains separate. v0.2.1 verification is historical.

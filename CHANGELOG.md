@@ -1,3 +1,79 @@
+# SPL v0.2.2 - Linux distribution-only prerelease update
+
+New separately built Linux minimal compiler package:
+SPL-Linux-x86_64-v0.2.2.tar.gz (672,297 bytes), SHA-256
+7cf4736ca349eec866fdeaf33a39518c5fc063612bd1160bf88adfe9595b4ff7.
+Contained bin/spl SHA-256
+1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
+Archive verification: 11 safe members, 7 internal checksums. This is a
+minimal binary distribution, not the source/example/stdlib/skill package.
+Use matching SPL-Source-v0.2.2.zip for examples/project manifests, stdlib,
+specifications and skill source. The Windows package SPL-Windows-v0.2.2.zip
+and separate skill SPL-AI-Skill-v0.2.0.zip retain their previous compiler/skill.
+
+Verified Ubuntu 24.04 x86-64, glibc 2.39, Rust 1.100.1, GNU target/linker.
+No universal Linux distro, musl, ARM, macOS or platform compatibility
+claim. Internal CLI version remains 0.1.0, same explicit dialect and
+manifest semantics; recommended canonical SPL20, optional V21/V22.
+
+On the tested Linux platform, working in an empty trusted local directory:
+```sh
+sha256sum SPL-Linux-x86_64-v0.2.2.tar.gz
+tar -xzf SPL-Linux-x86_64-v0.2.2.tar.gz
+cd SPL-Linux-x86_64-v0.2.2
+sha256sum -c SHA256SUMS.txt
+spl="$(realpath bin/spl)"
+"$spl" --refine --dialect spl20 --version
+"$spl" --refine project --version
+```
+Compare the printed outer hash with the official asset checksum before extraction; verify the internal manifest after entering the extracted folder.
+No global installation or sudo required. Create main.s20 in a trusted new
+project root:
+```text
+module app
+main = + 20 22
+```
+From that root, using the compiler's absolute path set above:
+```sh
+"$spl" --refine --dialect spl20 check main.s20
+"$spl" --refine --dialect spl20 expand main.s20
+"$spl" --refine --dialect spl20 compile main.s20
+./build/app.exe
+```
+Expected 42. On Linux the generated file retains .exe naming for unchanged
+project contracts but is a native ELF executable, not a Windows executable.
+Check/deps/expand need no Rust invocation. Native compile/build/test need
+a compatible edition-2024 Rust compiler and GNU linker for
+x86_64-unknown-linux-gnu. Use a fresh output destination, never overwrite an
+existing executable. Imports remain relative to invocation project root.
+For source builds use the matching target:
+```sh
+cargo build --locked --release --offline --target x86_64-unknown-linux-gnu
+cargo test --locked --offline --target x86_64-unknown-linux-gnu
+```
+
+Actual candidate CI: 435 passed + one inherited ignored on Linux (Windows
+436 passed + one ignored), 100 fixture cases, 19 actual ELF checks and 7
+exact symlink/hardlink/no-overwrite checks. This is targeted verification,
+not a hardened system sandbox. Public CI run
+https://github.com/WithSJ/SPL/actions/runs/52025622675
+(source commit fb620a179aff133220341baedb015e6f2bb57d5e, CI commit d8ff7f1).
+Compiler language/skill unchanged; no cross-platform bit-identical binary,
+new semantics, runtime speedup or universal performance claim. Prior
+Windows compiler SHA remains 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+
+Fresh Windows v0.2.2 gate: clean locked regression 436 passed, zero failed,
+one inherited ignored. Clean rebuild SHA-256
+5A0A0EE63F4B62663E797CB00AEFDCC0FC93CE6F472E5E3CB687A4C633F74FD7
+has a different hash; build provenance differs. Exact shipped Windows compiler unchanged
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50,
+not claimed bit-identical with rebuild. Separate staged Windows package:
+15 projects checked/dependencies/built, 89 public native cases, 8 stdlib
+selftest manifests and both skill starters passed. Linux package evidence
+remains separate. v0.2.1 verification is historical.
+
+---
+
 # SPL v0.2.1 - example-only prerelease update
 
 Compiler and language semantics unchanged from v0.2.0: exact SPL22 compiler
