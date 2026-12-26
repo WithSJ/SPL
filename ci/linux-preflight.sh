@@ -52,10 +52,15 @@ cd "$root"
 for manifest in stdlib*-selftest.project; do project_cmd "$manifest" test; done
 scratch="$(mktemp -d)"
 expect_status() {
-  local expected="$1"; shift
+  local expected="$1" diagnostic="$2"; shift 2
   local actual=0
-  "$@" || actual=$?
-  [[ "$actual" == "$expected" ]] || { printf 'Expected status %s, got %s\n' "$expected" "$actual" >&2; return 1; }
+  "$@" >"$scratch/probe.stdout" 2>"$scratch/probe.stderr" || actual=$?
+  if [[ "$actual" != "$expected" ]] || [[ -s "$scratch/probe.stdout" ]] || ! printf '%s\n' "$diagnostic" | cmp -s - "$scratch/probe.stderr"; then
+    printf 'Expected status %s, got %s; expected diagnostic: %s\n' "$expected" "$actual" "$diagnostic" >&2
+    cat "$scratch/probe.stderr" >&2
+    return 1
+  fi
+  printf 'PASS status %s: %s\n' "$actual" "$diagnostic"
 }
 mkdir -p "$scratch/root" "$scratch/outside"
 printf 'outside\n' > "$scratch/outside/data.txt"
@@ -65,25 +70,25 @@ printf 'outside\n' > "$scratch/outside/data.txt"
   printf 'safe\n' > input.txt
   ln -s ../outside external
   ln -s main.s22 source-link.s22
-  expect_status 2 "$spl" --refine --dialect spl22 check source-link.s22
+  expect_status 1 'spl22: source-link.s22:1:1: `source-link.s22` leads through a link' "$spl" --refine --dialect spl22 check source-link.s22
   ln -s ../outside build
-  expect_status 2 "$spl" --refine --dialect spl22 compile main.s22
+  expect_status 2 'spl: `build/app.exe` leads through a link' "$spl" --refine --dialect spl22 compile main.s22
   test ! -e ../outside/app.exe
   unlink build
   "$spl" --refine --dialect spl22 compile main.s22
   test -x build/app.exe
   readelf -h build/app.exe | grep 'ELF64'
-  expect_status 2 build/app.exe --input external/data.txt
-  expect_status 2 build/app.exe --input input.txt --output external/new.txt
+  expect_status 2 'host: path contains a link or reparse point' build/app.exe --input external/data.txt
+  expect_status 2 'host: path contains a link or reparse point' build/app.exe --input input.txt --output external/new.txt
   test ! -e ../outside/new.txt
   ln -s input.txt input-link.txt
-  expect_status 2 build/app.exe --input input-link.txt
+  expect_status 2 'host: input is a link or reparse point' build/app.exe --input input-link.txt
   build/app.exe --input input.txt --output copy.txt
   cmp input.txt copy.txt
-  expect_status 3 build/app.exe --input input.txt --output copy.txt
+  expect_status 3 'host: output already exists' build/app.exe --input input.txt --output copy.txt
   cmp input.txt copy.txt
   ln input.txt hardlink.txt
-  expect_status 3 build/app.exe --input input.txt --output hardlink.txt
+  expect_status 3 'host: output already exists' build/app.exe --input input.txt --output hardlink.txt
   cmp input.txt hardlink.txt
 )
 printf 'Linux preflight completed.\n'
