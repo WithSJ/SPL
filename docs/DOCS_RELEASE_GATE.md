@@ -39,3 +39,12 @@ hashes, preserve v0.1.1 first draft and its provenance, report source-token
 tradeoff, app test denominators/cap checks, matched timing protocol and
 Python host-policy limitations. Do not extrapolate one workload to universal
 performance or claim reduced model tokens when source proxy increased.
+v0.2.0 experimental prerelease: exact new compiler SHA and explicit dialect
+version, bounded dictionary type visibility/inference, order, alias
+immutability, eager no-op operands, cap/trap behavior, opaque hash ordering,
+owned escapes/borrowed params, finite float precondition, backward compiler
+emission parity, native module and manifest tests. Keep V20 recommended,
+V21/V22 explicitly optional. Update both guides and optional dict skill profile;
+verify examples and preserve prior docs/skill editions. Distinguish synthetic
+indexed map benchmark and app workload from prototype memory experiments;
+entry cap is not global quota. Never infer universal token or timing wins.

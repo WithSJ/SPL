@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl22
+entry src/main.s22
+output build/app.exe
+test ordered_full
+stdout fixtures/stdout.txt
+end

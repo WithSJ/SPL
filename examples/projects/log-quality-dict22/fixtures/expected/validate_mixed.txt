@@ -1,0 +1,10 @@
+rows=13
+invalid=7
+6	fields
+7	service
+8	severity
+9	latency
+10	latency
+11	fields
+12	fields
+diagnostics_truncated=false

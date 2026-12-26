@@ -1,0 +1,7 @@
+spl-project 1
+dialect spl22
+entry tests/crlf.s22
+output build/crlf_test.exe
+test crlf_rows
+stdout fixtures/expected/crlf_rows.txt
+end

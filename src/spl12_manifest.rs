@@ -19,8 +19,8 @@
 //! ```
 //!
 //! The dialect is `spl11`, `spl14`, `spl15`, `spl16`, `spl17`, `spl18`,
-//! `spl19`, `spl20` or `spl21`, and the entry must carry the matching `.s11`,
-//! `.s14`, `.s15`, `.s16`, `.s17`, `.s18`, `.s19`, `.s20` or `.s21` extension.
+//! `spl19`, `spl20`, `spl21` or `spl22`, and the entry must carry the matching `.s11`,
+//! `.s14`, `.s15`, `.s16`, `.s17`, `.s18`, `.s19`, `.s20`, `.s21` or `.s22` extension.
 //! `spl21` adds only that pair: the grammar and every limit are unchanged.
 
 use std::fmt;
@@ -41,7 +41,7 @@ struct Dialect {
     extension: &'static str,
 }
 
-static DIALECTS: [Dialect; 9] = [
+static DIALECTS: [Dialect; 10] = [
     Dialect {
         name: "spl11",
         extension: ".s11",
@@ -78,6 +78,7 @@ static DIALECTS: [Dialect; 9] = [
         name: "spl21",
         extension: ".s21",
     },
+    Dialect { name: "spl22", extension: ".s22" },
 ];
 
 impl Dialect {
@@ -98,7 +99,7 @@ impl Dialect {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     /// Validated dialect name: `spl11`, `spl14`, `spl15`, `spl16`, `spl17`,
-    /// `spl18`, `spl19`, `spl20` or `spl21`, matching `entry`'s extension.
+    /// `spl18`, `spl19`, `spl20`, `spl21` or `spl22`, matching `entry`'s extension.
     pub dialect: String,
     pub entry: String,
     pub output: String,
@@ -267,7 +268,7 @@ impl Metadata {
                 let Some(dialect) = DIALECTS.iter().find(|known| known.name == value) else {
                     return fail(
                         line,
-                        "unsupported dialect; expected 'spl11', 'spl14', 'spl15', 'spl16', 'spl17', 'spl18', 'spl19', 'spl20' or 'spl21'",
+                        "unsupported dialect; expected 'spl11', 'spl14', 'spl15', 'spl16', 'spl17', 'spl18', 'spl19', 'spl20', 'spl21' or 'spl22'",
                     );
                 };
                 if let Some((entry, entry_line)) = &self.entry {
@@ -285,7 +286,7 @@ impl Metadata {
                 {
                     return fail(
                         line,
-                        "'entry' must name a .s11, .s14, .s15, .s16, .s17, .s18, .s19, .s20 or .s21 file",
+                        "'entry' must name a .s11, .s14, .s15, .s16, .s17, .s18, .s19, .s20, .s21 or .s22 file",
                     );
                 }
                 self.entry = Some((value.to_owned(), line));
@@ -673,6 +674,7 @@ mod tests {
             ("spl19", "src/main.s19"),
             ("spl20", "src/main.s20"),
             ("spl21", "src/main.s21"),
+            ("spl22", "src/main.s22"),
         ] {
             let d = format!("dialect {dialect}\n");
             let e = format!("entry {entry}\n");
@@ -767,7 +769,7 @@ mod tests {
     #[test]
     fn rejects_unknown_and_repeated_dialects() {
         for dialect in [
-            "spl12", "spl13", "spl22", "SPL14", "SPL16", "SPL17", "SPL18", "SPL19", "SPL20",
+            "spl12", "spl13", "spl23", "SPL14", "SPL16", "SPL17", "SPL18", "SPL19", "SPL20",
             "SPL21", "spl", "s14", "s19", "s20", "s21", "spl140", "spl170", "spl180", "spl190",
             "spl200", "spl210",
         ] {

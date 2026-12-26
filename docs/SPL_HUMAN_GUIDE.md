@@ -1,5 +1,5 @@
 # SPL — Human Guide
-**Short Programming Language | V20 canonical + verified refinement | v0.1.2 distribution / v0.1.0 compiler | documentation revision 5 | 27 December 2026**
+**Short Programming Language | V20 canonical + verified refinement | v0.2.0 prerelease | documentation revision 6 | 27 December 2026**
 
 > **SPL is pronounced “Spell.”** Think of an AI program as a spell: the AI casts it, the compiler checks it, and the machine executes it. “The Spell Language for AI” describes the vision. The formal language name remains SPL.
 
@@ -24,7 +24,7 @@ This is an engineering project, not a claim that AI programming is magic or shor
 
 **Version selection:** V20 is the recommended canonical dialect, not the implicit
 CLI default. Bare `spl --version` identifies the historical spl0 front end.
-For this compiler use explicit refinement commands:
+For this compiler use explicit refinement commands (optional SPL22 discussed below):
 ```powershell
 & $spl --refine --dialect spl20 --version
 & $spl --refine --dialect spl21 --version
@@ -33,16 +33,16 @@ For this compiler use explicit refinement commands:
 The exact release compiler reports respectively:
 - spl 0.1.0 (spl20 finite f64 vectors; refinement A+C+B)
 - spl 0.1.0 (spl21 compact structural prototype; refinement A+C+B)
-- SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21)
+- SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21/spl22)
 
 Bare `--refine --version` is rejected; specify dialect or project. Canonical
 V20 is always selected explicitly; project commands use the manifest dialect.
 
 Use the release package (with explicit V20 dialect):
 
-Release package: SPL-Windows-v0.1.2.zip. Verify its checksum from the published release manifest.
+Release package: SPL-Windows-v0.2.0.zip. Verify its checksum from the published release manifest.
 
-Release compiler SHA-256: 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D
+Prerelease compiler SHA-256: 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50
 
 Extract to a normal local folder you control. Open PowerShell in the extracted package root. The native SPL compiler does not need Python; check, deps and expand do not invoke rustc. Native compile/build/test require a Rust compiler supporting edition 2024, the x86_64-pc-windows-gnu target and a working linker. The verified PC used rustc 1.100.1 with this target and linker. The archive does not install dependencies or download anything. Set up the needed toolchain separately if absent; rustup is optional if the toolchain is otherwise ready.
 
@@ -206,9 +206,9 @@ Longer-term goals include expressive general-purpose facilities, a larger tested
 
 Both human and AI reference documents are versioned release artifacts. Update both when a verified version changes; preserve older documents and don't promote proposed syntax to stable documentation before validation.
 
-## Version and verified refinement
+## Historical v0.1.0 R4 version and verified refinement
 
-**v0.1.0 compiler**, unchanged in v0.1.2 distribution, is experimental; SPL20 and SPL21 identify
+**v0.1.0 compiler**, used unchanged through v0.1.2 distribution, is experimental; SPL20 and SPL21 identify
 language dialects, not software versions. Compiler SHA-256:
 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
 V20 is recommended: explicitly use spl --refine --dialect spl20, or
@@ -296,7 +296,7 @@ manifest 855/850, SKILL.md 1248/1253, four selected profiles 1799/1795.
 No actual provider billing, hidden reasoning or universal model-load claim.
 [Skill-guided toolkit evaluation](../benchmarks/SKILL_TOOLKIT.md).
 
-## v0.1.2 distribution update: log-quality summary optimization
+## Historical v0.1.2 distribution update: log-quality summary optimization
 
 Compiler unchanged (v0.1.0 R4, SHA-256
 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D);
@@ -322,3 +322,63 @@ Tradeoff: source 9,023 → 9,665 bytes; 58 → 61 functions; source tokenizer
 proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
 Deliberate performance tradeoff, not improved token compression. See
 [toolkit benchmark](../benchmarks/SKILL_TOOLKIT.md) for both versions.
+
+## v0.2.0 experimental prerelease: optional SPL22 dictionaries
+
+SPL20 remains the recommended canonical dialect; SPL21 remains optional
+compact experimental syntax. SPL22 is a new explicitly selected canonical
+dialect (.s22), not a replacement for either. Both --dialect spl22 and
+--refine --dialect spl22 select dictionary lowering; project manifest dialect
+spl22. SPL21 compact declarations/aliases are not SPL22 syntax. Do not migrate
+existing projects automatically.
+
+Compiler SHA-256:
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Package tag v0.2.0 prerelease; internal CLI version still 0.1.0. Explicit
+spl --refine --dialect spl22 --version reports "spl 0.1.0 (spl22 bounded
+ordered dictionaries; refinement A+C+B)"; bare --version selects historical
+spl0. Native Rust/GNU toolchain requirements unchanged.
+
+A dictionary stores bounded insertion-ordered text keys and typed values.
+Use dict.empty CAP and dict.set/dict.set_if_room for immutable updates;
+dict.has/get/len/keys/values for inspection. Capacity 0..65536 entries,
+exact UTF-8 key equality, first insertion order, replacing at cap allowed.
+An absent strict insertion at full cap traps; set_if_room returns unchanged
+dictionary after evaluating its operands. No recursive/nested containers,
+removal, arbitrary I/O or global resource quota. Small dictionaries can be
+slower than simple vectors; measure the workload.
+
+Example src/main.s22 in a new trusted root (or use the skill starter):
+```text
+module app
+main = dict.values dict.set_if_room dict.set dict.set dict.set dict.empty 2 "a" 1 "b" 2 "a" 9 "c" 3
+```
+```powershell
+& $spl --refine --dialect spl22 check src/main.s22
+& $spl --refine --dialect spl22 compile src/main.s22
+& .\build\app.exe
+```
+Expected [9, 2] LF: replacement keeps position, absent c ignored at full cap.
+Our separate synthetic starter tests ran check/deps/expand and all manifest
+check/deps/test/build steps, native 1/1 both V20 and V22, actual outputs 42 and
+[9, 2]. New SPL22 optional reference is part of updated reusable skill; load
+only when explicit dialect requires it.
+
+Canonical full compiler suite 436 passed + one inherited ignored. Independent
+dictionary gates: 400 randomized cases, 6 Debug, 9 module/owned/NUL, 1 ABI,
+7 cap, 17 trap, 34 malformed, 21 previous bytes, 3 namespace, 8 new parity,
+35 actual native executables; lead checked 43 prior emitted-byte fixtures.
+These are finite tests, not general correctness/security guarantees.
+Application validation: new log-quality-dict22 project (source
+examples/projects/log-quality-dict22; Windows projects/log-quality-dict22)
+preserves the prior log-quality example. Actual Claude first pass 29/29
+native manifest tests. Independent 395/395 +21 selector checks, exact
+physical row and field caps; no defects or repairs. Source proxy totals
+o200k/cl100k 2189/2184 fixed-table to 2061/2056 dictionary; code-only
+1843/1837 to1748/1742. Eight interleaved fresh process medians, exact outputs:
+4096 summary initial25.57 / optimized-vector12.92 / dict22 12.34 /
+minimal Python29.43 ms; 16000 79.71 /30.66 /28.55 /45.97 ms. Modest
+1.07x gain vs optimized vector at 16k, 1.61x vs Python in this valid-input
+cohort. Validate/filter within noise compared to vector. Main benefit
+source simplification, not universal runtime or token savings. Prior
+v0.1.2 source and evidence retained. See ../benchmarks/DICT22.md.

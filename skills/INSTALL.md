@@ -1,4 +1,4 @@
-# SPL AI authoring skill v0.1.0
+# SPL AI authoring skill v0.2.0 prerelease
 
 This is a project-local text/reference skill, not model training, a plugin
 hook, executable compiler installer, permission grant or guaranteed model
@@ -33,3 +33,7 @@ history, and test independent authoring reliability before claiming improvement.
 Human overview: docs/SPL_HUMAN_GUIDE.md. Exact AI reference is inside spl-authoring/references/SPL_AI_REFERENCE.md (benchmark links refer to the separate v0.1.0 compiler release).
 
 Validated the packaged starter from a separate scratch copy with exact final R4 compiler: direct check/deps/expand and all project check/deps/test/build, 1/1 test, actual executable prints 42. Structural skill validator passed. This verifies starter/tool integration, not independent model success rates.
+
+Optional dictionary profile is loaded only for explicit SPL22 (.s22) with v0.2.0 prerelease compiler. The existing v0.1.0 skill remains available; older SPL20/SPL21 source remains compatible. New SPL22 starter is assets/dict-project.
+
+Exact new compiler SHA-256 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50. Both V20 root starter and optional V22 dict starter independently tested on this compiler: direct check/deps/expand, project check/deps/test/build, 1/1 each, actual outputs 42 and [9, 2]. Structural validator passed. This verifies starter behavior, not general AI authoring reliability.

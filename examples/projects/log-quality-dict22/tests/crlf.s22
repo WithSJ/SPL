@@ -1,0 +1,16 @@
+module crlf_test
+# Builds CR bytes from escapes, so the check cannot be undone by an editor or
+# version-control tool that rewrites line endings in fixture files.
+import log src/log_entry.s22
+import filter src/filter.s22
+import validate src/validate.s22
+import out src/report.s22
+
+main = text.join [out.flag "filter_normalized" text.eq filter.render log.parse self.sample "*" "*" 0 self.normalized validate.render log.parse self.sample] "\n"
+
+# Row 2 has an empty message, row 3 ends in two CRs, row 4 is blank, and the
+# last row ends in a CR without an LF.
+sample = "api\tINFO\t10\tfirst\r\napi\tWARN\t20\t\r\napi\tERROR\t30\tdouble\r\r\n\r\nworker\tINFO\t40\tlast\r"
+
+# Only one CR is removed per row, so row 3 keeps its first CR.
+normalized = "api\tINFO\t10\tfirst\napi\tWARN\t20\t\napi\tERROR\t30\tdouble\r\nworker\tINFO\t40\tlast"

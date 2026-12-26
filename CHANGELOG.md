@@ -1,3 +1,99 @@
+# SPL v0.2.0 - experimental prerelease
+
+## v0.2.0 experimental prerelease: optional SPL22 dictionaries
+
+SPL20 remains the recommended canonical dialect; SPL21 remains optional
+compact experimental syntax. SPL22 is a new explicitly selected canonical
+dialect (.s22), not a replacement for either. Both --dialect spl22 and
+--refine --dialect spl22 select dictionary lowering; project manifest dialect
+spl22. SPL21 compact declarations/aliases are not SPL22 syntax. Do not migrate
+existing projects automatically.
+
+Compiler SHA-256:
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Package tag v0.2.0 prerelease; internal CLI version still 0.1.0. Explicit
+spl --refine --dialect spl22 --version reports "spl 0.1.0 (spl22 bounded
+ordered dictionaries; refinement A+C+B)"; bare --version selects historical
+spl0. Native Rust/GNU toolchain requirements unchanged.
+
+A dictionary stores bounded insertion-ordered text keys and typed values.
+Use dict.empty CAP and dict.set/dict.set_if_room for immutable updates;
+dict.has/get/len/keys/values for inspection. Capacity 0..65536 entries,
+exact UTF-8 key equality, first insertion order, replacing at cap allowed.
+An absent strict insertion at full cap traps; set_if_room returns unchanged
+dictionary after evaluating its operands. No recursive/nested containers,
+removal, arbitrary I/O or global resource quota. Small dictionaries can be
+slower than simple vectors; measure the workload.
+
+Example src/main.s22 in a new trusted root (or use the skill starter):
+```text
+module app
+main = dict.values dict.set_if_room dict.set dict.set dict.set dict.empty 2 "a" 1 "b" 2 "a" 9 "c" 3
+```
+```powershell
+& $spl --refine --dialect spl22 check src/main.s22
+& $spl --refine --dialect spl22 compile src/main.s22
+& .\build\app.exe
+```
+Expected [9, 2] LF: replacement keeps position, absent c ignored at full cap.
+Our separate synthetic starter tests ran check/deps/expand and all manifest
+check/deps/test/build steps, native 1/1 both V20 and V22, actual outputs 42 and
+[9, 2]. New SPL22 optional reference is part of updated reusable skill; load
+only when explicit dialect requires it.
+
+Canonical full compiler suite 436 passed + one inherited ignored. Independent
+dictionary gates: 400 randomized cases, 6 Debug, 9 module/owned/NUL, 1 ABI,
+7 cap, 17 trap, 34 malformed, 21 previous bytes, 3 namespace, 8 new parity,
+35 actual native executables; lead checked 43 prior emitted-byte fixtures.
+These are finite tests, not general correctness/security guarantees.
+Application validation: new log-quality-dict22 project (source
+examples/projects/log-quality-dict22; Windows projects/log-quality-dict22)
+preserves the prior log-quality example. Actual Claude first pass 29/29
+native manifest tests. Independent 395/395 +21 selector checks, exact
+physical row and field caps; no defects or repairs. Source proxy totals
+o200k/cl100k 2189/2184 fixed-table to 2061/2056 dictionary; code-only
+1843/1837 to1748/1742. Eight interleaved fresh process medians, exact outputs:
+4096 summary initial25.57 / optimized-vector12.92 / dict22 12.34 /
+minimal Python29.43 ms; 16000 79.71 /30.66 /28.55 /45.97 ms. Modest
+1.07x gain vs optimized vector at 16k, 1.61x vs Python in this valid-input
+cohort. Validate/filter within noise compared to vector. Main benefit
+source simplification, not universal runtime or token savings. Prior
+v0.1.2 source and evidence retained. See benchmarks/DICT22.md.
+
+Portable package verification: 14 projects, 80 native manifest tests, 8
+standard-library selftest manifests; both skill starters 1/1. Public synthetic
+29-case app fixtures included; independent hidden datasets/oracles withheld.
+
+Clean locked source rebuild SHA-256
+FEE7832C7C52B0C362F75B9A7EBAAE48092C4BA10A1142B4E49D2BEB48FB7E0D
+differs from exact shipped candidate 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50
+because build provenance/path varies; no bit-identical reproducibility claim.
+Actual 16k summary peak working set: dictionary 12.15 MiB, optimized vector
+11.68 MiB, minimal Python 18.58 MiB. Process peak, not allocator quota; modest
+extra memory versus vector, lower than Python on this case only. Source proxy
+o200k -5.85%, code-only -5.15%; not cold-context or provider cost savings.
+
+Updated reusable optional dictionary skill: SPL-AI-Skill-v0.2.0.zip
+SHA-256 73ADEF38F9B6A5687215A6BCABAD993F96AA56A0EA4C89F7C30F2488E2E3E6EA;
+SKILL.md SHA-256 2D63612DB3DA3C80698667D06FFC7DF918EC6E74B5DD6B88E34C009F3EE25AE2.
+Skill source at skills/spl-authoring, structural validation passed and 22
+archive payloads verified. SKILL.md local token proxies o200k/cl100k
+1340/1345; optional dict22 profile 597/595. Do not load dictionary profile
+for V20/V21 tasks; no general model-success or cold-context guarantee.
+
+Supplemental stress (separate from 436 canonical and 400 randomized native
+cases): three direct old-dict key-expression native cases passed; 611 bounded
+malformed/mutation cases, 599 deterministic rejects, 12 accepted with exact
+ordinary/refine expansion bytes, 9 actual mains compiled; no crash/timeout/
+unexpected outcome, maximum check 19.5 ms. Not a proof of universal safety.
+
+Context accounting: new whole SKILL.md 1340/1345 and optional dict22 profile
+597/595 (o200k_base/cl100k_base proxy), historical v0.1.1 skill 1248/1253.
+Dictionary source saves 128 raw o200k tokens in this app; just reading the
+optional profile costs 597 context tokens. No net cold-context savings claim.
+
+---
+
 # SPL v0.1.2 - distribution-only application optimization
 
 Compiler unchanged (v0.1.0 R4, SHA-256

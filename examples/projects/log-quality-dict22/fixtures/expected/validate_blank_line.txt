@@ -1,0 +1,4 @@
+rows=1
+invalid=1
+1	fields
+diagnostics_truncated=false

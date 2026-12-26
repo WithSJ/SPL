@@ -42,7 +42,7 @@ fn lex(line:&str,base:Span,qualified:bool)->Result<Vec<Token<'_>>,Diagnostic>{
     }
     Ok(out)
 }
-struct Reader<'a,'r>{ts:Vec<Token<'a>>,i:usize,end:Span,records:Option<&'r BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool}
+struct Reader<'a,'r>{ts:Vec<Token<'a>>,i:usize,end:Span,records:Option<&'r BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool,dict:bool}
 impl<'a> Reader<'a,'_>{
     fn peek(&self)->Option<Token<'a>>{self.ts.get(self.i).copied()}
     fn at(&self)->Span{self.peek().map_or(self.end,|t|t.at)}
@@ -65,6 +65,8 @@ impl<'a> Reader<'a,'_>{
             Some("i64")=>{self.next();Ok(Type::I64)},
             Some("bool")=>{self.next();Ok(Type::Bool)},
             Some("text") if self.text=>{self.next();Ok(Type::Text)},
+            // The type keyword wins over a record of that name, as in ty().
+            Some("dict") if self.dict=>Err(error(at,"dictionary cannot be nested in another type")),
             Some(name) if !matches!(name,"opt"|"res"|"error")=>{
                 if let Some(record@Type::Record{..})=self.records.and_then(|m|m.get(name)){
                     let ty=record.clone();self.next();Ok(ty)
@@ -77,6 +79,11 @@ impl<'a> Reader<'a,'_>{
         // Not in flat_type, which also parses sequence elements.
         if self.float&&self.peek().is_some_and(|t|t.text=="f64"){self.next();return Ok(Type::F64)}
         if self.vec_payload&&self.peek().is_some_and(|t|t.text=="["){self.sequence_type()}else{self.flat_type()}
+    }
+    /// The value type after `dict`; flat, so never the widened payload parser.
+    fn dict_value_type(&mut self)->Result<Type,Diagnostic>{
+        if self.float_vec&&self.peek().is_some_and(|t|t.text=="f64"){self.next();return Ok(Type::F64)}
+        self.flat_type().map_err(|e|error(e.span,"dictionary value must be scalar, f64, text or visible nominal record"))
     }
     fn sequence_type(&mut self)->Result<Type,Diagnostic>{
         self.require("[")?;
@@ -105,6 +112,7 @@ impl<'a> Reader<'a,'_>{
             Some("error") if self.adt=>{self.next();Ok(Type::Error)},
             Some("text") if self.text=>{self.next();Ok(Type::Text)},
             Some("f64") if self.float=>{self.next();Ok(Type::F64)},
+            Some("dict") if self.dict=>{self.next();Ok(Type::Dict(Box::new(self.dict_value_type()?)))},
             Some("[")=>self.sequence_type(),
             Some("{")=>{
                 let start=self.next().expect("peeked tuple").at;let mut fields=Vec::new();
@@ -135,48 +143,53 @@ fn identifier(s:&str)->bool{
 /// Parse one complete metadata declaration. span is the source position
 /// of the first character of line, including any leading whitespace.
 pub fn parse_export(line:&str,span:Span)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,None,false,false,false,false,false,false)
+    parse_export_impl(line,span,None,false,false,false,false,false,false,false)
 }
 /// SPL3 only: the loader supplies visible nominal record spellings and stable
 /// schema IDs. Imported opaque records use alias.Type; local public record
 /// types use Type. No nested records or implicit type resolution.
 pub fn parse_export_with_records(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),false,false,false,false,false,false)
+    parse_export_impl(line,span,Some(records),false,false,false,false,false,false,false)
 }
 /// SPL4 only. ADT type prefixes opt/res bind one flat scalar/visible
 /// nominal-record payload; error is a closed primitive, not a payload type.
 pub fn parse_export_with_adt(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),true,false,false,false,false,false)
+    parse_export_impl(line,span,Some(records),true,false,false,false,false,false,false)
 }
 /// SPL5 only: immutable UTF-8 text and opt/res text. Nested aggregates
 /// and sequence/tuple/record text fields remain outside this revision.
 pub fn parse_export_with_text(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),true,true,false,false,false,false)
+    parse_export_impl(line,span,Some(records),true,true,false,false,false,false,false)
 }
 /// SPL6 only: flat sequence types extend to text and visible nominal record
 /// elements; nested vectors, ADT/tuple/error elements remain disallowed.
 pub fn parse_export_with_vec(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),true,true,true,false,false,false)
+    parse_export_impl(line,span,Some(records),true,true,true,false,false,false,false)
 }
 /// SPL15 only: opt/res can wrap one flat vector; all previous element and
 /// public nominal-visibility restrictions remain in force.
 pub fn parse_export_with_vector_payload(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),true,true,true,true,false,false)
+    parse_export_impl(line,span,Some(records),true,true,true,true,false,false,false)
 }
 /// SPL19 only: f64 as a plain type or opt/res payload. Sequence elements,
 /// tuple fields and nested sums keep the SPL15 rules and never accept f64.
 pub fn parse_export_with_float(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),true,true,true,true,true,false)
+    parse_export_impl(line,span,Some(records),true,true,true,true,true,false,false)
 }
 /// SPL20 only: SPL19 plus the flat vector [f64], alone or as an opt/res
 /// payload. Tuple/record fields, nested vectors and sum elements stay invalid.
 pub fn parse_export_with_float_vec(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
-    parse_export_impl(line,span,Some(records),true,true,true,true,true,true)
+    parse_export_impl(line,span,Some(records),true,true,true,true,true,true,false)
 }
-fn parse_export_impl(line:&str,span:Span,records:Option<&BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool)->Result<(String,Signature),Diagnostic>{
+/// SPL22 only: SPL20 plus `dict T` as a whole parameter or result type, where
+/// T is a flat vector element type. No other type may contain a dictionary.
+pub fn parse_export_with_dict(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
+    parse_export_impl(line,span,Some(records),true,true,true,true,true,true,true)
+}
+fn parse_export_impl(line:&str,span:Span,records:Option<&BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool,dict:bool)->Result<(String,Signature),Diagnostic>{
     let ts=lex(line,span,records.is_some())?;
     let end=Span{line:span.line,col:span.col+line.chars().count()};
-    let mut r=Reader{ts,i:0,end,records,adt,text,vec,vec_payload,float,float_vec};
+    let mut r=Reader{ts,i:0,end,records,adt,text,vec,vec_payload,float,float_vec,dict};
     r.require("export")?;
     let at=r.at();
     let name=r.next().ok_or_else(||error(at,"expected exported function name"))?;
@@ -398,5 +411,50 @@ mod float_v19_iface_tests{
             }
         }
         assert!(parse_export("export f -> [f64]",AT).is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod dict_v22_iface_tests{
+    use super::*;
+    const AT:Span=Span{line:2,col:1};
+    fn records()->BTreeMap<String,Type>{
+        // One record shares its name with the type keyword.
+        BTreeMap::from([("Point".into(),Type::Record{id:0,name:"geo.Point".into()}),("m.Pair".into(),Type::Record{id:1,name:"other.Pair".into()}),("dict".into(),Type::Record{id:2,name:"geo.dict".into()})])
+    }
+    #[test] fn flat_dictionaries_are_accepted(){
+        let r=records();
+        for (ty,value) in [("i64",Type::I64),("bool",Type::Bool),("f64",Type::F64),("text",Type::Text),("Point",r["Point"].clone()),("m.Pair",r["m.Pair"].clone())]{
+            let line=format!("export f dict {ty} text -> dict {ty}");
+            let (name,s)=parse_export_with_dict(&line,AT,&r).expect(&line);
+            let dict=Type::Dict(Box::new(value));
+            assert_eq!(name,"f");
+            assert_eq!(s,Signature{params:vec![dict.clone(),Type::Text],ret:dict});
+        }
+        let (_,s)=parse_export_with_dict("export f dict i64 [f64] opt [text] m.Pair {i64 bool} -> res f64",AT,&r).unwrap();
+        assert_eq!(s.spelling(),"(dict i64, [f64], opt [text], other.Pair, {i64 bool}) -> res f64");
+    }
+    #[test] fn nested_and_incomplete_dictionaries_are_rejected(){
+        let r=records();
+        for ty in [
+            "dict","dict dict i64","dict [i64]","dict [f64]","dict {i64 bool}","dict opt i64","dict res text","dict error","dict Hidden","dict m.Hidden",
+            "[dict i64]","[dict]","{dict i64 bool}","{i64 dict}","opt dict i64","opt dict","res dict text","opt [dict i64]","dict i64 i64","Dict i64","m.dict i64"
+        ]{
+            let line=format!("export f -> {ty}");
+            assert!(parse_export_with_dict(&line,AT,&r).is_err(),"{line}");
+        }
+        assert!(parse_export_with_dict("export f dict -> i64",AT,&r).is_err());
+    }
+    #[test] fn earlier_interfaces_do_not_reserve_dict(){
+        type Parse=fn(&str,Span,&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>;
+        let old:[Parse;7]=[parse_export_with_records,parse_export_with_adt,parse_export_with_text,parse_export_with_vec,parse_export_with_vector_payload,parse_export_with_float,parse_export_with_float_vec];
+        let r=records();
+        for parse in old{
+            assert!(parse("export f -> dict i64",AT,&r).is_err());
+            assert!(parse("export f -> dict i64",AT,&BTreeMap::new()).is_err());
+            assert_eq!(parse("export f -> dict",AT,&r).unwrap().1.ret,r["dict"]);
+        }
+        assert!(parse_export("export f -> dict i64",AT).is_err());
     }
 }

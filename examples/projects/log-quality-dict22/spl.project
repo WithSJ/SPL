@@ -1,0 +1,177 @@
+spl-project 1
+dialect spl22
+entry src/main.s22
+output build/logquality.exe
+
+# summary
+test summary_no_args
+input fixtures/input/mixed.tsv
+stdout fixtures/expected/summary_mixed.txt
+end
+test summary_default_threshold
+input fixtures/input/mixed.tsv
+arg summary
+stdout fixtures/expected/summary_mixed.txt
+end
+test summary_threshold_2000
+input fixtures/input/mixed.tsv
+arg summary
+arg 2000
+stdout fixtures/expected/summary_mixed_2000.txt
+end
+test summary_empty
+input fixtures/input/empty.tsv
+arg summary
+stdout fixtures/expected/summary_empty.txt
+end
+test summary_unicode
+input fixtures/input/unicode.tsv
+arg summary
+stdout fixtures/expected/summary_unicode.txt
+end
+test summary_overflow
+input fixtures/input/overflow.tsv
+arg summary
+stdout fixtures/expected/summary_overflow.txt
+end
+test summary_services_truncated
+input fixtures/input/services_65.tsv
+arg summary
+stdout fixtures/expected/summary_services_65.txt
+end
+
+# filter
+test filter_all
+input fixtures/input/mixed.tsv
+arg filter
+arg *
+arg *
+stdout fixtures/expected/filter_all.txt
+end
+test filter_warn_minimum
+input fixtures/input/mixed.tsv
+arg filter
+arg WARN
+arg *
+arg 1000
+stdout fixtures/expected/filter_warn_1000.txt
+end
+test filter_service
+input fixtures/input/mixed.tsv
+arg filter
+arg *
+arg api
+stdout fixtures/expected/filter_api.txt
+end
+test filter_unicode_service
+input fixtures/input/unicode.tsv
+arg filter
+arg *
+arg 決済
+stdout fixtures/expected/filter_unicode.txt
+end
+test filter_no_match
+input fixtures/input/mixed.tsv
+arg filter
+arg ERROR
+arg search
+stdout fixtures/expected/filter_none.txt
+end
+test filter_empty_message
+input fixtures/input/empty_message.md
+arg filter
+arg *
+arg *
+stdout fixtures/expected/filter_empty_message.md
+end
+
+# validate
+test validate_mixed
+input fixtures/input/mixed.tsv
+arg validate
+stdout fixtures/expected/validate_mixed.txt
+end
+test validate_empty
+input fixtures/input/empty.tsv
+arg validate
+stdout fixtures/expected/validate_empty.txt
+end
+test validate_blank_line
+input fixtures/input/blank_line.tsv
+arg validate
+stdout fixtures/expected/validate_blank_line.txt
+end
+test validate_unicode
+input fixtures/input/unicode.tsv
+arg validate
+stdout fixtures/expected/validate_unicode.txt
+end
+test validate_overflow
+input fixtures/input/overflow.tsv
+arg validate
+stdout fixtures/expected/validate_overflow.txt
+end
+test validate_truncated
+input fixtures/input/invalid_101.tsv
+arg validate
+stdout fixtures/expected/validate_invalid_101.txt
+end
+
+# rejected arguments
+test usage_unknown_mode
+input fixtures/input/empty.tsv
+arg report
+stdout fixtures/expected/usage.txt
+end
+test usage_threshold_text
+input fixtures/input/empty.tsv
+arg summary
+arg 10ms
+stdout fixtures/expected/usage.txt
+end
+test usage_threshold_negative
+input fixtures/input/empty.tsv
+arg summary
+arg -1
+stdout fixtures/expected/usage.txt
+end
+test usage_threshold_overflow
+input fixtures/input/empty.tsv
+arg summary
+arg 9223372036854775808
+stdout fixtures/expected/usage.txt
+end
+test usage_summary_extra
+input fixtures/input/empty.tsv
+arg summary
+arg 1
+arg 2
+stdout fixtures/expected/usage.txt
+end
+test usage_filter_severity
+input fixtures/input/empty.tsv
+arg filter
+arg DEBUG
+arg *
+stdout fixtures/expected/usage.txt
+end
+test usage_filter_missing_service
+input fixtures/input/empty.tsv
+arg filter
+arg *
+stdout fixtures/expected/usage.txt
+end
+test usage_filter_minimum
+input fixtures/input/empty.tsv
+arg filter
+arg *
+arg *
+arg fast
+stdout fixtures/expected/usage.txt
+end
+test usage_validate_extra
+input fixtures/input/empty.tsv
+arg validate
+arg all
+stdout fixtures/expected/usage.txt
+end

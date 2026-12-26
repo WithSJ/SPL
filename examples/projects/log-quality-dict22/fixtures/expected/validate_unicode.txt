@@ -1,0 +1,6 @@
+rows=7
+invalid=3
+5	service
+6	severity
+7	latency
+diagnostics_truncated=false

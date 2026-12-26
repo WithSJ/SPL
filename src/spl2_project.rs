@@ -11,6 +11,7 @@ use crate::spl5_text::{TextOp,builtins as text_builtins};
 use crate::spl6_vec::{VecOp,builtins as vec_builtins};
 use crate::spl7_control::{ControlOp,builtins as control_builtins};
 use crate::spl19_float::{FloatOp,builtins as float_builtins};
+use crate::spl22_dict::DictMap;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::Read;
@@ -53,8 +54,8 @@ struct Import { alias: String, path: String, span: Span }
 struct Source { name: String, path: String, body: String, lines: usize, imports: Vec<Import>, exports: BTreeMap<String, Export>, raw_exports: Vec<(String,Span,Option<Vec<usize>>)>, records: Vec<(RecordSchema,Span)>, public_records: BTreeSet<String> }
 struct Unit { source: Source, edges: BTreeMap<String, usize> }
 
-fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, adt_enabled:bool, text_enabled:bool, vec_enabled:bool, control_enabled:bool, optimized_enabled:bool, scoped_enabled:bool, borrowed_enabled:bool, host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool) -> Result<(PathBuf, Source, usize), ProjectError> {
-    let relative = root.source_with_extension(path, if compact_enabled {"s21"} else if float_vec_enabled {"s20"} else if float_enabled {"s19"} else if borrowed_calls_enabled {"s18"} else if fused_count_enabled {"s17"} else if text_fields_enabled {"s16"} else if vector_payload_enabled {"s15"} else if native_text_enabled {"s14"} else if host_enabled {"s11"} else if borrowed_enabled {"s10"} else if scoped_enabled {"s9"} else if optimized_enabled {"s8"} else if control_enabled {"s7"} else if vec_enabled {"s6"} else if text_enabled {"s5"} else if adt_enabled {"s4"} else if records_enabled {"s3"} else {"s2"}).map_err(|m|error(path,at(1),if imported {import_failure(m)} else {m}))?;
+fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, adt_enabled:bool, text_enabled:bool, vec_enabled:bool, control_enabled:bool, optimized_enabled:bool, scoped_enabled:bool, borrowed_enabled:bool, host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool) -> Result<(PathBuf, Source, usize), ProjectError> {
+    let relative = root.source_with_extension(path, if dict_enabled {"s22"} else if compact_enabled {"s21"} else if float_vec_enabled {"s20"} else if float_enabled {"s19"} else if borrowed_calls_enabled {"s18"} else if fused_count_enabled {"s17"} else if text_fields_enabled {"s16"} else if vector_payload_enabled {"s15"} else if native_text_enabled {"s14"} else if host_enabled {"s11"} else if borrowed_enabled {"s10"} else if scoped_enabled {"s9"} else if optimized_enabled {"s8"} else if control_enabled {"s7"} else if vec_enabled {"s6"} else if text_enabled {"s5"} else if adt_enabled {"s4"} else if records_enabled {"s3"} else {"s2"}).map_err(|m|error(path,at(1),if imported {import_failure(m)} else {m}))?;
     let shown = display_path(&relative);
     let identity = fs::canonicalize(&relative).map_err(|e|error(&shown,at(1),format!("cannot canonicalize source: {e}")))?;
     let mut bytes=Vec::new();
@@ -90,11 +91,11 @@ fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, a
                 name=Some(n.to_owned());body.push('\n');
             }
             Some("import")=>{
-                let expected=if compact_enabled{"expected import ALIAS PATH[.s21]"}else if float_vec_enabled{"expected import ALIAS PATH.s20"}else if float_enabled{"expected import ALIAS PATH.s19"}else if borrowed_calls_enabled{"expected import ALIAS PATH.s18"}else if fused_count_enabled{"expected import ALIAS PATH.s17"}else if text_fields_enabled{"expected import ALIAS PATH.s16"}else if vector_payload_enabled{"expected import ALIAS PATH.s15"}else if native_text_enabled{"expected import ALIAS PATH.s14"}else if host_enabled{"expected import ALIAS PATH.s11"}else if borrowed_enabled{"expected import ALIAS PATH.s10"}else if scoped_enabled{"expected import ALIAS PATH.s9"}else if optimized_enabled{"expected import ALIAS PATH.s8"}else if control_enabled{"expected import ALIAS PATH.s7"}else if vec_enabled{"expected import ALIAS PATH.s6"}else if text_enabled{"expected import ALIAS PATH.s5"}else if adt_enabled{"expected import ALIAS PATH.s4"}else if records_enabled{"expected import ALIAS PATH.s3"}else{"expected import ALIAS PATH.s2"};
+                let expected=if dict_enabled{"expected import ALIAS PATH.s22"}else if compact_enabled{"expected import ALIAS PATH[.s21]"}else if float_vec_enabled{"expected import ALIAS PATH.s20"}else if float_enabled{"expected import ALIAS PATH.s19"}else if borrowed_calls_enabled{"expected import ALIAS PATH.s18"}else if fused_count_enabled{"expected import ALIAS PATH.s17"}else if text_fields_enabled{"expected import ALIAS PATH.s16"}else if vector_payload_enabled{"expected import ALIAS PATH.s15"}else if native_text_enabled{"expected import ALIAS PATH.s14"}else if host_enabled{"expected import ALIAS PATH.s11"}else if borrowed_enabled{"expected import ALIAS PATH.s10"}else if scoped_enabled{"expected import ALIAS PATH.s9"}else if optimized_enabled{"expected import ALIAS PATH.s8"}else if control_enabled{"expected import ALIAS PATH.s7"}else if vec_enabled{"expected import ALIAS PATH.s6"}else if text_enabled{"expected import ALIAS PATH.s5"}else if adt_enabled{"expected import ALIAS PATH.s4"}else if records_enabled{"expected import ALIAS PATH.s3"}else{"expected import ALIAS PATH.s2"};
                 let alias=words.next().filter(|n|plain_alias(n)).ok_or_else(||error(&shown,span,expected))?;
                 let path=words.next().ok_or_else(||error(&shown,span,expected))?;
                 if words.next().is_some(){return Err(error(&shown,span,"import paths must be unquoted project-relative names"))}
-                if (adt_enabled && matches!(alias,"opt"|"res"|"error"|"try")) || (text_enabled && alias=="text") || (vec_enabled && alias=="vec") || (control_enabled && alias=="loop") || (scoped_enabled && alias=="self") || (float_enabled && alias=="float"){return Err(error(&shown,span,if vec_enabled{"reserved intrinsic namespace"}else{"reserved structured-error namespace"}))}
+                if (adt_enabled && matches!(alias,"opt"|"res"|"error"|"try")) || (text_enabled && alias=="text") || (vec_enabled && alias=="vec") || (control_enabled && alias=="loop") || (scoped_enabled && alias=="self") || (float_enabled && alias=="float") || (dict_enabled && alias=="dict"){return Err(error(&shown,span,if vec_enabled{"reserved intrinsic namespace"}else{"reserved structured-error namespace"}))}
                 if !aliases.insert(alias.to_owned()){return Err(error(&shown,span,format!("duplicate import alias `{alias}`")))}
                 let imported=if compact_enabled{crate::spl21_compact::compact_import(path).map_err(|m|error(&shown,span,import_failure(m)))?}else{path.to_owned()};
                 imports.push(Import{alias:alias.to_owned(),path:imported,span});body.push('\n');
@@ -103,7 +104,7 @@ fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, a
                 let normalized=if compact_enabled{Some(crate::spl21_compact::canonical_record(line,span).map_err(|e|error(&shown,e.span,e.message))?)}else{None};
                 let record_line=normalized.as_deref().unwrap_or(line);
                 let (record_name,fields)=if text_fields_enabled{crate::spl3_record_parse::parse_record_with_text(record_line,span)}else{parse_record(line,span).map(|(name,fields)|(name,fields.into_iter().map(|(f,t)|(f,t.into())).collect()))}.map_err(|e|error(&shown,e.span,e.message))?;
-                if (adt_enabled && matches!(record_name.as_str(),"opt"|"res"|"error"|"try")) || (text_enabled && record_name=="text") || (vec_enabled && record_name=="vec") || (control_enabled && record_name=="loop") || (scoped_enabled && record_name=="self") || (float_enabled && matches!(record_name.as_str(),"float"|"f64")) || (compact_enabled && record_name=="int"){return Err(error(&shown,span,if vec_enabled{"reserved intrinsic namespace"}else{"reserved structured-error namespace"}))}
+                if (adt_enabled && matches!(record_name.as_str(),"opt"|"res"|"error"|"try")) || (text_enabled && record_name=="text") || (vec_enabled && record_name=="vec") || (control_enabled && record_name=="loop") || (scoped_enabled && record_name=="self") || (float_enabled && matches!(record_name.as_str(),"float"|"f64")) || (compact_enabled && record_name=="int") || (dict_enabled && record_name=="dict"){return Err(error(&shown,span,if vec_enabled{"reserved intrinsic namespace"}else{"reserved structured-error namespace"}))}
                 if records.iter().any(|(r,_):&(RecordSchema,Span)|r.name==record_name){return Err(error(&shown,span,"duplicate record name"))}
                 if pub_record&&!public_records.insert(record_name.clone()){return Err(error(&shown,span,"duplicate record export"))}
                 records.push((RecordSchema{name:record_name,fields},span));body.push('\n');
@@ -132,14 +133,14 @@ fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, a
     Ok((identity,Source{name,path:shown,body,lines:lines.max(1),imports,exports,raw_exports,records,public_records},bytes.len()))
 }
 
-struct Loader<'a>{root:&'a Root, units:Vec<Unit>, by_path:BTreeMap<PathBuf,usize>, names:BTreeMap<String,usize>, active:BTreeSet<PathBuf>, total:usize, records_enabled:bool, adt_enabled:bool, text_enabled:bool, vec_enabled:bool, control_enabled:bool, optimized_enabled:bool, scoped_enabled:bool, borrowed_enabled:bool, host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool}
+struct Loader<'a>{root:&'a Root, units:Vec<Unit>, by_path:BTreeMap<PathBuf,usize>, names:BTreeMap<String,usize>, active:BTreeSet<PathBuf>, total:usize, records_enabled:bool, adt_enabled:bool, text_enabled:bool, vec_enabled:bool, control_enabled:bool, optimized_enabled:bool, scoped_enabled:bool, borrowed_enabled:bool, host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool}
 impl Loader<'_>{
     fn visit(&mut self, path:&str)->Result<usize,ProjectError>{
         // Resolve and validate again through Root before reading; canonical path
         // identity handles duplicate spelling/case on the host filesystem.
         // The entry is always the first unit, so any later visit is an import.
         let imported=!self.units.is_empty();
-        let (identity,source,size)=read_source(self.root,path,imported,self.records_enabled,self.adt_enabled,self.text_enabled,self.vec_enabled,self.control_enabled,self.optimized_enabled,self.scoped_enabled,self.borrowed_enabled,self.host_enabled,self.native_text_enabled,self.vector_payload_enabled,self.text_fields_enabled,self.fused_count_enabled,self.borrowed_calls_enabled,self.float_enabled,self.float_vec_enabled,self.compact_enabled)?;
+        let (identity,source,size)=read_source(self.root,path,imported,self.records_enabled,self.adt_enabled,self.text_enabled,self.vec_enabled,self.control_enabled,self.optimized_enabled,self.scoped_enabled,self.borrowed_enabled,self.host_enabled,self.native_text_enabled,self.vector_payload_enabled,self.text_fields_enabled,self.fused_count_enabled,self.borrowed_calls_enabled,self.float_enabled,self.float_vec_enabled,self.compact_enabled,self.dict_enabled)?;
         if self.active.contains(&identity){return Err(error(&source.path,at(1),"import cycle"))}
         if let Some(&index)=self.by_path.get(&identity){return Ok(index)}
         if self.units.len()>=MAX_MODULES{return Err(error(&source.path,at(1),"too many project modules"))}
@@ -193,6 +194,7 @@ pub struct Project {
     pub vec_ops:BTreeMap<String,VecOp>,
     pub control_ops:BTreeMap<String,ControlOp>,
     pub float_ops:BTreeMap<String,FloatOp>,
+    pub dict_ops:DictMap,
 }
 impl Project{
     pub fn diagnostic(&self,e:Diagnostic)->ProjectError{
@@ -205,26 +207,27 @@ impl Project{
     }
 }
 
-pub fn load(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_records(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_adt(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_control(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_optimized(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_scoped(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_borrowed(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false)}
-pub fn load_host(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false)}
-pub fn load_native_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false)}
-pub fn load_vector_payload(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false)}
-pub fn load_text_fields(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false)}
-pub fn load_fused_count(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false)}
-pub fn load_borrowed_calls(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false)}
-pub fn load_float(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false)}
-pub fn load_float_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false)}
-pub fn load_compact(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true)}
-fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool)->Result<Project,ProjectError>{
-    let mut loader=Loader{root,units:Vec::new(),by_path:BTreeMap::new(),names:BTreeMap::new(),active:BTreeSet::new(),total:0,records_enabled,adt_enabled,text_enabled,vec_enabled,control_enabled,optimized_enabled,scoped_enabled,borrowed_enabled,host_enabled,native_text_enabled,vector_payload_enabled,text_fields_enabled,fused_count_enabled,borrowed_calls_enabled,float_enabled,float_vec_enabled,compact_enabled};
+pub fn load(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_records(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_adt(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_control(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_optimized(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_scoped(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_borrowed(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false)}
+pub fn load_host(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false)}
+pub fn load_native_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false)}
+pub fn load_vector_payload(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false)}
+pub fn load_text_fields(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false)}
+pub fn load_fused_count(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false)}
+pub fn load_borrowed_calls(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false)}
+pub fn load_float(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false)}
+pub fn load_float_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false)}
+pub fn load_compact(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false)}
+pub fn load_dict(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true)}
+fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool)->Result<Project,ProjectError>{
+    let mut loader=Loader{root,units:Vec::new(),by_path:BTreeMap::new(),names:BTreeMap::new(),active:BTreeSet::new(),total:0,records_enabled,adt_enabled,text_enabled,vec_enabled,control_enabled,optimized_enabled,scoped_enabled,borrowed_enabled,host_enabled,native_text_enabled,vector_payload_enabled,text_fields_enabled,fused_count_enabled,borrowed_calls_enabled,float_enabled,float_vec_enabled,compact_enabled,dict_enabled};
     loader.visit(entry)?;
     let root_name=loader.units[0].source.name.clone();
     let mut records=Vec::new();let mut record_ids=vec![BTreeMap::<String,usize>::new();loader.units.len()];
@@ -253,7 +256,7 @@ fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,tex
             }
             let mut exports=BTreeMap::new();
             for (line,span,origin) in &unit.source.raw_exports{
-                let (name,sig)=if float_vec_enabled{crate::spl2_iface::parse_export_with_float_vec(line,*span,&visible)}else if float_enabled{crate::spl2_iface::parse_export_with_float(line,*span,&visible)}else if vector_payload_enabled{crate::spl2_iface::parse_export_with_vector_payload(line,*span,&visible)}else if vec_enabled{parse_export_with_vec(line,*span,&visible)}else if text_enabled{parse_export_with_text(line,*span,&visible)}else if adt_enabled{parse_export_with_adt(line,*span,&visible)}else{parse_export_with_records(line,*span,&visible)}.map_err(|mut e|{
+                let (name,sig)=if dict_enabled{crate::spl2_iface::parse_export_with_dict(line,*span,&visible)}else if float_vec_enabled{crate::spl2_iface::parse_export_with_float_vec(line,*span,&visible)}else if float_enabled{crate::spl2_iface::parse_export_with_float(line,*span,&visible)}else if vector_payload_enabled{crate::spl2_iface::parse_export_with_vector_payload(line,*span,&visible)}else if vec_enabled{parse_export_with_vec(line,*span,&visible)}else if text_enabled{parse_export_with_text(line,*span,&visible)}else if adt_enabled{parse_export_with_adt(line,*span,&visible)}else{parse_export_with_records(line,*span,&visible)}.map_err(|mut e|{
                     if let Some(columns)=origin{
                         if let Some(col)=e.span.col.checked_sub(span.col).and_then(|i|columns.get(i)){
                             e.span.col=*col;
@@ -267,7 +270,7 @@ fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,tex
             loader.units[index].source.exports=exports;
         }
     }
-    let mut record_ops=BTreeMap::new();let mut adt_ops=BTreeMap::new();let mut text_ops=BTreeMap::new();let mut vec_ops=BTreeMap::new();let mut control_ops=BTreeMap::new();let mut float_ops=BTreeMap::new();
+    let mut record_ops=BTreeMap::new();let mut adt_ops=BTreeMap::new();let mut text_ops=BTreeMap::new();let mut vec_ops=BTreeMap::new();let mut control_ops=BTreeMap::new();let mut float_ops=BTreeMap::new();let mut dict_ops=DictMap::new();
     let mut funcs=Vec::new();let mut signatures=BTreeMap::new();let mut source_map=Vec::new();let mut display_names=BTreeMap::new();let mut offset=0;
     for (index,unit) in loader.units.iter().enumerate(){
         let mut arities=HashMap::new();let mut external_names=BTreeMap::new();
@@ -322,7 +325,13 @@ fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,tex
                 external_names.insert(name.to_owned(),op.symbol().to_owned());control_ops.insert(op.symbol().to_owned(),op);
             }
         }
-        let mut module=if float_vec_enabled{spl1d_parse::parse_with_float_vec_imports(&unit.source.body,&arities)}else if scoped_enabled{spl1d_parse::parse_with_scoped_imports(&unit.source.body,&arities)}else if text_enabled{spl1d_parse::parse_with_text_imports(&unit.source.body,&arities)}else if adt_enabled{spl1d_parse::parse_with_adt_imports(&unit.source.body,&arities)}else{spl1d_parse::parse_with_imports(&unit.source.body,&arities)}.map_err(|e|error(&unit.source.path,e.span,e.message))?;
+        if dict_enabled{
+            for (name,op) in crate::spl22_dict::builtins(){
+                if arities.insert(name.to_owned(),op.arity()).is_some(){return Err(error(&unit.source.path,at(1),"duplicate dictionary operation"))}
+                external_names.insert(name.to_owned(),op.symbol().to_owned());dict_ops.insert(op.symbol().to_owned(),op);
+            }
+        }
+        let mut module=if dict_enabled{spl1d_parse::parse_with_dict_imports(&unit.source.body,&arities)}else if float_vec_enabled{spl1d_parse::parse_with_float_vec_imports(&unit.source.body,&arities)}else if scoped_enabled{spl1d_parse::parse_with_scoped_imports(&unit.source.body,&arities)}else if text_enabled{spl1d_parse::parse_with_text_imports(&unit.source.body,&arities)}else if adt_enabled{spl1d_parse::parse_with_adt_imports(&unit.source.body,&arities)}else{spl1d_parse::parse_with_imports(&unit.source.body,&arities)}.map_err(|e|error(&unit.source.path,e.span,e.message))?;
         let locals=module.funcs.iter().map(|f|f.name.clone()).collect::<BTreeSet<_>>();
         if scoped_enabled {
             // Explicit self-qualified calls bypass source-local shadowing.
@@ -346,5 +355,5 @@ fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,tex
         }
         funcs.extend(module.funcs);offset+=unit.source.lines;
     }
-    Ok(Project{ast:Module{funcs},signatures,source_map,display_names,root_name,records,record_ops,adt_ops,text_ops,vec_ops,control_ops,float_ops})
+    Ok(Project{ast:Module{funcs},signatures,source_map,display_names,root_name,records,record_ops,adt_ops,text_ops,vec_ops,control_ops,float_ops,dict_ops})
 }

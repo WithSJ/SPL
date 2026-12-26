@@ -1,0 +1,12 @@
+rows=3
+valid=2
+invalid=1
+info=1
+warn=1
+error=0
+latency_sum=overflow
+max_latency=9223372036854775807
+mean_latency=overflow
+slow=1
+core	2	1	1	0
+service_details_truncated=false

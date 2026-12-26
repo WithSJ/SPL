@@ -1,0 +1,10 @@
+module filter
+# Selects valid rows by severity, service and minimum latency.
+import log src/log_entry.s22
+export render [log.Entry] text text i64 -> text
+
+render entries severity service minimum = text.join map keep entries self.matches it severity service minimum log.raw_of it "\n"
+
+matches entry severity service minimum = and log.is_valid entry and self.selects severity log.severity_of entry and self.selects service log.service_of entry >= log.latency_of entry minimum
+
+selects selector value = or text.eq selector "*" text.eq selector value

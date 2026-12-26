@@ -1,0 +1,22 @@
+module validate
+# Row and invalid counts, with diagnostics capped at detail_limit rows.
+import log src/log_entry.s22
+import out src/report.s22
+# rows doubles as the current 1-based line number while folding.
+# details holds LF-terminated diagnostic lines.
+record Progress rows i64 invalid i64 details text
+export render [log.Entry] -> text
+
+render entries = self.finish fold entries Progress.new 0 0 "" self.observe acc it
+
+detail_limit = 100
+
+observe progress entry = self.record_fault Progress.with_rows progress + Progress.rows progress 1 entry
+
+record_fault progress entry = if log.is_valid entry progress Progress.new Progress.rows progress + Progress.invalid progress 1 self.add_detail progress log.reason_of entry
+
+add_detail progress reason = if >= Progress.invalid progress self.detail_limit Progress.details progress text.concat Progress.details progress self.detail_line Progress.rows progress reason
+
+detail_line line reason = text.join [text.from_i64 line "\t" reason "\n"] ""
+
+finish progress = text.join [out.number "rows" Progress.rows progress out.number "invalid" Progress.invalid progress text.concat Progress.details progress out.flag "diagnostics_truncated" > Progress.invalid progress self.detail_limit] "\n"

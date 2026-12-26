@@ -30,3 +30,5 @@ pub mod spl21_compact;
 pub fn analyze(source: &[u8]) -> diag::Result<check::Checked> {
     check::check(parser::parse(lexer::lex(source)?)?)
 }
+
+pub mod spl22_dict;

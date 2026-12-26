@@ -8,6 +8,7 @@ use crate::spl5_text::TextOp;
 use crate::spl6_vec::VecOp;
 use crate::spl7_control::ControlOp;
 use crate::spl19_float::{FloatMap,FloatOp};
+use crate::spl22_dict::{DictMap,DictOp};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,9 +18,11 @@ impl Scalar {
 }
 /// `F64` is SPL19-only and deliberately not a `Scalar`: it can be a value,
 /// parameter, state or opt/res payload, never a tuple/record member. SPL20
-/// alone also admits the flat vector `OwnedSeq(F64)`.
+/// and later also admit the flat vector `OwnedSeq(F64)`.
+/// `Dict` is SPL22-only: a text-keyed map to one flat value type (i64, bool,
+/// f64, text or nominal record). It never sits inside another type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Type { I64, Bool, Seq(Scalar), Tuple(Vec<Scalar>), Record{id:RecordId,name:String}, Error, Option(Box<Type>), Result(Box<Type>), Text, OwnedSeq(Box<Type>), F64 }
+pub enum Type { I64, Bool, Seq(Scalar), Tuple(Vec<Scalar>), Record{id:RecordId,name:String}, Error, Option(Box<Type>), Result(Box<Type>), Text, OwnedSeq(Box<Type>), F64, Dict(Box<Type>) }
 impl Type {
     pub fn spelling(&self)->String {
         match self {
@@ -28,6 +31,7 @@ impl Type {
             Self::Tuple(v)=>format!("{{{}}}",v.iter().map(|s|s.spelling()).collect::<Vec<_>>().join(" ")),
             Self::Record{name,..}=>name.clone(),
             Self::Error=>"error".into(), Self::Text=>"text".into(), Self::OwnedSeq(t)=>format!("[{}]",t.spelling()), Self::Option(t)=>format!("opt {}",t.spelling()), Self::Result(t)=>format!("res {}",t.spelling()),
+            Self::Dict(t)=>format!("dict {}",t.spelling()),
         }
     }
 }
@@ -76,6 +80,7 @@ pub enum CheckedKind {
     VecFind {op:VecOp,item:LocalId,args:Vec<CheckedExpr>},
     ControlApply {op:ControlOp,args:Vec<CheckedExpr>},
     FloatApply {op:FloatOp,args:Vec<CheckedExpr>},
+    DictApply {op:DictOp,args:Vec<CheckedExpr>},
     ControlLoop {op:ControlOp,item:Option<LocalId>,acc:LocalId,args:Vec<CheckedExpr>},
     AdtMatch {op:AdtOp,item:LocalId,error:Option<LocalId>,args:Vec<CheckedExpr>},
     Call {func:DefId,args:Vec<CheckedExpr>},
@@ -86,9 +91,10 @@ pub struct CheckedFunc {
     pub body:CheckedExpr, pub span:Span,
 }
 /// Feature flags describe the enabled dialect surface, not observed use.
-/// `float` is true exactly for modules from `check_with_project_float` and
-/// `check_with_project_float_vec`.
-pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool }
+/// `float` is true exactly for modules from `check_with_project_float`,
+/// `check_with_project_float_vec` and `check_with_project_dict`; `dict` is true
+/// exactly for the last of these.
+pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool, pub dict:bool }
 impl CheckedModule {
     pub fn has_main(&self)->bool { self.funcs.iter().any(|f|f.name=="main") }
     pub fn signature_line(&self)->String {
@@ -102,20 +108,21 @@ pub fn has_main(module:&CheckedModule)->bool { module.has_main() }
 
 type Tid=usize;
 #[derive(Clone)]
-enum Shape { Unknown, Link(Tid), I64, Bool, Seq(Tid), Tuple(Vec<Tid>), Record(RecordId), Error, Option(Tid), Result(Tid), Text, F64 }
+enum Shape { Unknown, Link(Tid), I64, Bool, Seq(Tid), Tuple(Vec<Tid>), Record(RecordId), Error, Option(Tid), Result(Tid), Text, F64, Dict(Tid) }
 /// Arena slot of f64. It exists only when allow_float is set; in every other
 /// mode this index belongs to an ordinary inference variable.
 const F64_TID:Tid=4;
 /// allow_float_vec (SPL20) implies allow_float and is off unless the caller
-/// opts in after construction.
-struct Types { entries:Vec<Shape>, records:Vec<RecordSchema>, allow_owned_seq:bool, allow_vec_payload:bool, allow_float:bool, allow_float_vec:bool }
+/// opts in after construction. allow_dict (SPL22) likewise implies
+/// allow_float_vec and is off by default.
+struct Types { entries:Vec<Shape>, records:Vec<RecordSchema>, allow_owned_seq:bool, allow_vec_payload:bool, allow_float:bool, allow_float_vec:bool, allow_dict:bool }
 fn loc(s:&Span)->Span { Span {line:s.line,col:s.col} }
 fn err(s:&Span,msg:impl Into<String>)->Diagnostic { Diagnostic{span:loc(s),message:msg.into()} }
 impl Types {
     fn new(records:&[RecordSchema],allow_owned_seq:bool,allow_vec_payload:bool,allow_float:bool)->Self {
         let mut entries=vec![Shape::I64,Shape::Bool,Shape::Error,Shape::Text];
         if allow_float{entries.push(Shape::F64)}
-        Self{entries,records:records.to_vec(),allow_owned_seq,allow_vec_payload,allow_float,allow_float_vec:false}
+        Self{entries,records:records.to_vec(),allow_owned_seq,allow_vec_payload,allow_float,allow_float_vec:false,allow_dict:false}
     }
     fn add(&mut self,s:Shape)->Tid {let n=self.entries.len();self.entries.push(s);n}
     fn fresh(&mut self)->Tid {self.add(Shape::Unknown)}
@@ -148,8 +155,14 @@ impl Types {
             Shape::F64=>Some(Type::F64),
             Shape::Option(x)=>Some(Type::Option(Box::new(self.payload(*x)?))),
             Shape::Result(x)=>Some(Type::Result(Box::new(self.payload(*x)?))),
+            Shape::Dict(x)=>Some(Type::Dict(Box::new(self.dict_value(*x)?))),
             _=>None,
         }
+    }
+    // Flat like a sequence element, never widened like an ADT payload.
+    // flat_element and payload both exclude Dict, so maps cannot nest.
+    fn dict_value(&self,n:Tid)->Option<Type>{
+        if self.allow_dict{self.flat_element(n)}else{None}
     }
     fn valid_element(&self,n:Tid)->bool{
         if self.allow_owned_seq{self.flat_element(n).is_some()}else{self.scalar(n).is_some()}
@@ -196,6 +209,13 @@ impl Types {
                 if !self.allow_float{return Err(err(at,"f64 type requires SPL19"))}
                 F64_TID
             }
+            Type::Dict(x)=>{
+                if !self.allow_dict{return Err(err(at,"dictionary type requires SPL22"))}
+                if !matches!(x.as_ref(),Type::I64|Type::Bool|Type::F64|Type::Text|Type::Record{..}){
+                    return Err(err(at,"dictionary value must be scalar, f64, text or nominal record"))
+                }
+                let value=self.declared_type(x,at)?;self.add(Shape::Dict(value))
+            }
             Type::Option(x)|Type::Result(x)=>{
                 // An f64 payload is gated by the recursive call below.
                 let flat=matches!(x.as_ref(),Type::I64|Type::Bool|Type::Record{..}|Type::Text|Type::F64);
@@ -222,6 +242,7 @@ impl Types {
                 Shape::Error=>"error".into(),Shape::Text=>"text".into(),Shape::F64=>"f64".into(),
                 Shape::Option(x)=>format!("opt {}",desc(t,*x,depth+1,budget)),
                 Shape::Result(x)=>format!("res {}",desc(t,*x,depth+1,budget)),
+                Shape::Dict(x)=>format!("dict {}",desc(t,*x,depth+1,budget)),
                 Shape::Link(_)=>unreachable!(),
             }
         }
@@ -232,7 +253,7 @@ impl Types {
         while let Some(x)=todo.pop(){
             let x=self.root(x);if x==needle{return true}
             if !seen.insert(x){continue}
-            match &self.entries[x]{Shape::Seq(t)|Shape::Option(t)|Shape::Result(t)=>todo.push(*t),Shape::Tuple(ts)=>todo.extend(ts),_=>{}}
+            match &self.entries[x]{Shape::Seq(t)|Shape::Option(t)|Shape::Result(t)|Shape::Dict(t)=>todo.push(*t),Shape::Tuple(ts)=>todo.extend(ts),_=>{}}
         }false
     }
     fn unify(&mut self,a:Tid,b:Tid,s:&Span)->Result<(),Diagnostic>{
@@ -251,7 +272,7 @@ impl Types {
                 }
                 (Shape::I64,Shape::I64)|(Shape::Bool,Shape::Bool)|(Shape::Error,Shape::Error)|(Shape::Text,Shape::Text)|(Shape::F64,Shape::F64)=>{},
                 (Shape::Record(x),Shape::Record(y)) if x==y=>{},
-                (Shape::Seq(x),Shape::Seq(y))|(Shape::Option(x),Shape::Option(y))|(Shape::Result(x),Shape::Result(y))=>todo.push((x,y)),
+                (Shape::Seq(x),Shape::Seq(y))|(Shape::Option(x),Shape::Option(y))|(Shape::Result(x),Shape::Result(y))|(Shape::Dict(x),Shape::Dict(y))=>todo.push((x,y)),
                 (Shape::Tuple(x),Shape::Tuple(y)) if x.len()==y.len()=>todo.extend(x.into_iter().zip(y).rev()),
                 _=>return Err(err(s,format!("expected compatible types, got {} and {}",self.describe(a),self.describe(b)))),
             }
@@ -265,7 +286,7 @@ type Env=BTreeMap<String,Binding>;
 struct TempExpr{kind:TempKind,ty:Tid,span:Span}
 enum TempKind{
     Int(i64),Bool(bool),Text(String),Local(LocalId),Seq(Vec<TempExpr>),Tuple(Vec<TempExpr>),
-    Apply{op:Op,args:Vec<TempExpr>},RecordApply{op:RecordOp,args:Vec<TempExpr>},AdtApply{op:AdtOp,args:Vec<TempExpr>},TextApply{op:TextOp,args:Vec<TempExpr>},VecApply{op:VecOp,args:Vec<TempExpr>},VecFind{op:VecOp,item:LocalId,args:Vec<TempExpr>},ControlApply{op:ControlOp,args:Vec<TempExpr>},FloatApply{op:FloatOp,args:Vec<TempExpr>},ControlLoop{op:ControlOp,item:Option<LocalId>,acc:LocalId,args:Vec<TempExpr>},AdtMatch{op:AdtOp,item:LocalId,error:Option<LocalId>,args:Vec<TempExpr>},Call{func:DefId,args:Vec<TempExpr>},
+    Apply{op:Op,args:Vec<TempExpr>},RecordApply{op:RecordOp,args:Vec<TempExpr>},AdtApply{op:AdtOp,args:Vec<TempExpr>},TextApply{op:TextOp,args:Vec<TempExpr>},VecApply{op:VecOp,args:Vec<TempExpr>},VecFind{op:VecOp,item:LocalId,args:Vec<TempExpr>},ControlApply{op:ControlOp,args:Vec<TempExpr>},FloatApply{op:FloatOp,args:Vec<TempExpr>},DictApply{op:DictOp,args:Vec<TempExpr>},ControlLoop{op:ControlOp,item:Option<LocalId>,acc:LocalId,args:Vec<TempExpr>},AdtMatch{op:AdtOp,item:LocalId,error:Option<LocalId>,args:Vec<TempExpr>},Call{func:DefId,args:Vec<TempExpr>},
     Iterate{op:Op,item:LocalId,acc:Option<LocalId>,args:Vec<TempExpr>},
 }
 struct TempFunc{body:TempExpr,calls:BTreeSet<DefId>}
@@ -282,8 +303,10 @@ struct Checker{
     vec_ops:BTreeMap<String,VecOp>,
     control_ops:BTreeMap<String,ControlOp>,
     float_ops:FloatMap,
+    dict_ops:DictMap,
     elements:Vec<(Tid,Span)>,
     payloads:Vec<(Tid,Span)>,
+    dict_values:Vec<(Tid,Span)>,
 }
 impl Checker{
     fn require_element(&mut self,t:Tid,s:&Span){
@@ -337,6 +360,7 @@ impl Checker{
                 if let Some(&op)=self.vec_ops.get(name){return self.vec_apply(e,op,args,env,next,calls)}
                 if let Some(&op)=self.control_ops.get(name){return self.control_apply(e,op,args,env,next,calls)}
                 if let Some(&op)=self.float_ops.get(name){return self.float_apply(e,op,args,env,next,calls)}
+                if let Some(&op)=self.dict_ops.get(name){return self.dict_apply(e,op,args,env,next,calls)}
                 let Some(&f)=self.names.get(name) else {return Err(err(s,format!("unknown expression: {name}")))};
                 let ps=self.sigs[f].params.clone();let ty=self.sigs[f].ret;
                 if ps.len()!=args.len(){return Err(err(s,"wrong argument count"))}
@@ -547,6 +571,34 @@ impl Checker{
         };
         Ok(self.node(e,TempKind::FloatApply{op,args:out},ty))
     }
+    /// SPL22 only. Keys are text; capacities are checked at run time, so even
+    /// an out-of-range literal is well typed here.
+    fn dict_apply(&mut self,e:&Expr,op:DictOp,args:&[Expr],env:&Env,next:&mut LocalId,calls:&mut BTreeSet<DefId>)->Result<TempExpr,Diagnostic>{
+        use DictOp as D;
+        let s=&e.span;
+        if args.len()!=op.arity(){return Err(err(s,"wrong dictionary operation argument count"))}
+        let value=self.types.fresh();let dict=self.types.add(Shape::Dict(value));
+        self.dict_values.push((value,loc(s)));
+        let operands=match op{
+            D::Empty=>vec![0],
+            D::Len|D::Keys|D::Values=>vec![dict],
+            D::Get|D::Has=>vec![dict,3],
+            D::Set|D::SetIfRoom=>vec![dict,3,value],
+        };
+        let mut out=Vec::with_capacity(args.len());
+        for (arg,t) in args.iter().zip(operands){
+            let a=self.infer(arg,env,next,calls)?;self.types.unify(a.ty,t,s)?;out.push(a);
+        }
+        let ty=match op{
+            D::Empty|D::Set|D::SetIfRoom=>dict,
+            D::Get=>self.types.add(Shape::Option(value)),
+            D::Has=>1,
+            D::Len=>0,
+            D::Keys=>self.types.add(Shape::Seq(3)),
+            D::Values=>self.types.add(Shape::Seq(value)),
+        };
+        Ok(self.node(e,TempKind::DictApply{op,args:out},ty))
+    }
     fn apply(&mut self,e:&Expr,op:Op,args:&[Expr],env:&Env,next:&mut LocalId,calls:&mut BTreeSet<DefId>)->Result<TempExpr,Diagnostic>{
         use Op::*;
         let s=&e.span;
@@ -637,6 +689,7 @@ impl Checker{
             TempKind::VecFind{op,item,args}=>CheckedKind::VecFind{op,item,args:vec_finish(args)?},
             TempKind::ControlApply{op,args}=>CheckedKind::ControlApply{op,args:vec_finish(args)?},
             TempKind::FloatApply{op,args}=>CheckedKind::FloatApply{op,args:vec_finish(args)?},
+            TempKind::DictApply{op,args}=>CheckedKind::DictApply{op,args:vec_finish(args)?},
             TempKind::ControlLoop{op,item,acc,args}=>CheckedKind::ControlLoop{op,item,acc,args:vec_finish(args)?},
             TempKind::AdtMatch{op,item,error,args}=>CheckedKind::AdtMatch{op,item,error,args:vec_finish(args)?},
             TempKind::Call{func,args}=>CheckedKind::Call{func,args:vec_finish(args)?},
@@ -676,37 +729,43 @@ pub fn check_with_project_vec(module:&Module,declared:&BTreeMap<String,ExportSig
 /// SPL7-only bounded structured control. All earlier dialects pass an empty
 /// control-op map, preserving their existing accepted syntax and behavior.
 pub fn check_with_project_control(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>)->Result<CheckedModule,Diagnostic>{
-    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),false,false,false,false,false)
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),&DictMap::new(),false,false,false,false,false,false)
 }
 /// SPL11: the host supplies the typed root main parameters. This only enables
 /// entry-point typing; no host effect is a language expression.
 pub fn check_with_project_host(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>)->Result<CheckedModule,Diagnostic>{
-    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),true,false,false,false,false)
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),&DictMap::new(),true,false,false,false,false,false)
 }
 /// SPL15 only: a sum can wrap one flat vector with the same immutable value
 /// semantics as an ordinary vector. No new sequence element types are allowed.
 pub fn check_with_project_vector_payload(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>)->Result<CheckedModule,Diagnostic>{
-    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),true,true,false,false,false)
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),&DictMap::new(),true,true,false,false,false,false)
 }
 /// SPL16 only: nominal record fields may also be owned immutable Text.
 /// Schema field types remain nonrecursive; existing public nominal types and
 /// flat vector/ADT restrictions are unchanged.
 pub fn check_with_project_text_fields(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>)->Result<CheckedModule,Diagnostic>{
-    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),true,true,true,false,false)
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,&FloatMap::new(),&DictMap::new(),true,true,true,false,false,false)
 }
 /// SPL19 only: finite scalar f64 on top of the SPL16 surface (host main,
 /// vector payloads and Text fields). f64 is not a sequence element, tuple
 /// field or record field, and has no implicit conversion or core operator.
 pub fn check_with_project_float(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>,float_ops:&FloatMap)->Result<CheckedModule,Diagnostic>{
-    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,float_ops,true,true,true,true,false)
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,float_ops,&DictMap::new(),true,true,true,true,false,false)
 }
 /// SPL20 only: the SPL19 surface plus flat [f64] vectors, usable wherever a
 /// flat vector is, and float.sum. Tuples, record fields, nesting and the core
 /// sum/equality operators still exclude f64.
 pub fn check_with_project_float_vec(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>,float_ops:&FloatMap)->Result<CheckedModule,Diagnostic>{
-    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,float_ops,true,true,true,true,true)
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,float_ops,&DictMap::new(),true,true,true,true,true,false)
 }
-fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>,float_ops:&FloatMap,host:bool,allow_vec_payload:bool,allow_text_fields:bool,allow_float:bool,allow_float_vec:bool)->Result<CheckedModule,Diagnostic>{
+/// SPL22 only: the SPL20 surface plus bounded text-keyed dictionaries of flat
+/// values. A dictionary may be a parameter, result, branch or loop state, but
+/// never sits inside another container or a record.
+pub fn check_with_project_dict(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>,float_ops:&FloatMap,dict_ops:&DictMap)->Result<CheckedModule,Diagnostic>{
+    check_project_impl(module,declared,record_ops,records,adt_ops,text_ops,vec_ops,control_ops,float_ops,dict_ops,true,true,true,true,true,true)
+}
+fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>,float_ops:&FloatMap,dict_ops:&DictMap,host:bool,allow_vec_payload:bool,allow_text_fields:bool,allow_float:bool,allow_float_vec:bool,allow_dict:bool)->Result<CheckedModule,Diagnostic>{
     let root=Span{line:1,col:1};
     let enable_control=!control_ops.is_empty();
     let enable_vec=!vec_ops.is_empty()||enable_control||host;
@@ -749,8 +808,14 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
             return Err(err(&root,format!("invalid resolved float operation '{name}'")))
         }
     }
-    let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),payloads:Vec::new()};
+    for name in dict_ops.keys(){
+        if Op::parse(name).is_some()||record_ops.contains_key(name)||adt_ops.contains_key(name)||text_ops.contains_key(name)||vec_ops.contains_key(name)||control_ops.contains_key(name)||float_ops.contains_key(name)||matches!(name.as_str(),"true"|"false"|"it"|"acc"){
+            return Err(err(&root,format!("invalid resolved dictionary operation '{name}'")))
+        }
+    }
+    let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),dict_ops:dict_ops.clone(),dict_values:Vec::new(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),payloads:Vec::new()};
     c.types.allow_float_vec=allow_float_vec;
+    c.types.allow_dict=allow_dict;
     if module.funcs.is_empty(){return Err(Diagnostic{span:Span{line:1,col:1},message:"empty module".into()})}
     if module.funcs.len()>128{return Err(err(&module.funcs[128].span,"too many functions"))}
     for f in &module.funcs{
@@ -761,6 +826,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
         if c.vec_ops.contains_key(&f.name){return Err(err(&f.span,"vector operation collides with function"))}
         if c.control_ops.contains_key(&f.name){return Err(err(&f.span,"control operation collides with function"))}
         if c.float_ops.contains_key(&f.name){return Err(err(&f.span,"float operation collides with function"))}
+        if c.dict_ops.contains_key(&f.name){return Err(err(&f.span,"dictionary operation collides with function"))}
         if c.names.insert(f.name.clone(),id).is_some(){return Err(err(&f.span,"duplicate function"))}
         if host && f.name=="main" && f.params.len()>2{return Err(err(&f.span,"host main accepts zero, one or two parameters"))}
         if f.params.len()>16{return Err(err(&f.span,"too many parameters"))}
@@ -824,6 +890,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     for (t,s) in &c.scalars{if c.types.scalar(*t).is_none(){return Err(err(s,"element/scalar type ambiguous or not scalar"))}}
     for (t,s) in &c.elements{if !c.types.valid_element(*t){return Err(err(s,if allow_float_vec{"sequence element type ambiguous or not flat scalar/f64/text/nominal record"}else{"sequence element type ambiguous or not flat scalar/text/nominal record"}))}}
     for (t,s) in &c.payloads{if c.types.payload(*t).is_none(){return Err(err(s,if allow_float{"ADT payload type ambiguous or not scalar/f64/nominal record/text/flat sequence"}else if allow_vec_payload{"ADT payload type ambiguous or not scalar/nominal record/text/flat sequence"}else if enable_text{"ADT payload type ambiguous or not scalar/nominal record/text"}else{"ADT payload type ambiguous or not scalar/nominal record"}))}}
+    for (t,s) in &c.dict_values{if c.types.dict_value(*t).is_none(){return Err(err(s,"dictionary value type ambiguous or not flat scalar/f64/text/nominal record"))}}
     for sig in &c.sigs{
         if !sig.params.iter().chain(std::iter::once(&sig.ret)).all(|&x|c.types.resolved(x).is_some()){
             return Err(err(&sig.span,"ambiguous signature; constrain uses or pass typed values"))
@@ -853,7 +920,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     }
     let mut color=vec![0;c.sigs.len()];
     for i in 0..c.sigs.len(){visit(i,&c.sigs,&graph,&mut color)?}
-    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float})
+    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict})
 }
 
 #[cfg(test)]
@@ -1619,5 +1686,168 @@ mod float_vec_v20_tests{
             assert_eq!(old.signature_line(),checked(src).ok().expect(src).signature_line());
         }
         assert!(!Types::new(&[],true,true,true).allow_float_vec);
+    }
+}
+
+
+#[cfg(test)]
+mod dict_v22_tests{
+    use super::*;
+    use crate::{spl1d_parse::parse_with_dict_imports,spl4_adt,spl5_text,spl6_vec,spl7_control,spl19_float,spl22_dict};
+    use std::collections::HashMap;
+    fn dicts()->DictMap{spl22_dict::builtins().into_iter().map(|(n,o)|(n.to_owned(),o)).collect()}
+    /// None selects the SPL20 entry point; dictionary names still parse there.
+    fn run(src:&str,declared:&BTreeMap<String,ExportSignature>,dict_ops:Option<&DictMap>)->Result<CheckedModule,Diagnostic>{
+        let records=[RecordSchema{name:"model.P".into(),fields:vec![("n".into(),FieldType::I64),("label".into(),FieldType::Text)]}];
+        let ro=BTreeMap::from([("P.new".to_owned(),RecordOp::New{record:0}),("P.n".to_owned(),RecordOp::Get{record:0,field:0})]);
+        let adts:BTreeMap<_,_>=spl4_adt::builtins().into_iter().map(|(n,o)|(n.to_owned(),o)).collect();
+        let texts:BTreeMap<_,_>=spl5_text::builtins_v14().into_iter().map(|(n,o)|(n.to_owned(),o)).collect();
+        let vecs:BTreeMap<_,_>=spl6_vec::builtins_v15().into_iter().map(|(n,o)|(n.to_owned(),o)).collect();
+        let controls:BTreeMap<_,_>=spl7_control::builtins().into_iter().map(|(n,o)|(n.to_owned(),o)).collect();
+        let floats:FloatMap=spl19_float::builtins_v20().into_iter().map(|(n,o)|(n.to_owned(),o)).collect();
+        let arities:HashMap<_,_>=ro.iter().map(|(n,o)|(n.clone(),o.arity(&records).unwrap())).chain(adts.iter().map(|(n,o)|(n.clone(),o.arity()))).chain(texts.iter().map(|(n,o)|(n.clone(),o.arity()))).chain(vecs.iter().map(|(n,o)|(n.clone(),o.arity()))).chain(controls.iter().map(|(n,o)|(n.clone(),o.arity()))).chain(floats.iter().map(|(n,o)|(n.clone(),o.arity()))).chain(dicts().iter().map(|(n,o)|(n.clone(),o.arity()))).collect();
+        let ast=parse_with_dict_imports(src,&arities).expect("valid syntax");
+        match dict_ops{
+            Some(ops)=>check_with_project_dict(&ast,declared,&ro,&records,&adts,&texts,&vecs,&controls,&floats,ops),
+            None=>check_with_project_float_vec(&ast,declared,&ro,&records,&adts,&texts,&vecs,&controls,&floats),
+        }
+    }
+    fn checked(src:&str)->Result<CheckedModule,Diagnostic>{run(src,&BTreeMap::new(),Some(&dicts()))}
+    fn message(src:&str)->String{checked(src).err().expect(src).message}
+    fn export(params:Vec<Type>,ret:Type)->BTreeMap<String,ExportSignature>{
+        BTreeMap::from([("f".to_owned(),ExportSignature{params,ret})])
+    }
+    fn dict(t:Type)->Type{Type::Dict(Box::new(t))}
+    fn point()->Type{Type::Record{id:0,name:"model.P".into()}}
+    #[test] fn exact_operation_signatures_for_every_value_type(){
+        let ops=dicts();
+        for (t,seq) in [
+            (Type::I64,Type::Seq(Scalar::I64)),(Type::Bool,Type::Seq(Scalar::Bool)),
+            (Type::F64,Type::OwnedSeq(Box::new(Type::F64))),(Type::Text,Type::OwnedSeq(Box::new(Type::Text))),
+            (point(),Type::OwnedSeq(Box::new(point())))
+        ]{
+            let d=dict(t.clone());
+            assert_eq!(d.spelling(),format!("dict {}",t.spelling()));
+            let cases=[
+                ("dict.empty",vec![Type::I64],d.clone()),
+                ("dict.get",vec![d.clone(),Type::Text],Type::Option(Box::new(t.clone()))),
+                ("dict.has",vec![d.clone(),Type::Text],Type::Bool),
+                ("dict.len",vec![d.clone()],Type::I64),
+                ("dict.keys",vec![d.clone()],Type::OwnedSeq(Box::new(Type::Text))),
+                ("dict.values",vec![d.clone()],seq),
+                ("dict.set",vec![d.clone(),Type::Text,t.clone()],d.clone()),
+                ("dict.set_if_room",vec![d.clone(),Type::Text,t.clone()],d.clone())
+            ];
+            assert_eq!(cases.len(),ops.len());
+            for (name,params,ret) in cases{
+                let names=["a","b","c"][..params.len()].join(" ");
+                let src=format!("f {names} = {name} {names}");
+                let c=run(&src,&export(params.clone(),ret.clone()),Some(&ops)).ok().expect(&src);
+                let f=&c.funcs[0];
+                assert_eq!(f.params.iter().map(|p|p.ty.clone()).collect::<Vec<_>>(),params,"{src}");
+                assert_eq!((&f.ret,&f.body.ty),(&ret,&ret),"{src}");
+                assert!(matches!(&f.body.kind,CheckedKind::DictApply{op,args} if *op==ops[name]&&args.len()==op.arity()),"{src}");
+                assert!(c.dict&&c.float);
+            }
+        }
+    }
+    #[test] fn value_types_are_inferred_from_use(){
+        for (src,ty) in [
+            ("main = dict.set dict.empty 4 \"a\" 1","dict i64"),
+            ("main = dict.set dict.empty 4 \"a\" true","dict bool"),
+            ("main = dict.set dict.empty 4 \"a\" float.from_i64 1","dict f64"),
+            ("main = dict.set_if_room dict.empty 4 \"a\" \"x\"","dict text"),
+            ("main = dict.set dict.empty 4 \"a\" P.new 1 \"x\"","dict model.P"),
+            ("main = dict.get dict.set dict.empty 4 \"a\" 1 \"a\"","opt i64"),
+            ("main = dict.keys dict.set dict.empty 4 \"a\" 1","[text]"),
+            ("main = map dict.values dict.set dict.empty 4 \"a\" P.new 1 \"x\" P.n it","[i64]"),
+            ("main = opt.match dict.get dict.set dict.empty 4 \"a\" 1 \"a\" it 0","i64")
+        ]{assert_eq!(checked(src).ok().expect(src).funcs[0].ret.spelling(),ty,"{src}")}
+        assert_eq!(checked("f c = dict.set dict.empty c \"a\" 1").ok().unwrap().signature_line(),"f: (i64) -> dict i64");
+        assert_eq!(checked("f d k = dict.set d k + 1 2").ok().unwrap().signature_line(),"f: (dict i64, text) -> dict i64");
+    }
+    #[test] fn functions_branches_and_loop_state(){
+        for src in [
+            "main = if true dict.empty 4 dict.set dict.empty 4 \"a\" 1",
+            "main = fold [1 2] dict.empty 4 dict.set acc text.from_i64 it it",
+            "main = vec.fold_until [1 2] dict.empty 4 dict.has acc \"b\" dict.set acc \"a\" it",
+            "main = loop.while 3 dict.empty 4 < dict.len acc 2 dict.set acc \"a\" 1",
+            "main = opt.match opt.some 1 dict.set dict.empty 4 \"a\" it dict.empty 4",
+            "main = g dict.empty 4\ng d = dict.set d \"b\" 2"
+        ]{assert_eq!(checked(src).ok().expect(src).funcs[0].ret,dict(Type::I64),"{src}")}
+    }
+    #[test] fn capacity_literals_are_not_checked_statically(){
+        for cap in ["0","9223372036854775807"]{
+            assert!(checked(&format!("main = dict.set dict.empty {cap} \"a\" 1")).is_ok(),"{cap}");
+        }
+    }
+    #[test] fn wrong_operand_types_are_rejected(){
+        for src in [
+            "main = dict.empty true","main = dict.empty \"4\"","main = dict.len [1]","main = dict.keys 1",
+            "main = dict.get dict.set dict.empty 4 \"a\" 1 1","main = dict.set dict.empty 4 1 1",
+            "main = dict.set dict.set dict.empty 4 \"a\" 1 \"b\" true",
+            "main = dict.set dict.set dict.empty 4 \"a\" float.from_i64 1 \"b\" 1",
+            "main = if true dict.set dict.empty 4 \"a\" 1 [1]","main = len dict.empty 4",
+            "main = P.new dict.empty 4 \"x\""
+        ]{assert!(message(src).contains("expected compatible types"),"{src}")}
+        assert_eq!(message("main = + dict.empty 4 1"),"expected compatible types, got dict ? and i64");
+    }
+    #[test] fn dictionaries_and_containers_never_nest(){
+        const D:&str="dict.set dict.empty 4 \"a\" 1";
+        for (src,expected) in [
+            (format!("main = [{D}]"),"sequence element type"),
+            ("main = map [1] dict.set dict.empty 4 \"a\" it".to_owned(),"sequence element type"),
+            (format!("main = vec.repeat {D} 2"),"sequence element type"),
+            (format!("main = {{{D} 2}}"),"not scalar"),
+            (format!("main = == {D} {D}"),"not scalar"),
+            (format!("main = opt.some {D}"),"ADT payload type"),
+            (format!("main = res.ok {D}"),"ADT payload type"),
+            (format!("main = dict.set dict.empty 4 \"b\" {D}"),"dictionary value type"),
+            ("main = dict.set dict.empty 4 \"b\" [1]".to_owned(),"dictionary value type"),
+            ("main = dict.set dict.empty 4 \"b\" {1 2}".to_owned(),"dictionary value type"),
+            ("main = dict.set dict.empty 4 \"b\" opt.some 1".to_owned(),"dictionary value type"),
+            ("main = dict.set dict.empty 4 \"b\" error.index".to_owned(),"dictionary value type")
+        ]{assert!(message(&src).contains(expected),"{src}")}
+        assert_eq!(message("f d = dict.set d \"a\" d"),"recursive type");
+    }
+    #[test] fn undetermined_values_are_ambiguous(){
+        for src in ["main = dict.empty 4","main = dict.len dict.empty 4","f d = dict.len d","f d k = dict.get d k"]{
+            assert_eq!(message(src),"dictionary value type ambiguous or not flat scalar/f64/text/nominal record","{src}");
+        }
+        assert!(run("f = dict.empty 4",&export(vec![],dict(Type::Text)),Some(&dicts())).is_ok());
+    }
+    #[test] fn invalid_declared_dictionaries_are_rejected(){
+        let nested=dict(Type::I64);
+        for bad in [
+            dict(Type::Seq(Scalar::I64)),dict(Type::OwnedSeq(Box::new(Type::Text))),dict(Type::Tuple(vec![Scalar::I64,Scalar::Bool])),
+            dict(Type::Error),dict(Type::Option(Box::new(Type::I64))),dict(nested.clone()),
+            dict(Type::Record{id:1,name:"model.Q".into()}),
+            Type::OwnedSeq(Box::new(nested.clone())),Type::Option(Box::new(nested.clone())),Type::Result(Box::new(nested))
+        ]{
+            let spelling=bad.spelling();
+            assert!(run("f x = 0",&export(vec![bad],Type::I64),Some(&dicts())).is_err(),"{spelling}");
+        }
+    }
+    #[test] fn earlier_dialects_have_no_dictionaries(){
+        let e=run("f c = dict.empty c",&BTreeMap::new(),None).err().unwrap();
+        assert_eq!(e.message,"unknown expression: dict.empty");
+        let e=run("f x = 0",&export(vec![dict(Type::I64)],Type::I64),None).err().unwrap();
+        assert_eq!(e.message,"dictionary type requires SPL22");
+        for src in ["f a b = float.add a b","main = map [1 2] float.from_i64 it","main = opt.some [1]"]{
+            let old=run(src,&BTreeMap::new(),None).ok().expect(src);let new=checked(src).ok().expect(src);
+            assert_eq!(old.signature_line(),new.signature_line());assert!(!old.dict&&new.dict);
+        }
+    }
+    #[test] fn only_mapped_noncolliding_names_are_operations(){
+        let e=run("f c = dict.empty c",&BTreeMap::new(),Some(&DictMap::new())).err().unwrap();
+        assert_eq!(e.message,"unknown expression: dict.empty");
+        for name in ["get","it","P.new","opt.some","text.len","vec.push","loop.while","float.neg"]{
+            let ops=DictMap::from([(name.to_owned(),DictOp::Len)]);
+            let e=run("main = 1",&BTreeMap::new(),Some(&ops)).err().expect(name);
+            assert_eq!(e.message,format!("invalid resolved dictionary operation '{name}'"));
+        }
+        let ops=DictMap::from([("size".to_owned(),DictOp::Len)]);
+        let e=run("size = 1",&BTreeMap::new(),Some(&ops)).err().unwrap();
+        assert_eq!(e.message,"dictionary operation collides with function");
     }
 }

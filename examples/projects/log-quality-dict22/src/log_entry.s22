@@ -1,0 +1,36 @@
+module log_entry
+# Turns TSV input into one Entry per physical row, in input order.
+import rule src/rules.s22
+# reason is empty for a valid row; otherwise it names the first failed rule and
+# the remaining fields are blank. raw is the original row without its line ending.
+record Entry reason text service text severity text latency i64 raw text
+export record Entry
+export parse text -> [Entry]
+export is_valid Entry -> bool
+export reason_of Entry -> text
+export service_of Entry -> text
+export severity_of Entry -> text
+export latency_of Entry -> i64
+export raw_of Entry -> text
+
+# A final LF ends the last row; empty input has no rows.
+parse input = if text.eq input "" [] map text.split self.drop_suffix input "\n" "\n" self.parse_line self.drop_suffix it "\r"
+
+is_valid entry = text.eq Entry.reason entry ""
+reason_of entry = Entry.reason entry
+service_of entry = Entry.service entry
+severity_of entry = Entry.severity entry
+latency_of entry = Entry.latency entry
+raw_of entry = Entry.raw entry
+
+# Removes at most one occurrence of suffix.
+drop_suffix value suffix = if text.ends value suffix res.match text.slice value 0 - text.len value text.len suffix it value value
+
+parse_line line = self.from_cells line text.split line "\t"
+
+from_cells line cells = if == len cells 4 self.check line at cells 0 at cells 1 at cells 2 self.reject "fields"
+
+# Rules run in contract order: service, severity, latency.
+check line service severity latency = if not rule.is_service service self.reject "service" if not rule.is_severity severity self.reject "severity" res.match rule.parse_nonnegative latency Entry.new "" service severity it line self.reject "latency"
+
+reject reason = Entry.new reason "" "" 0 ""

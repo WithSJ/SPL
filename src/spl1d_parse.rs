@@ -529,6 +529,18 @@ pub fn parse_with_float_vec_imports(source:&str,externs:&HashMap<String,usize>)-
     parse_module_scoped(source,Some(externs),&reserved,true,true)
 }
 
+/// SPL22 only: like [`parse_with_float_vec_imports`], but `externs` may also
+/// register `dict.get` and `dict.len` despite `get` and `len` being reserved.
+///
+/// The other `dict.*` operations have ordinary names and need no exception.
+/// The projection rule of the bare `get` does not apply to `dict.get`.
+pub fn parse_with_dict_imports(
+    source: &str,
+    externs: &HashMap<String, usize>,
+) -> Result<Module, Diagnostic> {
+    let reserved = ["try.at", "text.len", "text.at", "float.sum", "dict.get", "dict.len"];
+    parse_module_scoped(source, Some(externs), &reserved, true, true)
+}
 
 fn parse_module(
     source: &str,
@@ -1133,4 +1145,143 @@ mod float_vec_qualified_tests {
  assert!(parse_with_float_vec_imports("main = float.sum []",&HashMap::new()).is_err());
  assert!(parse_with_float_vec_imports("main = m.sum []",&map).is_err());
  }
+}
+
+#[cfg(test)]
+mod spl22_dict_import_tests {
+    use super::*;
+
+    type Parser = fn(&str, &HashMap<String, usize>) -> Result<Module, Diagnostic>;
+
+    const OLD_PARSERS: [Parser; 5] = [
+        parse_with_imports,
+        parse_with_adt_imports,
+        parse_with_text_imports,
+        parse_with_scoped_imports,
+        parse_with_float_vec_imports,
+    ];
+
+    fn externs() -> HashMap<String, usize> {
+        [
+            ("dict.empty", 1),
+            ("dict.get", 2),
+            ("dict.has", 2),
+            ("dict.len", 1),
+            ("dict.keys", 1),
+            ("dict.values", 1),
+            ("dict.set", 3),
+            ("dict.set_if_room", 3),
+            ("dict.map", 2),
+            ("try.at", 2),
+            ("text.len", 1),
+            ("text.at", 2),
+            ("float.sum", 1),
+            ("m.get", 2),
+            ("m.len", 1),
+            ("m.at", 2),
+            ("m.sum", 1),
+        ]
+        .map(|(name, arity)| (name.to_owned(), arity))
+        .into()
+    }
+
+    fn unknown(name: &str) -> Result<Module, Diagnostic> {
+        Err(Diagnostic {
+            span: Span { line: 1, col: 7 },
+            message: format!("unknown expression: {name}"),
+        })
+    }
+
+    #[test]
+    fn reserved_dict_names_need_the_new_parser_and_registration() {
+        for (name, args) in [("dict.get", " x x"), ("dict.len", " x")] {
+            let source = format!("f x = {name}{args}");
+            let module = parse_with_dict_imports(&source, &externs()).unwrap();
+            let ExprKind::Apply { name: called, args } = &module.funcs[0].body.kind else {
+                panic!("expected a call");
+            };
+            assert_eq!(called, name);
+            assert_eq!(args.len(), externs()[name]);
+            assert_eq!(parse_with_dict_imports(&source, &HashMap::new()), unknown(name));
+            for old in OLD_PARSERS {
+                assert_eq!(old(&source, &externs()), unknown(name));
+            }
+            assert!(parse(&source).is_err());
+        }
+    }
+
+    #[test]
+    fn ordinary_dict_names_only_need_registration() {
+        for (name, args) in [
+            ("dict.empty", " x"),
+            ("dict.has", " x x"),
+            ("dict.keys", " x"),
+            ("dict.values", " x"),
+            ("dict.set", " x x x"),
+            ("dict.set_if_room", " x x x"),
+        ] {
+            let source = format!("f x = {name}{args}");
+            let expected = parse_with_dict_imports(&source, &externs());
+            assert!(expected.is_ok(), "{source:?}: {expected:?}");
+            for old in OLD_PARSERS {
+                assert_eq!(old(&source, &externs()), expected);
+            }
+            assert_eq!(parse_with_dict_imports(&source, &HashMap::new()), unknown(name));
+        }
+    }
+
+    #[test]
+    fn other_reserved_qualified_names_stay_invalid() {
+        for (name, args) in [
+            ("m.get", " x x"),
+            ("m.len", " x"),
+            ("m.at", " x x"),
+            ("m.sum", " x"),
+            ("dict.map", " x x"),
+        ] {
+            let source = format!("f x = {name}{args}");
+            assert_eq!(parse_with_dict_imports(&source, &externs()), unknown(name));
+        }
+    }
+
+    #[test]
+    fn keeps_the_spl20_language() {
+        for source in [
+            "f x = try.at x 0",
+            "f x = text.len \"a # b\"",
+            "f x = text.at x 0",
+            "f x = float.sum x",
+            "f g = + g self.g 1\ng x = x",
+            "f x = get x 1",
+            "f x = get x x",
+            "f x = len x",
+            "f x = self.nope",
+            "f x = \"open",
+            "dict.get = 1",
+        ] {
+            assert_eq!(
+                parse_with_dict_imports(source, &externs()),
+                parse_with_float_vec_imports(source, &externs()),
+                "{source:?}"
+            );
+        }
+        for source in ["f x = try.at x 0", "f x = text.len x", "f x = float.sum x"] {
+            assert!(parse_with_dict_imports(source, &externs()).is_ok(), "{source:?}");
+            assert!(parse_with_dict_imports(source, &HashMap::new()).is_err(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn dict_get_is_not_a_tuple_projection() {
+        for key in ["\"k\"", "9", "x"] {
+            let source = format!("f x = dict.get x {key}");
+            assert!(parse_with_dict_imports(&source, &externs()).is_ok(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_called_dict_does_not_affect_qualified_calls() {
+        let source = "f dict = dict.len dict\ndict x = dict.get x \"k\"";
+        assert!(parse_with_dict_imports(source, &externs()).is_ok());
+    }
 }

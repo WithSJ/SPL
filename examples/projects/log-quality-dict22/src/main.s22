@@ -1,0 +1,25 @@
+module app
+# Checks arguments and dispatches to a mode. Rejected arguments print usage.
+import rule src/rules.s22
+import log src/log_entry.s22
+import summary src/summary.s22
+import filter src/filter.s22
+import validate src/validate.s22
+
+main args input = if == len args 0 self.default_summary input self.dispatch args input
+
+dispatch args input = if text.eq at args 0 "summary" self.run_summary args input if text.eq at args 0 "filter" self.run_filter args input if text.eq at args 0 "validate" self.run_validate args input self.usage
+
+default_summary input = summary.render log.parse input 1000
+
+run_summary args input = if == len args 1 self.default_summary input if == len args 2 res.match rule.parse_nonnegative at args 1 summary.render log.parse input it self.usage self.usage
+
+run_filter args input = if not self.has_selectors args self.usage if == len args 3 filter.render log.parse input at args 1 at args 2 0 res.match rule.parse_nonnegative at args 3 filter.render log.parse input at args 1 at args 2 it self.usage
+
+has_selectors args = and or == len args 3 == len args 4 and self.is_severity_selector at args 1 self.is_service_selector at args 2
+is_severity_selector value = or text.eq value "*" rule.is_severity value
+is_service_selector value = or text.eq value "*" rule.is_service value
+
+run_validate args input = if == len args 1 validate.render log.parse input self.usage
+
+usage = "usage: summary [threshold] | filter INFO|WARN|ERROR|* SERVICE|* [minimum] | validate"

@@ -1,0 +1,13 @@
+module rules
+# Field rules shared by row parsing and command-line argument checks.
+export is_service text -> bool
+export is_severity text -> bool
+export parse_nonnegative text -> res i64
+
+# 1 to 64 Unicode scalars, not made up only of ASCII space/tab/LF/CR.
+is_service value = and and >= text.len value 1 <= text.len value 64 not text.is_blank_ascii value
+
+is_severity value = or text.eq value "INFO" or text.eq value "WARN" text.eq value "ERROR"
+
+# Malformed or negative input is InvalidText; digits beyond i64 stay Overflow.
+parse_nonnegative value = res.match text.parse_i64 value if < it 0 res.err error.invalid_text res.ok it res.err it

@@ -1,7 +1,7 @@
 # SPL — AI Reference
-**Target: canonical V20, .s20; v0.1.2 distribution / v0.1.0 compiler; reference revision 5.**
+**Target: canonical V20, .s20; v0.2.0 prerelease; reference revision 6.**
 
-SPL is pronounced “Spell”; branding only. Write valid checked source from this version, not speculative syntax. Optional V21 compact dialect is experimental; refinement is verified; select V20 unless the task explicitly requests V21. Do not invent imports, coercions, floating literals, effect APIs or operators. Resolve every type and arity. Use explicit recovery where needed. Prefer simple safe code, verify actual native behavior, preserve existing artifacts.
+SPL is pronounced “Spell”; branding only. Write valid checked source from this version, not speculative syntax. Optional V21 compact dialect is experimental; refinement is verified; select V20 unless the task explicitly requests V21 or V22. Optional dictionary profile only for V22. Do not invent imports, coercions, floating literals, effect APIs or operators. Resolve every type and arity. Use explicit recovery where needed. Prefer simple safe code, verify actual native behavior, preserve existing artifacts.
 
 **Context selection:** always load CORE and relevant profiles below; include SEQ/CONTROL, ADT, TEXT, FLOAT, HOST/PROJECT and STDLIB (record rules are in CORE) only as required by the task. For uncommon boundary details consult matching frozen SPEC_SPL*.md rather than guessing. This is a sectional organization of the verified V20 primer (not a claim that reduced context preserves independent authoring reliability in every task).
 
@@ -16,6 +16,48 @@ BOUNDS: per-module source128KiB/total1MiB, modules32/funcs128/records128, params
 ## Optional REFINE profile (load for refinement internals)
 Release version: explicit spl --refine --dialect spl20 --version or spl21; bare spl --version is spl0; bare --refine --version rejects. Release: spl --refine --dialect spl20|spl21 check|deps|expand|compile ENTRY; spl --refine project check|deps|build|test [MANIFEST.project]. Manifest selects dialect. V20 canonical syntax unchanged; V21 optional accepts original + compact forms, .s21; no new semantics. Roots: invoking CWD, never importing file/manifest parent. No optimizer syntax. Windows serialized command line limit 32767 UTF16 units incl NUL, actual executable + quoted/escaped args; distinct from byte/logical bounds. Check exact diagnostics/exit status on the released compiler. See release gate and optional V21 historical profile below.
 
+## Optional SPL22 dictionary profile (load only for explicit .s22)
+# SPL22 optional bounded ordered dictionaries
+
+Use only if project explicitly requests spl22/.s22 and has compatible compiler
+v0.2.0 prerelease. Canonical SPL20 remains recommended; SPL21 optional compact
+aliases/declarations are not SPL22 syntax. Both spl --dialect spl22 and
+spl --refine --dialect spl22 use the dictionary lowering; manifest dialect spl22.
+Project import paths remain invocation-root-relative.
+
+TYPE: dict T, T=i64/bool/finite f64/text/visible nominal record, inferred
+element type uniquely resolved. Parameters, returns, local values, if branches,
+fold/loop state supported. No nested dict/vector/tuple/record/opt/res containing
+dict, no aggregate dictionary payload except nominal record. Public record
+visibility required. dict namespace/type word reserved only new dialect.
+OPS: dict.empty CAP -> dict T (signed i64 runtime 0..65536); dict.get D KEY
+-> opt T (missing None); dict.has D KEY -> bool; dict.len D -> i64;
+dict.keys D -> [text]; dict.values D -> [T]; dict.set D KEY VALUE -> dict T;
+dict.set_if_room D KEY VALUE -> dict T (new absent key at full cap returns D).
+All key text exact UTF8 equality, empty allowed, no normalization/coercion.
+First insertion order preserved; replace does not move. keys/values owned,
+ordered vectors. Strict set of absent full key or invalid empty cap traps
+limit at original source span; replace at cap succeeds. No-op set_if_room
+still eagerly evaluates D, KEY, VALUE exactly once left-to-right; operand
+traps propagate. No remove, implicit map iteration, arbitrary nesting.
+Updates immutable; old aliases unaffected. Internal ordered vector plus
+Arc key allocation with HashMap lookup; random hash order never exposed.
+Generated params borrow &SplDict<T>, owned returns/escapes clone if needed;
+no stable external ABI/FFI. External raw Rust f64 dict values finite.
+Main dict prints ordered Debug [(key,value), ...]+LF, NOT text file output.
+Direct same-local accumulator optimization in fold/fold_until/while only
+consumes after key/value eval; source immutability unchanged.
+Entry cap does not bound total memory/time, prior limits still apply.
+Small keysets may prefer linear vectors; measure workload rather than assume.
+
+Example from new project root, with src/main.s22:
+module app
+main = dict.values dict.set_if_room dict.set dict.set dict.set dict.empty 2 "a" 1 "b" 2 "a" 9 "c" 3
+
+Expected output [9, 2] LF; full capacity leaves absent c out, replacement a
+retains original position. Use starter assets/dict-project (copy, do not
+overwrite) and check native behavior. See exact release SPEC_SPL22.md for
+uncommon boundaries.
 ## Feature profiles
 
 ### SEQ
@@ -145,11 +187,11 @@ V20 is the recommended canonical dialect; explicitly select it. V21 structural p
 - Check all modules/interfaces; implement explicit error recovery; test normal, invalid, limit, overflow and empty cases. Verify actual native executables and exact stdout/stderr/status before claiming behavior. Keep original frozen inputs immutable, distinguish toolchain/environment errors from source errors, and document limitations.
 - Count actual tokenizer source and task/reference overhead, not characters alone; compare equivalent semantics and independent native workloads. Do not claim universal token savings, speed, memory safety sandboxing or production readiness.
 
-Source of truth: frozen V20 PRIMER_SPL20.txt (SHA256 F557968A99E9C7542713FC4A6FD51D97D86B685961EC072A603E5E1610AB118F), detailed versioned SPEC_SPL*.md, SPEC_SPL12_PROJECT.md, README_FIRST.md, STDLIB.md. Historical baseline compiler SHA256 7492BE2699763E7C42B565DB943A5CE2F3CFD4549A3D028DEB4A58D595AAF060. Final release compiler SHA256 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D. This reference organizes the frozen grammar and clarifies boundaries without changing language. Do not adopt future syntax until verified.
+Source of truth: frozen V20 PRIMER_SPL20.txt (SHA256 F557968A99E9C7542713FC4A6FD51D97D86B685961EC072A603E5E1610AB118F), detailed versioned SPEC_SPL*.md, SPEC_SPL12_PROJECT.md, README_FIRST.md, STDLIB.md. Historical baseline compiler SHA256 7492BE2699763E7C42B565DB943A5CE2F3CFD4549A3D028DEB4A58D595AAF060. Historical R4 release compiler SHA256 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.. This reference organizes the frozen grammar and clarifies boundaries without changing language. Do not adopt future syntax until verified.
 
-## Version and verified refinement
+## Historical v0.1.0 R4 version and verified refinement
 
-**v0.1.0 compiler**, unchanged in v0.1.2 distribution, is experimental; SPL20 and SPL21 identify
+**v0.1.0 compiler**, used unchanged through v0.1.2 distribution, is experimental; SPL20 and SPL21 identify
 language dialects, not software versions. Compiler SHA-256:
 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
 V20 is recommended: explicitly use spl --refine --dialect spl20, or
@@ -237,7 +279,7 @@ manifest 855/850, SKILL.md 1248/1253, four selected profiles 1799/1795.
 No actual provider billing, hidden reasoning or universal model-load claim.
 [Skill-guided toolkit evaluation](../benchmarks/SKILL_TOOLKIT.md).
 
-## v0.1.2 distribution update: log-quality summary optimization
+## Historical v0.1.2 distribution update: log-quality summary optimization
 
 Compiler unchanged (v0.1.0 R4, SHA-256
 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D);
@@ -263,3 +305,63 @@ Tradeoff: source 9,023 → 9,665 bytes; 58 → 61 functions; source tokenizer
 proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
 Deliberate performance tradeoff, not improved token compression. See
 [toolkit benchmark](../benchmarks/SKILL_TOOLKIT.md) for both versions.
+
+## v0.2.0 experimental prerelease: optional SPL22 dictionaries
+
+SPL20 remains the recommended canonical dialect; SPL21 remains optional
+compact experimental syntax. SPL22 is a new explicitly selected canonical
+dialect (.s22), not a replacement for either. Both --dialect spl22 and
+--refine --dialect spl22 select dictionary lowering; project manifest dialect
+spl22. SPL21 compact declarations/aliases are not SPL22 syntax. Do not migrate
+existing projects automatically.
+
+Compiler SHA-256:
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Package tag v0.2.0 prerelease; internal CLI version still 0.1.0. Explicit
+spl --refine --dialect spl22 --version reports "spl 0.1.0 (spl22 bounded
+ordered dictionaries; refinement A+C+B)"; bare --version selects historical
+spl0. Native Rust/GNU toolchain requirements unchanged.
+
+A dictionary stores bounded insertion-ordered text keys and typed values.
+Use dict.empty CAP and dict.set/dict.set_if_room for immutable updates;
+dict.has/get/len/keys/values for inspection. Capacity 0..65536 entries,
+exact UTF-8 key equality, first insertion order, replacing at cap allowed.
+An absent strict insertion at full cap traps; set_if_room returns unchanged
+dictionary after evaluating its operands. No recursive/nested containers,
+removal, arbitrary I/O or global resource quota. Small dictionaries can be
+slower than simple vectors; measure the workload.
+
+Example src/main.s22 in a new trusted root (or use the skill starter):
+```text
+module app
+main = dict.values dict.set_if_room dict.set dict.set dict.set dict.empty 2 "a" 1 "b" 2 "a" 9 "c" 3
+```
+```powershell
+& $spl --refine --dialect spl22 check src/main.s22
+& $spl --refine --dialect spl22 compile src/main.s22
+& .\build\app.exe
+```
+Expected [9, 2] LF: replacement keeps position, absent c ignored at full cap.
+Our separate synthetic starter tests ran check/deps/expand and all manifest
+check/deps/test/build steps, native 1/1 both V20 and V22, actual outputs 42 and
+[9, 2]. New SPL22 optional reference is part of updated reusable skill; load
+only when explicit dialect requires it.
+
+Canonical full compiler suite 436 passed + one inherited ignored. Independent
+dictionary gates: 400 randomized cases, 6 Debug, 9 module/owned/NUL, 1 ABI,
+7 cap, 17 trap, 34 malformed, 21 previous bytes, 3 namespace, 8 new parity,
+35 actual native executables; lead checked 43 prior emitted-byte fixtures.
+These are finite tests, not general correctness/security guarantees.
+Application validation: new log-quality-dict22 project (source
+examples/projects/log-quality-dict22; Windows projects/log-quality-dict22)
+preserves the prior log-quality example. Actual Claude first pass 29/29
+native manifest tests. Independent 395/395 +21 selector checks, exact
+physical row and field caps; no defects or repairs. Source proxy totals
+o200k/cl100k 2189/2184 fixed-table to 2061/2056 dictionary; code-only
+1843/1837 to1748/1742. Eight interleaved fresh process medians, exact outputs:
+4096 summary initial25.57 / optimized-vector12.92 / dict22 12.34 /
+minimal Python29.43 ms; 16000 79.71 /30.66 /28.55 /45.97 ms. Modest
+1.07x gain vs optimized vector at 16k, 1.61x vs Python in this valid-input
+cohort. Validate/filter within noise compared to vector. Main benefit
+source simplification, not universal runtime or token savings. Prior
+v0.1.2 source and evidence retained. See ../benchmarks/DICT22.md.

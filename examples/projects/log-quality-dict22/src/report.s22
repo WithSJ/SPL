@@ -1,0 +1,9 @@
+module report
+# name=value lines shared by the summary and validate reports.
+export metric text text -> text
+export number text i64 -> text
+export flag text bool -> text
+
+metric name value = text.concat name text.concat "=" value
+number name value = self.metric name text.from_i64 value
+flag name value = self.metric name text.from_bool value
