@@ -1,5 +1,5 @@
 # SPL — AI Reference
-**Target: canonical V20, .s20; v0.1.1 distribution / v0.1.0 compiler; reference revision 4.**
+**Target: canonical V20, .s20; v0.1.2 distribution / v0.1.0 compiler; reference revision 5.**
 
 SPL is pronounced “Spell”; branding only. Write valid checked source from this version, not speculative syntax. Optional V21 compact dialect is experimental; refinement is verified; select V20 unless the task explicitly requests V21. Do not invent imports, coercions, floating literals, effect APIs or operators. Resolve every type and arity. Use explicit recovery where needed. Prefer simple safe code, verify actual native behavior, preserve existing artifacts.
 
@@ -149,7 +149,7 @@ Source of truth: frozen V20 PRIMER_SPL20.txt (SHA256 F557968A99E9C7542713FC4A6FD
 
 ## Version and verified refinement
 
-**v0.1.0 compiler**, unchanged in v0.1.1 distribution, is experimental; SPL20 and SPL21 identify
+**v0.1.0 compiler**, unchanged in v0.1.2 distribution, is experimental; SPL20 and SPL21 identify
 language dialects, not software versions. Compiler SHA-256:
 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
 V20 is recommended: explicitly use spl --refine --dialect spl20, or
@@ -185,7 +185,7 @@ SPL1545/Rust2761/Python2278/C4291; cold context4904/4361/3878/5891. R4 near-cap
 CLI medians slower than Rust/C and faster than Python on these measured cases.
 No universal token or timing claim.
 
-## v0.1.1 distribution update: AI skill and application example
+## Historical v0.1.1 distribution update: AI skill and application example
 
 This is a distribution-only release. The compiler is unchanged: v0.1.0 R4,
 SHA-256 7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D.
@@ -236,3 +236,30 @@ Local proxy token accounting: o200k_base/cl100k_base source 2045/2040,
 manifest 855/850, SKILL.md 1248/1253, four selected profiles 1799/1795.
 No actual provider billing, hidden reasoning or universal model-load claim.
 [Skill-guided toolkit evaluation](../benchmarks/SKILL_TOOLKIT.md).
+
+## v0.1.2 distribution update: log-quality summary optimization
+
+Compiler unchanged (v0.1.0 R4, SHA-256
+7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D);
+language grammar, semantics, CLI version and AI skill unchanged. The earlier
+v0.1.1 original first-draft project and evidence remain preserved. This is an
+application-source optimization, not a new compiler feature.
+
+The scoped Claude Opus high optimization of the log-quality example hoists
+keys and reuses sums, then uses a fixed 65-slot sentinel with existing
+checked put. Final app passes 29/29 native manifest tests; independent
+verification 395/395 checks plus 21 selector checks, including exact caps.
+Do not confuse these app checks with the unchanged compiler's 395 passed
+and one inherited ignored suite.
+
+In eight interleaved fresh-process runs on valid inputs including startup/IO,
+summary median 4096 rows initial26.97 → r1 21.59 → r2 13.57 ms (minimal
+Python 31.65); 16000 rows 82.94 →63.74 →32.03 ms (minimal Python 46.96).
+Validate/filter effectively unchanged. Peak process WS optimized SPL
+5.86–11.68 MiB vs Python 13.27–19.06 MiB. Python does not implement full
+host path policy; no universal speed, resource, safety or server claim.
+
+Tradeoff: source 9,023 → 9,665 bytes; 58 → 61 functions; source tokenizer
+proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
+Deliberate performance tradeoff, not improved token compression. See
+[toolkit benchmark](../benchmarks/SKILL_TOOLKIT.md) for both versions.

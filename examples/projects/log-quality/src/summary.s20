@@ -7,11 +7,11 @@ export render [log.Entry] i64 -> text
 
 render entries threshold = self.render_valid len entries keep entries log.is_valid it threshold
 
-render_valid row_count valid threshold = self.assemble self.metrics row_count valid threshold valid self.tabulate valid
+render_valid row_count valid threshold = self.assemble self.metrics row_count valid threshold self.latency_sum valid valid self.tabulate valid
 
 assemble lines valid table = text.join vec.push vec.concat lines map table self.service_line it out.flag "service_details_truncated" self.is_truncated valid table "\n"
 
-metrics row_count valid threshold = [out.number "rows" row_count out.number "valid" len valid out.number "invalid" - row_count len valid out.number "info" self.severity_count valid "INFO" out.number "warn" self.severity_count valid "WARN" out.number "error" self.severity_count valid "ERROR" out.metric "latency_sum" self.sum_text self.latency_sum valid out.metric "max_latency" self.max_text valid out.metric "mean_latency" self.mean_text self.latency_sum valid len valid out.number "slow" self.slow_count valid threshold]
+metrics row_count valid threshold latency_total = [out.number "rows" row_count out.number "valid" len valid out.number "invalid" - row_count len valid out.number "info" self.severity_count valid "INFO" out.number "warn" self.severity_count valid "WARN" out.number "error" self.severity_count valid "ERROR" out.metric "latency_sum" self.sum_text latency_total out.metric "max_latency" self.max_text valid out.metric "mean_latency" self.mean_text latency_total len valid out.number "slow" self.slow_count valid threshold]
 
 severity_count valid severity = len keep valid text.eq log.severity_of it severity
 slow_count valid threshold = len keep valid >= log.latency_of it threshold
@@ -29,8 +29,14 @@ service_limit = 64
 
 # First-seen order. Listed services keep counting after the table is full;
 # services first seen after that are left out.
-tabulate valid = fold valid [] self.tally acc it
-tally table entry = opt.match vec.find_index table text.eq Service.name it log.service_of entry put table it self.bump at table it log.severity_of entry if >= len table self.service_limit table vec.push table self.first_seen entry
+# Slots fill from the front and valid names are never empty, so an empty name
+# marks a free slot. The extra last slot stays empty and absorbs left-out services.
+# The fold body must stay a direct put on acc so the slots are updated in place.
+tabulate valid = self.tracked fold valid self.empty_slots put acc self.slot_of acc log.service_of it self.slot_value acc self.slot_of acc log.service_of it it
+empty_slots = vec.repeat Service.new "" 0 0 0 0 + self.service_limit 1
+slot_of slots service = opt.match vec.find_index slots or text.eq Service.name it service text.eq Service.name it "" it self.service_limit
+slot_value slots slot entry = if == slot self.service_limit at slots slot if text.eq Service.name at slots slot "" self.first_seen entry self.bump at slots slot log.severity_of entry
+tracked slots = keep res.match vec.slice slots 0 self.service_limit it slots not text.eq Service.name it ""
 
 first_seen entry = self.bump Service.new log.service_of entry 0 0 0 0 log.severity_of entry
 bump service severity = Service.new Service.name service + Service.total service 1 + Service.info service self.one_if severity "INFO" + Service.warn service self.one_if severity "WARN" + Service.errors service self.one_if severity "ERROR"

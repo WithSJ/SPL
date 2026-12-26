@@ -33,3 +33,9 @@ first-draft results, test denominators and repair counts without publishing
 private evaluation material. Record source/config/reference tokens separately
 as tokenizer proxies, not actual billing. New skill-guided sample tested on
 exact unchanged compiler; no new language features or compiler speed claims.
+v0.1.2 distribution update: distinguish application source optimization from
+compiler or language semantics; verify unchanged exact compiler and skill
+hashes, preserve v0.1.1 first draft and its provenance, report source-token
+tradeoff, app test denominators/cap checks, matched timing protocol and
+Python host-policy limitations. Do not extrapolate one workload to universal
+performance or claim reduced model tokens when source proxy increased.

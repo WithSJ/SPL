@@ -58,3 +58,31 @@ slower. Peak process working set ranged SPL 5.87–11.74 MiB vs Python
 13.21–19.09 MiB; neither is heap-only. No general speed, resource, security,
 or language-wide claim follows. Private reference test data and oracle are
 not included in the public package.
+# v0.1.2 scoped application summary optimization (same R4 compiler)
+
+The preceding v0.1.1 first-pass app and timings are original measurements,
+retained unchanged. Claude Opus high made scoped application-source changes
+to summary only: key-hoisting/sum reuse (r1), then a fixed 65-slot sentinel
+using existing direct put (r2). No compiler, grammar or skill changes.
+
+Final independent app verification: 395/395 checks + 21 selector checks,
+exact caps tested; all 29/29 native manifest tests pass. Separate unchanged
+compiler regression suite remains 395 passed and one inherited ignored.
+
+| Valid-input rows | Initial SPL (ms) | r1 (ms) | Final r2 (ms) | Minimal Python (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 4096 summary | 26.97 | 21.59 | 13.57 | 31.65 |
+| 16000 summary | 82.94 | 63.74 | 32.03 | 46.96 |
+
+Eight interleaved fresh processes per case, exact output checked; median wall
+time includes process startup and input I/O. This is a fresh matched cohort;
+compare within it, not across historical seven-run timing jitter. Validate
+and filter essentially unchanged. Peak working set optimized SPL 5.86–11.68
+MiB vs Python 13.27–19.06 MiB, process measure not heap. Minimal equivalent
+Python does not implement full host path policy. Valid inputs only for timing;
+no universal speed, memory, security or server-resource claim.
+
+Application source 9,023→9,665 bytes, functions 58→61; local source token
+proxies o200k_base 2,045→2,189, cl100k_base 2,040→2,184 (about +7%). This is
+a measured performance tradeoff, not token improvement. No hidden evaluation
+inputs or private author/oracle materials are published.

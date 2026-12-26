@@ -1,3 +1,32 @@
+# SPL v0.1.2 - distribution-only application optimization
+
+Compiler unchanged (v0.1.0 R4, SHA-256
+7B22738B7D7FEEE3621D3DFF88014AD374A2CB6134FD377A8A5E4EEE4CADE26D);
+language grammar, semantics, CLI version and AI skill unchanged. The earlier
+v0.1.1 original first-draft project and evidence remain preserved. This is an
+application-source optimization, not a new compiler feature.
+
+The scoped Claude Opus high optimization of the log-quality example hoists
+keys and reuses sums, then uses a fixed 65-slot sentinel with existing
+checked put. Final app passes 29/29 native manifest tests; independent
+verification 395/395 checks plus 21 selector checks, including exact caps.
+Do not confuse these app checks with the unchanged compiler's 395 passed
+and one inherited ignored suite.
+
+In eight interleaved fresh-process runs on valid inputs including startup/IO,
+summary median 4096 rows initial26.97 → r1 21.59 → r2 13.57 ms (minimal
+Python 31.65); 16000 rows 82.94 →63.74 →32.03 ms (minimal Python 46.96).
+Validate/filter effectively unchanged. Peak process WS optimized SPL
+5.86–11.68 MiB vs Python 13.27–19.06 MiB. Python does not implement full
+host path policy; no universal speed, resource, safety or server claim.
+
+Tradeoff: source 9,023 → 9,665 bytes; 58 → 61 functions; source tokenizer
+proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
+Deliberate performance tradeoff, not improved token compression. See
+[toolkit benchmark](benchmarks/SKILL_TOOLKIT.md) for both versions.
+
+---
+
 # SPL v0.1.1 - distribution update
 
 This is a distribution-only release. The compiler is unchanged: v0.1.0 R4,
