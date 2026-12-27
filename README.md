@@ -284,11 +284,14 @@ Check/deps/expand need no Rust invocation. Native compile/build/test need
 a compatible edition-2024 Rust compiler and GNU linker for
 x86_64-unknown-linux-gnu. Use a fresh output destination, never overwrite an
 existing executable. Imports remain relative to invocation project root.
-For source builds use the matching target:
+For source builds use the matching target (`.cargo/config.toml` defaults to
+Windows GNU, so a plain `cargo build` fails on Linux):
 ```sh
 cargo build --locked --release --offline --target x86_64-unknown-linux-gnu
 cargo test --locked --offline --target x86_64-unknown-linux-gnu
 ```
+The same commands are available as `cargo build-linux --release` and
+`cargo test-linux`.
 
 Actual candidate CI: 435 passed + one inherited ignored on Linux (Windows
 436 passed + one ignored), 100 fixture cases, 19 actual ELF checks and 7
