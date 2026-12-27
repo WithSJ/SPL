@@ -1,0 +1,6 @@
+spm-deps 1
+registry ../../../packages
+require kv 0.1.0
+require csv 0.1.0
+require ascii 0.1.0
+require ini 0.1.0

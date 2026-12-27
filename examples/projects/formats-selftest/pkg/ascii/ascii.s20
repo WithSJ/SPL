@@ -1,0 +1,23 @@
+module ascii
+# ASCII character codes and classes: ord, chr, hex, digits and letters.
+export ord text -> i64
+export chr i64 -> text
+export hex2 i64 -> text
+export unhex text -> opt i64
+export is_digit text -> bool
+export is_alpha text -> bool
+export is_alnum text -> bool
+export is_space text -> bool
+printable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+ord c = res.match text.at c 0 it -1
+chr n = if and >= n 32 <= n 126 res.match text.slice self.printable - n 32 1 it "" if == n 10 "\n" if == n 9 "\t" if == n 13 "\r" ""
+digit n = res.match text.slice "0123456789ABCDEF" n 1 it ""
+hex2 n = text.concat self.digit / % n 256 16 self.digit % n 16
+hexval c = opt.match vec.find_index ["0" "1" "2" "3" "4" "5" "6" "7" "8" "9" "a" "b" "c" "d" "e" "f"] text.eq it c it opt.match vec.find_index ["A" "B" "C" "D" "E" "F"] text.eq it c + 10 it -1
+pairv a b = if or < a 0 < b 0 opt.none opt.some + * 16 a b
+unhex s = if != text.len s 2 opt.none self.pairv self.hexval res.match text.slice s 0 1 it "" self.hexval res.match text.slice s 1 1 it ""
+between c lo hi = and >= self.ord c lo <= self.ord c hi
+is_digit c = and == text.len c 1 self.between c 48 57
+is_alpha c = and == text.len c 1 or self.between c 65 90 self.between c 97 122
+is_alnum c = or self.is_digit c self.is_alpha c
+is_space c = or or text.eq c " " text.eq c "\t" or text.eq c "\n" text.eq c "\r"

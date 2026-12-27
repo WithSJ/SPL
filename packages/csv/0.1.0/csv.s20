@@ -1,0 +1,27 @@
+module csv
+# RFC 4180 CSV (and any one-character delimiter, e.g. "\t" for TSV):
+# quoted fields, doubled quotes, delimiters and newlines inside quotes.
+import x pkg/strx/strx.s20
+export records text -> [text]
+export fields text text -> [text]
+export row [text] text -> text
+export quote text text -> text
+export table [text] text -> text
+export cell text text i64 i64 -> opt text
+odd s = == % x.count s "\"" 2 1
+glue st line = if and > len st 0 self.odd at st - len st 1 put st - len st 1 text.concat at st - len st 1 text.concat "\n" line vec.push st line
+records s = keep fold x.lines s [] self.glue acc it not text.eq it ""
+step st c d = if text.eq at st 0 "q" self.inq st c if text.eq at st 0 "e" self.endq st c d self.plain st c d
+add st c = put st 1 text.concat at st 1 c
+cut st = put vec.push st at st 1 1 ""
+mode st m = put st 0 m
+inq st c = if text.eq c "\"" self.mode st "e" self.add st c
+endq st c d = if text.eq c "\"" self.mode self.add st c "q" if text.eq c d self.mode self.cut st "n" self.mode self.add st c "n"
+plain st c d = if and text.eq c "\"" text.eq at st 1 "" self.mode st "q" if text.eq c d self.cut st self.add st c
+done st = vec.push res.match vec.slice st 2 - len st 2 it [] at st 1
+fields line d = self.done fold text.split line "" ["n" ""] self.step acc it d
+needs s d = or or text.contains s d text.contains s "\"" or text.contains s "\n" text.contains s "\r"
+quote s d = if self.needs s d text.concat "\"" text.concat x.replace s "\"" "\"\"" "\"" s
+row cells d = text.join map cells self.quote it d d
+table rows d = text.join rows "\n"
+cell s d r c = res.match try.at self.records s r res.match try.at self.fields it d c opt.some it opt.none opt.none

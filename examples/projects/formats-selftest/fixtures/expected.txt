@@ -1,0 +1,45 @@
+name,note|Asha,"says ""hi"""|Ravi,"a, b"|"multi
+line",x
+a|b,c||d"e
+
+x|y z|q	q
+plain,"has,comma","say ""hi""","two
+lines",
+=says "hi"
+=multi
+line
+none
+a,b
+1,2
+--
+=2
+none
+true
+a,b
+1,2
+2
+a=9
+c=3
+--
+65
+-1
+a
+~
+
+FF
+0A
+127
+255
+none
+true
+true
+false
+true
+--
+name=demo
+server.host=example.org
+server.port=8080
+db.url=x=y
+[server]
+host = a
+port = 1

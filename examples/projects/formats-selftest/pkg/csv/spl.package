@@ -1,0 +1,7 @@
+spl-package 1
+name csv
+version 0.1.0
+dialect spl20
+summary CSV and TSV (RFC 4180 quoting): records fields row quote table cell
+file csv.s20
+require strx 0.1.0
