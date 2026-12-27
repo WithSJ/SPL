@@ -1,39 +1,33 @@
-# SPL AI authoring skill v0.2.0 prerelease
+# SPL AI authoring skill v0.3.0
 
-This is a project-local text/reference skill, not model training, a plugin
-hook, executable compiler installer, permission grant or guaranteed model
-compatibility. Review contents. The skill folder is spl-authoring. Copy the
-ENTIRE folder (including references/assets) into a target SPL project only
-when authorized. SPL compiler is separate; use verified release compiler
-and local Rust/GNU target for native compile/build/test.
+Promoted compact R2 tested skill for SPL v0.2.3 distribution; same compiler
+and grammar as v0.2.2. All files inside spl-authoring/, including the
+historical internal R2 candidate heading, are byte-identical to independently
+tested R2. This wrapper identifies the promoted version. Exact tested SKILL.md
+SHA-256 0ED3F3D35B30E2C0CE408B3D25322A275E7DE208DFD91FD180A2428D764FDCAC.
+Prior skill v0.2.0 remains in earlier releases. No global installation,
+automatic hooks or dependency download.
 
-## Codex
-Copy to PROJECT/.agents/skills/spl-authoring/. Invoke explicitly as
-`$spl-authoring`, or use /skills where available, then give the project task.
-Official conventions:
-https://developers.openai.com/blog/eval-skills
-https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex
+Copy the entire spl-authoring folder into an authorized project:
+- Codex: PROJECT/.agents/skills/spl-authoring, invoke $spl-authoring or /skills.
+- Claude Code: PROJECT/.claude/skills/spl-authoring, invoke /spl-authoring.
+- Other Agent Skills clients: follow their own discovery conventions or
+  provide SKILL.md and relevant reference files explicitly.
+Official documentation: https://developers.openai.com/blog/eval-skills
+and https://code.claude.com/docs/en/skills.
 
-## Claude Code
-Copy to PROJECT/.claude/skills/spl-authoring/. Invoke /spl-authoring with
-the project task. Official conventions:
-https://code.claude.com/docs/en/skills
+Choose the released compiler separately and verify SHA. Use recommended
+canonical spl20, optional explicit spl21/spl22. Load only needed profiles;
+full exact reference retained for targeted fallback. Native compile/build/test
+require Rust edition2024 / matching GNU toolchain. Starter assets operate in
+a new scratch copy, never overwrite files. Verify actual outputs.
 
-For other agents that support Agent Skills, follow their own discovery
-conventions; otherwise explicitly provide SKILL.md and relevant references
-as context. Not every AI client supports this packaging or execution.
-
-Example request: "Use the SPL authoring skill, create a multi-module bounded
-SPL20 project, and verify it with the released compiler. Use optional profiles
-only as required, preserve existing files, report actual tests and limitations."
-
-The core is intentionally compact; load optional profiles as needed. Update and
-validate the skill against each new verified compiler/dialect, preserve version
-history, and test independent authoring reliability before claiming improvement.
-Human overview: docs/SPL_HUMAN_GUIDE.md. Exact AI reference is inside spl-authoring/references/SPL_AI_REFERENCE.md (benchmark links refer to the separate v0.1.0 compiler release).
-
-Validated the packaged starter from a separate scratch copy with exact final R4 compiler: direct check/deps/expand and all project check/deps/test/build, 1/1 test, actual executable prints 42. Structural skill validator passed. This verifies starter/tool integration, not independent model success rates.
-
-Optional dictionary profile is loaded only for explicit SPL22 (.s22) with v0.2.0 prerelease compiler. The existing v0.1.0 skill remains available; older SPL20/SPL21 source remains compatible. New SPL22 starter is assets/dict-project.
-
-Exact new compiler SHA-256 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50. Both V20 root starter and optional V22 dict starter independently tested on this compiler: direct check/deps/expand, project check/deps/test/build, 1/1 each, actual outputs 42 and [9, 2]. Structural validator passed. This verifies starter behavior, not general AI authoring reliability.
+Independent R2 matched A/B: both current and compact 139/139 raw checks
+(112 functional+27 host), 36/36 stress combined (18/18 each), no repairs and no fallback. One
+GPT-6.2-Astra high author per arm. Actual o200k reference4086→3136
+(-23.25%), source+config1731→1545, task+reference+program7142→6006
+(-15.91%), including BUILD7606→6334 (-16.72%); cl100k total7117→5970
+(-16.12%), BUILD7577→6299 (-16.87%). Previous R1 failed overall because
+fallback erased savings despite correctness, so preserve exact R2 content.
+Finite study, local tokenizer proxies, not actual provider billing/cache
+or universal savings. No training or new language features.

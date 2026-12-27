@@ -1,5 +1,5 @@
 # SPL — AI Reference
-**Target: canonical V20, .s20; v0.2.0 prerelease; reference revision 6.**
+**Target: canonical V20, .s20; v0.2.2 distribution / v0.2.0 language; reference revision 8.**
 
 SPL is pronounced “Spell”; branding only. Write valid checked source from this version, not speculative syntax. Optional V21 compact dialect is experimental; refinement is verified; select V20 unless the task explicitly requests V21 or V22. Optional dictionary profile only for V22. Do not invent imports, coercions, floating literals, effect APIs or operators. Resolve every type and arity. Use explicit recovery where needed. Prefer simple safe code, verify actual native behavior, preserve existing artifacts.
 
@@ -94,7 +94,7 @@ SPL20 flat finite [f64] and opt/res [f64] allowed. float.sum [f64] -> res f64, f
 - float.parse uses strict ASCII grammar [+-]?(digits[.digits*]?|.digits)([eE][+-]?digits)? with exponent digits mandatory and at least one mantissa digit. No whitespace, separators, NaN/Inf. Syntactically valid nonfinite -> Overflow; malformed -> InvalidText. float.div by +0 or -0 -> Zero. float.sum empty -> Ok(+0), first nonfinite -> Overflow, fully eager operand traps precede sum.
 - Runtime paths: ASCII [A-Za-z0-9_.-] plain component, total <=512 UTF-8 bytes; reject empty, leading/trailing dot, spaces, parent traversal, absolute/drive/UNC, colon/ADS/device names and reparse points/symlinks/junction. Existing parents required; input must be regular; output create_new refuses existing file, exact bytes without newline. Failed write can leave partial newly created output. Not hostile concurrent filesystem sandbox; input hardlinks not universally prevented. Trust local root/toolchain/PATH.
 - Project manifest v1 <=64KiB UTF-8 (optional BOM); blank/full-line # comments. Resolve ALL paths from current working project root, not importing source file or manifest parent. Entry src/main.s20 and sibling src/helper.s20 require import h src/helper.s20 when invoking from project root. If standalone cwd is src, that is a different root and import h helper.s20 becomes correct. Plain relative slash components, fixtures outside build/, output build/NAME.exe. Compare exact stdout/stderr/status. stdout <=1MiB+LF, stderr <=1MiB, aggregate expected fixtures <=16MiB, timeout30s per own child. Test builds/runs/cleans only its temporary executable, no shell. Existing output refused. No registry/network/download.
-- Check/deps/expand do not invoke rustc. Compile/build/test require edition-2024 Rust compiler + x86_64-pc-windows-gnu target + working linker. Verified rustc 1.100.1. No Python dependency for native compiler. No arbitrary IO/network/process/FFI/concurrency, no global memory/time quota or broad sandbox.
+- Check/deps/expand do not invoke rustc. Compile/build/test require edition-2024 Rust compiler + matching GNU target/linker (Windows x86_64-pc-windows-gnu or verified Linux x86_64-unknown-linux-gnu). Verified rustc 1.100.1. No Python dependency for native compiler. No arbitrary IO/network/process/FFI/concurrency, no global memory/time quota or broad sandbox.
 - SPL18 borrowing is internal; ordinary values remain immutable and escaped text owned; public Rust ABI callers must supply finite f64 values/elements. Not general FFI.
 
 ## Minimal module example
@@ -306,7 +306,7 @@ proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
 Deliberate performance tradeoff, not improved token compression. See
 [toolkit benchmark](../benchmarks/SKILL_TOOLKIT.md) for both versions.
 
-## v0.2.0 experimental prerelease: optional SPL22 dictionaries
+## Historical v0.2.0 experimental prerelease: optional SPL22 dictionaries
 
 SPL20 remains the recommended canonical dialect; SPL21 remains optional
 compact experimental syntax. SPL22 is a new explicitly selected canonical
@@ -365,3 +365,116 @@ minimal Python29.43 ms; 16000 79.71 /30.66 /28.55 /45.97 ms. Modest
 cohort. Validate/filter within noise compared to vector. Main benefit
 source simplification, not universal runtime or token savings. Prior
 v0.1.2 source and evidence retained. See ../benchmarks/DICT22.md.
+
+## Historical v0.2.1 example-only prerelease update
+
+Compiler and language semantics unchanged from v0.2.0: exact SPL22 compiler
+SHA-256 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+The optional SPL22 dialect and v0.2.0 skill remain unchanged; prefer explicitly
+selected V20 unless the project needs dictionaries or requests V21/V22.
+Internal CLI remains 0.1.0, distribution tag v0.2.1.
+
+A new offline dependency planner example (source examples/projects/dependency-planner,
+Windows package projects/dependency-planner) demonstrates a larger application
+authored with the real project-local SPL skill by Claude Opus 5.6 high.
+Original first draft frozen before any test: 7 meaningful modules, 39 functions,
+4,786 source bytes. Independent 61 datasets: 122/122 raw functional stdout/file
+checks, 42/42 stress timed exact outputs, zero source repairs. Native build
+1129.968 ms, measured run medians 9.314–17.056 ms; no matched baseline for
+this example or universal performance claim.
+
+This offline planner emits a deterministic dependency plan only. It does not
+execute tasks or commands. From its project root, with $spl set to the absolute
+release compiler path:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project build
+& $spl --refine project test tests/public.project
+.\build\planner.exe --input fixtures/forward.txt --
+```
+The original author spl.project has no test cases; the separate public smoke
+manifest adds a synthetic deterministic plan fixture without altering original
+source. Build in fresh output location. Read application spec/manifest for
+actual bounds and outputs. [Application evidence](../benchmarks/DEPENDENCY_PLANNER.md).
+
+Token proxies o200k_base/cl100k_base: source 1210/1202, manifest22/22,
+task1087/1086, whole skill1340/1345 plus five profiles2396/2390. Source
+compactness is distinct from loaded references and actual provider costs.
+
+New public aggregate retained-session study (historical v0.1.0 R4 compiler):
+five sequential independent tasks, one retained GPT-6.2-Astra high author per
+language, no future tasks/feedback or compiler before drafts frozen. Source
++config o200k SPL2549 vs Rust6156/Python4374 (-58.6%/-41.7%). Newly delivered
+docs+program totals SPL7388/Rust7598/Python5816 (-2.76% vs Rust, +27.0% vs
+Python). Including author build/readme output SPL8119 vs Rust8113/Python6256,
+essentially tied with Rust, higher than Python. Raw correctness SPL126/126,
+Rust/Python116/126 each; after public-spec diagnostic adjudication
+126/126 each (raw row-limit diagnostic-text discrepancy retained, no repairs).
+One author per arm/fixed sequence; no API billing/cache telemetry, matched
+runtime comparison or universal causal learning claim.
+[Warm-session aggregate report](../benchmarks/WARM_SESSION_REPORT.md).
+
+## v0.2.2 distribution update: Linux x86-64 GNU
+
+New separately built Linux minimal compiler package:
+SPL-Linux-x86_64-v0.2.2.tar.gz (672,297 bytes), SHA-256
+7cf4736ca349eec866fdeaf33a39518c5fc063612bd1160bf88adfe9595b4ff7.
+Contained bin/spl SHA-256
+1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
+Archive verification: 11 safe members, 7 internal checksums. This is a
+minimal binary distribution, not the source/example/stdlib/skill package.
+Use matching SPL-Source-v0.2.2.zip for examples/project manifests, stdlib,
+specifications and skill source. The Windows package SPL-Windows-v0.2.2.zip
+and separate skill SPL-AI-Skill-v0.2.0.zip retain their previous compiler/skill.
+
+Verified Ubuntu 24.04 x86-64, glibc 2.39, Rust 1.100.1, GNU target/linker.
+No universal Linux distro, musl, ARM, macOS or platform compatibility
+claim. Internal CLI version remains 0.1.0, same explicit dialect and
+manifest semantics; recommended canonical SPL20, optional V21/V22.
+
+On the tested Linux platform, working in an empty trusted local directory:
+```sh
+sha256sum SPL-Linux-x86_64-v0.2.2.tar.gz
+tar -xzf SPL-Linux-x86_64-v0.2.2.tar.gz
+cd SPL-Linux-x86_64-v0.2.2
+sha256sum -c SHA256SUMS.txt
+spl="$(realpath bin/spl)"
+"$spl" --refine --dialect spl20 --version
+"$spl" --refine project --version
+```
+Compare the printed outer hash with the official asset checksum before extraction; verify the internal manifest after entering the extracted folder.
+No global installation or sudo required. Create main.s20 in a trusted new
+project root:
+```text
+module app
+main = + 20 22
+```
+From that root, using the compiler's absolute path set above:
+```sh
+"$spl" --refine --dialect spl20 check main.s20
+"$spl" --refine --dialect spl20 expand main.s20
+"$spl" --refine --dialect spl20 compile main.s20
+./build/app.exe
+```
+Expected 42. On Linux the generated file retains .exe naming for unchanged
+project contracts but is a native ELF executable, not a Windows executable.
+Check/deps/expand need no Rust invocation. Native compile/build/test need
+a compatible edition-2024 Rust compiler and GNU linker for
+x86_64-unknown-linux-gnu. Use a fresh output destination, never overwrite an
+existing executable. Imports remain relative to invocation project root.
+For source builds use the matching target:
+```sh
+cargo build --locked --release --offline --target x86_64-unknown-linux-gnu
+cargo test --locked --offline --target x86_64-unknown-linux-gnu
+```
+
+Actual candidate CI: 435 passed + one inherited ignored on Linux (Windows
+436 passed + one ignored), 100 fixture cases, 19 actual ELF checks and 7
+exact symlink/hardlink/no-overwrite checks. This is targeted verification,
+not a hardened system sandbox. Public CI run
+https://github.com/WithSJ/SPL/actions/runs/52025622675
+(source commit fb620a179aff133220341baedb015e6f2bb57d5e, CI commit d8ff7f1).
+Compiler language/skill unchanged; no cross-platform bit-identical binary,
+new semantics, runtime speedup or universal performance claim. Prior
+Windows compiler SHA remains 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.

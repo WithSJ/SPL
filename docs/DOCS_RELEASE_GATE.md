@@ -89,3 +89,25 @@ not claimed bit-identical with rebuild. Separate staged Windows package:
 15 projects checked/dependencies/built, 89 public native cases, 8 stdlib
 selftest manifests and both skill starters passed. Linux package evidence
 remains separate. v0.2.1 verification is historical.
+
+v0.2.3 skill-only distribution gate: keep tested semantic R2 skill files
+byte-identical, wrapper identifies promoted version; exact skill ZIP/payload
+checksums, full exact fallback, task-selective profiles and public native
+examples pass after extraction. Record actual independent raw correctness,
+host/stress, profile loading, no repairs/fallback and matched author model
+conditions, source/config/task/reference and BUILD-inclusive counts.
+Preserve failed R1 fallback result, distinguish measured A/B from projected
+context savings; no provider billing/cache/server or universal claim.
+Compiler and language unchanged, exact existing Linux tar and Windows
+binary preserved. Update both guides on distribution; older skill remains
+available in prior releases. Aggregate approved evidence only.
+
+Fresh v0.2.3 Windows gate: clean locked 436 passed, zero failed, one inherited
+ignored (36 result groups); clean rebuild SHA-256
+6A512161C7AA34388EA2753FDAE9116C11CA6DE5FE6450AF15A7587372B45343 differs
+from unchanged shipped 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Build provenance differs; no causal or bit-identical claim. Packaged 15
+projects built, 89 manifest cases, eight stdlib tests and both exact
+promoted skill starters check/deps/test/build/native stdout passed. Linux
+minimal tar unchanged, prior Linux CI verification retained.
+R2 stress36/36 combined (18/18 each), 139/139 raw each; aggregate report/chart/CSV exact approved bytes; only wrapper stress wording clarified, tested skill payloads byte-identical. Final ZIP SHA9EDFBBA818ADBEB3D46A173F79608E3DCB4532F272FFAD92A2435770099593EB.

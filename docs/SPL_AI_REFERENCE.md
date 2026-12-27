@@ -1,5 +1,5 @@
 # SPL — AI Reference
-**Target: canonical V20, .s20; v0.2.2 distribution / v0.2.0 language; reference revision 8.**
+**Target: canonical V20, .s20; v0.2.3 distribution / v0.2.0 language; reference revision 9.**
 
 SPL is pronounced “Spell”; branding only. Write valid checked source from this version, not speculative syntax. Optional V21 compact dialect is experimental; refinement is verified; select V20 unless the task explicitly requests V21 or V22. Optional dictionary profile only for V22. Do not invent imports, coercions, floating literals, effect APIs or operators. Resolve every type and arity. Use explicit recovery where needed. Prefer simple safe code, verify actual native behavior, preserve existing artifacts.
 
@@ -415,7 +415,7 @@ One author per arm/fixed sequence; no API billing/cache telemetry, matched
 runtime comparison or universal causal learning claim.
 [Warm-session aggregate report](../benchmarks/WARM_SESSION_REPORT.md).
 
-## v0.2.2 distribution update: Linux x86-64 GNU
+## Historical v0.2.2 distribution update: Linux x86-64 GNU
 
 New separately built Linux minimal compiler package:
 SPL-Linux-x86_64-v0.2.2.tar.gz (672,297 bytes), SHA-256
@@ -424,9 +424,9 @@ Contained bin/spl SHA-256
 1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
 Archive verification: 11 safe members, 7 internal checksums. This is a
 minimal binary distribution, not the source/example/stdlib/skill package.
-Use matching SPL-Source-v0.2.2.zip for examples/project manifests, stdlib,
-specifications and skill source. The Windows package SPL-Windows-v0.2.2.zip
-and separate skill SPL-AI-Skill-v0.2.0.zip retain their previous compiler/skill.
+Use matching SPL-Source-v0.2.3.zip for examples/project manifests, stdlib,
+specifications and skill source. The Windows package SPL-Windows-v0.2.3.zip
+retain the previous compiler. Historical skill v0.2.0 remains in prior releases; current compact skill v0.3.0 described below.
 
 Verified Ubuntu 24.04 x86-64, glibc 2.39, Rust 1.100.1, GNU target/linker.
 No universal Linux distro, musl, ARM, macOS or platform compatibility
@@ -478,3 +478,61 @@ https://github.com/WithSJ/SPL/actions/runs/52025622675
 Compiler language/skill unchanged; no cross-platform bit-identical binary,
 new semantics, runtime speedup or universal performance claim. Prior
 Windows compiler SHA remains 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+
+## v0.2.3 distribution update: compact AI authoring skill v0.3.0
+
+No compiler, grammar, language semantics or runtime change. Exact Windows
+compiler unchanged:
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Linux compiler tarball remains exact previous
+SPL-Linux-x86_64-v0.2.2.tar.gz, contained bin/spl SHA
+1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
+Windows/source ZIP names v0.2.3; Linux minimal tar and native binary unchanged.
+Recommended canonical SPL20, optional explicit SPL21/SPL22. Prior skill
+v0.2.0 remains available in prior releases; promoted skill v0.3.0 is compact R2.
+
+**New skill asset:** SPL-AI-Skill-v0.3.0.zip (31,194 bytes), SHA-256
+9EDFBBA818ADBEB3D46A173F79608E3DCB4532F272FFAD92A2435770099593EB.
+SKILL.md SHA
+0ED3F3D35B30E2C0CE408B3D25322A275E7DE208DFD91FD180A2428D764FDCAC.
+All semantic files in spl-authoring are byte-identical to independently
+tested R2, including its historical candidate heading; wrapper identifies
+promoted v0.3.0. Archive 23 verified payloads. Compact always-load core
+1002/996 local o200k/cl100k tokens, optional task profiles, actual full
+v0.2.2 fallback for exact constraints, two copyable examples and direct
+section anchors. Skill can be copied project-locally to
+.agents/skills/spl-authoring (Codex) or .claude/skills/spl-authoring
+(Claude Code); no auto-install or global settings change. Skill is reference
+guidance, not model training or tool installation.
+
+Independent matched R2 A/B (one GPT-6.2-Astra high author per arm, exact same
+compiler/task conditions) current and compact each 139/139 raw functional
+and host checks (112+27), 36/36 stress combined (18/18 each), no repairs and no fallback.
+Actual local proxy counts:
+| Metric | Current skill | Compact R2 |
+| --- | ---: | ---: |
+| o200k reference | 4086 | 3136 |
+| o200k source+config | 1731 | 1545 |
+| o200k task+ref+program | 7142 | 6006 |
+| o200k including BUILD | 7606 | 6334 |
+| cl100k reference | 4081 | 3117 |
+| cl100k source+config | 1722 | 1539 |
+| cl100k task+ref+program | 7117 | 5970 |
+| cl100k including BUILD | 7577 | 6299 |
+
+References -23.25%; actual measured task+ref+program -15.91% o200k /
+-16.12% cl100k; including BUILD -16.72%/-16.87%. Earlier R1 lost overall
+despite both 141/141 because 1470 fallback erased compact savings (actual
+refs4391 vs4086, total7394 vs7130, +3.7%; BUILD +1.16%). R1 was not promoted.
+Preserve that caution: smaller packet alone is not a guarantee of lower
+total context. R2 exact tested bytes and full reference access retained.
+
+Independent finite study, local public token proxies, not provider billing,
+hidden reasoning, actual cache/server-load or universal AI model
+correctness/performance. Do not infer language speedup, model training,
+universal cold/context saving or new grammar from skill-only change.
+Native verification after archive extraction: two packaged starters V20
+and V22 plus both public copyable module/manifest and finite mean examples;
+each direct check/deps/expand + project check/deps/test/build, 1/1 each,
+actual outputs 42/[9,2]/42/3. Skill Creator structural validator pass.
+[Compact skill A/B aggregate benchmark](../benchmarks/REFERENCE_AB_COMPARISON.md).

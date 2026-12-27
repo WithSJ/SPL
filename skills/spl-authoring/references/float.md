@@ -1,6 +1,19 @@
-### FLOAT SPL19
-FLOAT SPL19 finite binary64 f64 scalar, typed f64/opt f64/res f64, same-type fold/loop state; no literals/tuples/record fields or implicit operators. float.parse text -> res f64 strict signed ASCII decimal/exponent, malformed InvalidText, nonfinite Overflow; float.from_i64 i64 -> f64 rounded; float.to_i64 f64 -> res i64 trunc, -2^63<=x<2^63; float.to_text f64 -> text roundtrip incl -0; float.add/sub/mul/div a b -> res f64, nonfinite Overflow, div +/-0 Zero; float.eq/lt/le/gt/ge a b -> bool; float.neg f64 -> f64. IEEE rounding/subnormal/signed underflow accepted; not exact decimal currency. External raw Rust ABI finite f64 precondition; no FFI. float namespace/f64 record reserved.
+# Finite floats
+f64 finite binary64, [f64], opt/res f64 or [f64], fold/loop same-type state; no literals/tuples/record fields/implicit arithmetic. float.parse text->res f64 strict ASCII [+-]?(digits[.digits*]?|.digits)([eE][+-]?digits)?; no whitespace/separators/NaN/Inf, malformed InvalidText, nonfinite Overflow. float.from_i64 i64->f64 rounded; float.to_i64 f64->res i64 trunc -2^63<=x<2^63; float.to_text f64->text roundtrip incl -0. float.add/sub/mul/div a b->res f64, nonfinite Overflow, div +/-0 Zero. float.eq/lt/le/gt/ge a b->bool; float.neg f64->f64. float.sum [f64]->res f64 eager seq then L->R IEEE additions from +0, empty Ok(+0), first nonfinite Overflow; operand traps first. No ordinary sum on f64. IEEE rounding/subnormal/signed underflow accepted; not exact decimal currency. External raw Rust ABI callers finite values/elements; not FFI.
+Copyable public finite-mean example (fallback0 is chosen application policy,
+not an implicit float conversion):
+# src/stats.s20
+module stats
+export mean [f64] -> res f64
+export value text -> f64
+value s = res.match float.parse text.trim_ascii s it float.from_i64 0
+mean xs = res.match float.sum xs float.div it float.from_i64 len xs res.err it
 
-### SPL20 flat
-SPL20 flat finite [f64] and opt/res [f64] allowed. float.sum [f64] -> res f64, fully eager seq then left-to-right IEEE additions from +0; first nonfinite Overflow, operand traps propagate first; no implicit ordinary sum, nested data or float record fields. Same cap65536 and checked vector operations. Public raw Rust ABI finite all elements required.
-float.parse grammar: [+-]?(digits[.digits*]?|.digits)([eE][+-]?digits)?; no whitespace, separators, NaN/Inf. Syntactically valid nonfinite is Overflow; malformed InvalidText. float.sum empty Ok(+0), first nonfinite Overflow; eager operand traps precede sum.
+# src/main.s20
+module app
+import m src/stats.s20
+main args input = res.match m.mean map text.split input "\n" m.value it float.to_text it text.concat "error=" text.from_i64 error.code it
+
+Use host-project manifest pattern, add input fixtures/values.txt in test
+(values exact "2\n4" without trailing LF), stdout fixture "3\n".
+Each nested res.match binds it only in its branch; map binds element it.
