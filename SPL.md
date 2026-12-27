@@ -111,6 +111,9 @@ return `res` instead of trapping.
 `text.from_codes xs`, `text.codes t`, `text.to_bytes t`, `text.from_bytes xs`
 (res). `text.parse_i64 t` (res) is strict: only `-?[0-9]+`, so `+5`, ` 5` and
 `1_0` give `error.invalid_text`, and too big gives `error.overflow`.
+Fast scanning by byte offset: `text.byte t i` (i64 byte, traps index),
+`text.cut t start count` (bytes; traps index outside or inside a character),
+`text.is_digit c`, `text.is_alpha c`, `text.is_space c` (ASCII, on a code).
 Output: `text.of x` (i64, bool, f64 or text) and `text.fmt T xs`, where each
 `{}` in T takes the next item of xs (counts must match, else trap domain):
 `text.fmt "lines {} valid {}" [n v]`. Literals `"a\n"`, escapes `\\ \" \n \r \t`.
