@@ -11,6 +11,11 @@ impl Ui {
             last.1 = value;
             return;
         }
+        if value.starts_with("move ") && let Some(last) = self.events.back_mut() && last.0 == n.id && last.1.starts_with("move ")
+        {
+            last.1 = value;
+            return;
+        }
         self.queue(n.id.clone(), value);
     }
 }
@@ -21,7 +26,7 @@ fn with<T>(f: impl FnOnce(&mut Ui) -> T) -> T {
 
 /// Replays an event file on a real window: every event is done to the control,
 /// which has to report it, and every control has to show what the view asks for.
-fn replay(script: &str, pump: impl Fn(), act: impl Fn(&Event), compare: impl Fn(&Ui) -> Result<(), String>) -> Result<String, String> {
+fn replay(script: &str, pump: impl Fn(), act: impl Fn(&Event), compare: impl Fn(&mut Ui) -> Result<(), String>) -> Result<String, String> {
     pump();
     with(|ui| compare(ui))?;
     for (line, text) in events(script) {

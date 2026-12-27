@@ -8,6 +8,13 @@ use std::sync::OnceLock;
 /// A widget or another GTK object.
 type W = *mut c_void;
 type S = *const c_char;
+/// The start of a GdkEvent on 64-bit systems. Mouse events have `x` and `y`;
+/// for keys the same place holds the state and the key itself.
+#[repr(C)]
+struct Signal { kind: i32, window: W, sent: i8, time: u32, x: f64, y: f64 }
+/// GError
+#[repr(C)]
+struct Failed { domain: u32, code: i32, message: S }
 /// Filled by GTK; larger than its GtkTextIter.
 type Iter = [u64; 16];
 
@@ -101,6 +108,21 @@ library!(Gtk {
     fn gtk_progress_bar_set_fraction(W, f64);
     fn gtk_progress_bar_get_fraction(W) -> f64;
     fn gtk_separator_new(i32) -> W;
+    fn gtk_gl_area_new() -> W;
+    fn gtk_gl_area_set_required_version(W, i32, i32);
+    fn gtk_gl_area_set_has_depth_buffer(W, i32);
+    fn gtk_gl_area_make_current(W);
+    fn gtk_gl_area_attach_buffers(W);
+    fn gtk_gl_area_get_error(W) -> *const Failed;
+    fn gtk_gl_area_queue_render(W);
+    fn gtk_widget_set_can_focus(W, i32);
+    fn gtk_widget_add_events(W, i32);
+    fn gtk_widget_get_scale_factor(W) -> i32;
+    fn gtk_widget_translate_coordinates(W, W, i32, i32, *mut i32, *mut i32) -> i32;
+    fn gtk_widget_event(W, *mut Signal) -> i32;
+    fn gdk_event_new(i32) -> *mut Signal;
+    fn gdk_event_free(*mut Signal);
+    fn g_object_ref(W) -> W;
     fn gtk_message_dialog_new(W, i32, i32, i32, S) -> W;
     fn gtk_message_dialog_set_markup(W, S);
     fn gtk_dialog_run(W) -> i32;
@@ -140,6 +162,9 @@ struct Ui {
     controls: Vec<W>,
     timers: Vec<u32>,
     events: VecDeque<(String, String)>,
+    gl: Option<Gl>,
+    /// By id. Every canvas widget has a context of its own, which holds these.
+    canvases: std::collections::BTreeMap<String, Canvas>,
 }
 
 fn c(text: &str) -> CString { CString::new(text).expect("views hold no zero character") }
@@ -288,10 +313,22 @@ impl Ui {
                 }
                 Kind::Progress => (g.gtk_progress_bar_new)(),
                 Kind::Line => (g.gtk_separator_new)(0),
+                Kind::Canvas => {
+                    let area = (g.gtk_gl_area_new)();
+                    (g.gtk_gl_area_set_required_version)(area, 3, 3);
+                    (g.gtk_gl_area_set_has_depth_buffer)(area, 1);
+                    (g.gtk_widget_set_can_focus)(area, 1);
+                    (g.gtk_widget_add_events)(area, 0xf04); // motion, buttons, keys
+                    connect(area, "render", render as *const c_void, at);
+                    for signal in ["button-press-event", "button-release-event", "motion-notify-event", "key-press-event", "key-release-event"] {
+                        connect(area, signal, touched as *const c_void, at);
+                    }
+                    area
+                }
             };
             if outer.is_null() { outer = control; }
             let natural = |asked: i32, kind: i32| if asked > 0 { asked } else if kind > 0 { kind } else { -1 };
-            let (w, h) = match n.kind { Kind::Area => (240, 96), Kind::List => (160, 120), Kind::Slider => (160, 0), _ => (0, 0) };
+            let (w, h) = match n.kind { Kind::Area => (240, 96), Kind::List => (160, 120), Kind::Slider => (160, 0), Kind::Canvas => (320, 240), _ => (0, 0) };
             (g.gtk_widget_set_size_request)(outer, natural(n.size.0, w), natural(n.size.1, h));
             self.controls[at] = control;
             outer
@@ -307,7 +344,7 @@ impl Ui {
             // SAFETY: both are live widgets; `holder` is a GtkBox.
             unsafe {
                 if down && n.size.0 > 0 { (g.gtk_widget_set_halign)(widget, 1); }
-                let fills = n.size.1 == 0 && (n.kind.holds() || matches!(n.kind, Kind::Area | Kind::List));
+                let fills = n.size.1 == 0 && (n.kind.holds() || matches!(n.kind, Kind::Area | Kind::List | Kind::Canvas));
                 if !down && !fills { (g.gtk_widget_set_valign)(widget, 3); }
                 (g.gtk_box_pack_start)(holder, widget, i32::from(growing.contains(&child)), 1, 0);
             }
@@ -351,6 +388,7 @@ impl Ui {
                     _ => {}
                 }
             }
+            if n.kind == Kind::Canvas && old.is_some_and(|old| old.drawing != n.drawing) { (g.gtk_gl_area_queue_render)(control); }
             if n.kind == Kind::Slider && old.is_some_and(|old| (old.low, old.high) != (n.low, n.high)) {
                 (g.gtk_range_set_range)(control, n.low as f64, n.high as f64);
             }
@@ -393,6 +431,7 @@ impl Ui {
                 let caret = focused.filter(|at| matches!(old.nodes[*at].kind, Kind::Input | Kind::Secret))
                     .map(|_| (g.gtk_editable_get_position)(focus));
                 if !self.content.is_null() { (g.gtk_widget_destroy)(self.content); }
+                self.canvases.clear();
                 self.controls = vec![null_mut(); self.view.nodes.len()];
                 self.content = self.create(0);
                 for at in 0..self.controls.len() { self.sync(at, None); }
@@ -430,6 +469,29 @@ impl Ui {
             };
             let size = (side(self.view.size.0, width, natural[0], (g.gdk_screen_width)() - 40), side(self.view.size.1, height, natural[1], (g.gdk_screen_height)() - 80));
             if new || size != (width, height) { (g.gtk_window_resize)(self.window, size.0, size.1); }
+        }
+    }
+
+    /// Draws one canvas, and returns its pixels if they are asked for.
+    fn paint(&mut self, at: usize, shoot: bool) -> Result<Option<Picture>, String> {
+        let (n, control, g) = (&self.view.nodes[at], self.controls[at], gtk());
+        // SAFETY: `control` is a realized GtkGLArea; all OpenGL calls follow a
+        // successful make_current and draw into its buffers.
+        unsafe {
+            (g.gtk_gl_area_make_current)(control);
+            let error = (g.gtk_gl_area_get_error)(control);
+            if !error.is_null() { return Err(format!("a canvas needs a graphics driver with OpenGL 3.3: {}", read((*error).message))); }
+            (g.gtk_gl_area_attach_buffers)(control);
+            if self.gl.is_none() {
+                self.gl = Some(Gl::load(&["libOpenGL.so.0", "libGL.so.1", "/System/Library/Frameworks/OpenGL.framework/OpenGL"])?);
+            }
+            let gl = self.gl.as_ref().expect("just loaded");
+            let (width, height) = ((g.gtk_widget_get_allocated_width)(control), (g.gtk_widget_get_allocated_height)(control));
+            let scale = (g.gtk_widget_get_scale_factor)(control);
+            let pixels = (width * scale, height * scale);
+            let canvas = self.canvases.entry(n.id.clone()).or_default();
+            gl.draw(canvas, &n.drawing, pixels, (width as f32, height as f32)).map_err(|e| format!("canvas `{}`: {e}", n.id))?;
+            Ok(shoot.then(|| gl.picture(pixels)))
         }
     }
 
@@ -472,6 +534,30 @@ unsafe extern "C" fn changed(_: W, at: usize) {
 unsafe extern "C" fn selected(list: W, _: W, at: usize) {
     // SAFETY: only passes its arguments on.
     unsafe { changed(list, at) }
+}
+unsafe extern "C" fn render(_: W, _: W, at: usize) -> i32 {
+    quietly(|ui| if let Err(message) = ui.paint(at, false) { fail(&message); });
+    1
+}
+/// Mouse and keys of a canvas. The result says whether GTK is done with them.
+unsafe extern "C" fn touched(area: W, signal: *const Signal, at: usize) -> i32 {
+    // SAFETY: GTK passes an event of the kinds that were connected.
+    let (kind, x, y) = unsafe { ((*signal).kind, (*signal).x, (*signal).y) };
+    let word = match kind { 3 => "move", 4 => "down", 7 => "up", 8 => "key", 9 => "keyup", _ => return 1 };
+    let value = if kind >= 8 {
+        let code = (x.to_bits() >> 32) as u32;
+        let name = match u8::try_from(code) {
+            Ok(c) if c.is_ascii_alphanumeric() => (c.to_ascii_lowercase() as char).to_string(),
+            _ => match KEYS.iter().find(|k| k.2 == code) { Some(k) => k.0.to_owned(), None => return 0 },
+        };
+        format!("{word} {name}")
+    } else {
+        // SAFETY: plain call on the canvas itself.
+        if kind == 4 { unsafe { (gtk().gtk_widget_grab_focus)(area) }; }
+        format!("{word} {} {}", x.floor() as i64, y.floor() as i64)
+    };
+    quietly(|ui| ui.report(at, value));
+    1
 }
 unsafe extern "C" fn entered(_: W, at: usize) {
     quietly(|ui| {
@@ -533,7 +619,7 @@ fn open_window(program: Box<dyn Program>) -> Result<(), String> {
         (g.gtk_container_add)(frame, port);
         (g.gtk_container_add)(window, frame);
         let view = shown(&*program);
-        let mut ui = Ui { program, view: view.clone(), window, frame, port, content: null_mut(), controls: Vec::new(), timers: Vec::new(), events: VecDeque::new() };
+        let mut ui = Ui { program, view: view.clone(), window, frame, port, content: null_mut(), controls: Vec::new(), timers: Vec::new(), events: VecDeque::new(), gl: None, canvases: Default::default() };
         ui.show(view, true);
         UI.with(|slot| *slot.borrow_mut() = Some(ui));
         (g.gtk_widget_show_all)(window);
@@ -565,12 +651,27 @@ fn act(e: &Event) {
             Kind::Select => (g.gtk_combo_box_set_active)(control, index),
             Kind::List => (g.gtk_list_box_select_row)(control, (g.gtk_list_box_get_row_at_index)(control, index)),
             Kind::Slider => (g.gtk_range_set_value)(control, f64::from(index)),
+            Kind::Canvas => {
+                let words = e.value.split(' ').collect::<Vec<_>>();
+                let kind = match words[0] { "move" => 3, "down" => 4, "up" => 7, "key" => 8, _ => 9 };
+                let signal = (g.gdk_event_new)(kind);
+                (*signal).window = (g.g_object_ref)((g.gtk_widget_get_window)(control));
+                if words.len() == 2 {
+                    let code = KEYS.iter().find(|k| k.0 == words[1]).map_or_else(|| u32::from(words[1].as_bytes()[0]), |k| k.2);
+                    (*signal).x = f64::from_bits(u64::from(code) << 32);
+                } else {
+                    let place = |word: &str| f64::from(word.parse::<i32>().unwrap_or(0));
+                    ((*signal).x, (*signal).y) = (place(words[1]), place(words[2]));
+                }
+                (g.gtk_widget_event)(control, signal);
+                (g.gdk_event_free)(signal);
+            }
             _ => {}
         }
     }
 }
 
-fn picture(ui: &Ui) -> Result<Picture, String> {
+fn picture(ui: &mut Ui) -> Result<Picture, String> {
     let g = gtk();
     // SAFETY: a pixbuf holds `height` rows, `stride` bytes apart, of `width` pixels.
     unsafe {
@@ -583,12 +684,21 @@ fn picture(ui: &Ui) -> Result<Picture, String> {
         let pixels = (g.gdk_pixbuf_get_pixels)(image);
         let rgb = (0..height).flat_map(|y| (0..width).flat_map(move |x| (0..3).map(move |i| *pixels.add(y * stride + x * bytes + i)))).collect();
         (g.g_object_unref)(image);
-        Ok((width, height, rgb))
+        let mut whole = (width, height, rgb);
+        for at in (0..ui.controls.len()).filter(|at| ui.view.nodes[*at].kind == Kind::Canvas).collect::<Vec<_>>() {
+            let (mut x, mut y, scale) = (0, 0, (g.gtk_widget_get_scale_factor)(ui.window));
+            (g.gtk_widget_translate_coordinates)(ui.controls[at], ui.window, 0, 0, &mut x, &mut y);
+            if let Some(part) = ui.paint(at, true)? { paste(&mut whole, &part, x * scale, y * scale); }
+        }
+        Ok(whole)
     }
 }
 
 /// Compares every control with the view it should show.
-fn compare(ui: &Ui) -> Result<(), String> {
+fn compare(ui: &mut Ui) -> Result<(), String> {
+    for at in 0..ui.controls.len() {
+        if ui.view.nodes[at].kind == Kind::Canvas { ui.paint(at, false)?; }
+    }
     let g = gtk();
     for (n, control) in ui.view.nodes.iter().zip(&ui.controls).filter(|(_, c)| !c.is_null()) {
         // SAFETY: `control` is a live widget of the kind of `n`.

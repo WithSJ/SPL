@@ -14,7 +14,7 @@ pub trait Program {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Col, Row, Grid, Frame,
-    Label, Button, Input, Secret, Area, Check, Radio, Select, List, Slider, Progress, Line, Gap,
+    Label, Button, Input, Secret, Area, Check, Radio, Select, List, Slider, Progress, Line, Gap, Canvas,
 }
 
 impl Kind {
@@ -23,12 +23,27 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a canvas shows, drawn by the graphics card.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Drawing {
+    /// GLSL after the lines that gl.rs puts before it; without `vertex` the
+    /// fragment shader covers the whole canvas.
+    pub vertex: String,
+    pub fragment: String,
+    /// The array `u` of both shaders.
+    pub numbers: Vec<f32>,
+    /// Numbers in each attribute of a vertex, and the vertices of the triangles.
+    pub parts: Vec<i32>,
+    pub mesh: Vec<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub kind: Kind,
     pub id: String,
     pub text: String,
     pub items: Vec<String>,
+    pub drawing: Drawing,
     /// Checked 0 or 1, selected index or -1, progress, columns, or slider value.
     pub n: i64,
     pub low: i64,
@@ -42,7 +57,7 @@ pub struct Node {
 }
 
 /// `nodes` is in reading order; node 0 is the column that holds everything.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct View {
     pub title: String,
     pub size: (i32, i32),
@@ -56,6 +71,8 @@ const MAX_DEPTH: usize = 32;
 const MAX_PIXELS: i64 = 10_000;
 /// Native sliders hold 32-bit positions.
 const MAX_SLIDER: i64 = 1_000_000_000;
+/// Every graphics card takes this many in one shader.
+const MAX_NUMBERS: usize = 1000;
 
 impl View {
     /// The nodes directly inside node `at`.
@@ -85,7 +102,7 @@ impl View {
         let asked = of(&|n| n.grow || n.kind == Kind::Gap);
         if !asked.is_empty() { return asked; }
         of(&|n| if down {
-            n.size.1 == 0 && matches!(n.kind, Kind::Area | Kind::List | Kind::Grid)
+            n.size.1 == 0 && matches!(n.kind, Kind::Area | Kind::List | Kind::Grid | Kind::Canvas)
         } else {
             n.size.0 == 0 && !matches!(n.kind, Kind::Label | Kind::Button | Kind::Check | Kind::Radio | Kind::Line)
         })
@@ -155,6 +172,33 @@ impl<'a> Fields<'a> {
     fn text(&mut self) -> Result<String, String> {
         unescape(std::mem::take(&mut self.0))
     }
+
+    /// All that is left, as numbers for the graphics card.
+    fn floats(&mut self) -> Result<Vec<f32>, String> {
+        std::mem::take(&mut self.0).split_whitespace().map(|word| {
+            word.parse::<f32>().ok().filter(|x| x.is_finite()).ok_or_else(|| format!("expected a number, got `{word}`"))
+        }).collect()
+    }
+}
+
+/// Names of the keys that a canvas reports besides letters and digits, with
+/// their codes on Windows and in GTK.
+pub const KEYS: [(&str, u32, u32); 13] = [
+    ("backspace", 0x08, 0xff08), ("enter", 0x0d, 0xff0d), ("shift", 0x10, 0xffe1), ("ctrl", 0x11, 0xffe3),
+    ("esc", 0x1b, 0xff1b), ("space", 0x20, 0x20), ("left", 0x25, 0xff51), ("up", 0x26, 0xff52),
+    ("right", 0x27, 0xff53), ("down", 0x28, 0xff54), ("delete", 0x2e, 0xffff), ("plus", 0xbb, 0x2b), ("minus", 0xbd, 0x2d),
+];
+
+/// Values of a canvas: `down X Y`, `move X Y`, `up X Y`, `key NAME`, `keyup NAME`.
+fn canvas_value(value: &str) -> bool {
+    let words = value.split(' ').collect::<Vec<_>>();
+    let place = |s: &str| s.parse::<i64>().is_ok_and(|n| (-MAX_PIXELS..=MAX_PIXELS).contains(&n) && n.to_string() == s);
+    let key = |s: &str| KEYS.iter().any(|k| k.0 == s) || matches!(s.as_bytes(), [b'a'..=b'z' | b'0'..=b'9']);
+    match words[..] {
+        ["down" | "move" | "up", x, y] => place(x) && place(y),
+        ["key" | "keyup", name] => key(name),
+        _ => false,
+    }
 }
 
 pub fn parse(source: &str) -> Result<View, String> {
@@ -164,7 +208,7 @@ pub fn parse(source: &str) -> Result<View, String> {
 
 fn parse_lines(source: &str, line_number: &mut usize) -> Result<View, String> {
     let blank = Node {
-        kind: Kind::Col, id: String::new(), text: String::new(), items: Vec::new(),
+        kind: Kind::Col, id: String::new(), text: String::new(), items: Vec::new(), drawing: Drawing::default(),
         n: 0, low: 0, high: 0, size: (0, 0), grow: false, off: false, end: 0,
     };
     let mut view = View {
@@ -197,6 +241,25 @@ fn parse_lines(source: &str, line_number: &mut usize) -> Result<View, String> {
                 list.ok_or("`item` must follow a `select` or `list`")?.items.push(f.text()?);
                 Kind::Gap
             }
+            "frag" | "vert" | "nums" | "mesh" => {
+                let canvas = view.nodes.last_mut().filter(|n| n.kind == Kind::Canvas);
+                let d = &mut canvas.ok_or_else(|| format!("`{word}` must follow a `canvas`"))?.drawing;
+                match word {
+                    "frag" => d.fragment = f.text()?,
+                    "vert" => d.vertex = f.text()?,
+                    "nums" => d.numbers = f.floats()?,
+                    _ => {
+                        let parts = f.word().split(',').map(|n| n.parse::<i32>().ok().filter(|n| (1..=4).contains(n)));
+                        d.parts = parts.collect::<Option<_>>().filter(|p: &Vec<_>| p.len() <= 8)
+                            .ok_or("a `mesh` starts with 1 to 8 part sizes from 1 to 4, such as `3,2`")?;
+                        d.mesh = f.floats()?;
+                        let vertex = d.parts.iter().sum::<i32>() as usize;
+                        if !d.mesh.len().is_multiple_of(vertex * 3) { return Err(format!("a `mesh` needs {} numbers for every triangle", vertex * 3)); }
+                    }
+                }
+                if d.numbers.len() > MAX_NUMBERS { return Err(format!("more than {MAX_NUMBERS} `nums`")); }
+                Kind::Gap
+            }
             "end" => {
                 let at = open.pop().filter(|at| *at != 0).ok_or("`end` without an open `row`, `col`, `grid` or `box`")?;
                 view.nodes[at].end = view.nodes.len();
@@ -225,6 +288,7 @@ fn parse_lines(source: &str, line_number: &mut usize) -> Result<View, String> {
                 node.n = f.number(node.low, node.high)?;
                 Kind::Slider
             }
+            "canvas" => { node.id = f.id()?; Kind::Canvas }
             "progress" => { node.n = f.number(0, 100)?; Kind::Progress }
             "line" => Kind::Line,
             "gap" => Kind::Gap,
@@ -232,7 +296,7 @@ fn parse_lines(source: &str, line_number: &mut usize) -> Result<View, String> {
         };
         if !f.0.is_empty() { return Err(format!("`{word}` has more fields than it takes")); }
         if matches!(word, "size" | "grow" | "off") { continue; }
-        if matches!(word, "win" | "quit" | "timer" | "item" | "end") {
+        if matches!(word, "win" | "quit" | "timer" | "item" | "end" | "frag" | "vert" | "nums" | "mesh") {
             if (next.size, next.grow, next.off) != ((0, 0), false, false) {
                 return Err(format!("`size`, `grow` and `off` need a widget, not `{word}`"));
             }
@@ -259,6 +323,10 @@ fn parse_lines(source: &str, line_number: &mut usize) -> Result<View, String> {
     }
     if open.len() > 1 { return Err("a `row`, `col`, `grid` or `box` has no `end`".into()); }
     view.nodes[0].end = view.nodes.len();
+    for n in view.nodes.iter().filter(|n| n.kind == Kind::Canvas) {
+        if n.drawing.fragment.is_empty() { return Err(format!("canvas `{}` has no `frag`", n.id)); }
+        if n.drawing.vertex.is_empty() != n.drawing.parts.is_empty() { return Err(format!("canvas `{}` needs `vert` and `mesh` together", n.id)); }
+    }
     for n in view.nodes.iter().filter(|n| matches!(n.kind, Kind::Select | Kind::List)) {
         if n.n >= n.items.len() as i64 {
             return Err(format!("`{}` selects item {} of {}", n.id, n.n, n.items.len()));
@@ -317,6 +385,7 @@ pub fn event(view: &View, line: &str) -> Result<Event, String> {
         Kind::Check => matches!(value.as_str(), "0" | "1"),
         Kind::Select | Kind::List => number(0, n.items.len() as i64 - 1),
         Kind::Slider => number(n.low, n.high),
+        Kind::Canvas => canvas_value(&value),
         _ => false,
     };
     if !fits { return Err(format!("`{name}` cannot send `{value}`")); }

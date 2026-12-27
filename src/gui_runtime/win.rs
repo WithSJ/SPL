@@ -1,6 +1,6 @@
 // Windows: the system's own controls (user32, comctl32), laid out here.
 use std::cell::RefCell;
-use std::ffi::c_void;
+use std::ffi::{CString, c_char, c_void};
 use std::collections::VecDeque;
 use std::ptr::null;
 use std::sync::OnceLock;
@@ -47,8 +47,12 @@ library!(User {
     fn SetFocus(H) -> H;
     fn GetClientRect(H, *mut Rect) -> i32;
     fn GetWindowRect(H, *mut Rect) -> i32;
+    fn ClientToScreen(H, *mut [i32; 2]) -> i32;
     fn AdjustWindowRectEx(*mut Rect, u32, i32, u32) -> i32;
     fn InvalidateRect(H, *const Rect, i32) -> i32;
+    fn ValidateRect(H, *const Rect) -> i32;
+    fn SetCapture(H) -> H;
+    fn ReleaseCapture() -> i32;
     fn RedrawWindow(H, *const Rect, H, u32) -> i32;
     fn SetScrollInfo(H, i32, *const [u32; 7], i32) -> i32;
     fn GetScrollInfo(H, i32, *mut [u32; 7]) -> i32;
@@ -71,6 +75,10 @@ library!(Gdi {
     fn SelectObject(H, H) -> H;
     fn DeleteObject(H) -> i32;
     fn GetDeviceCaps(H, i32) -> i32;
+    fn ChoosePixelFormat(H, *const [u32; 10]) -> i32;
+    fn GetPixelFormat(H) -> i32;
+    fn SetPixelFormat(H, i32, *const [u32; 10]) -> i32;
+    fn SwapBuffers(H) -> i32;
 });
 library!(Kernel {
     fn GetModuleHandleW(*const u16) -> H;
@@ -82,6 +90,13 @@ library!(Kernel {
 library!(Controls { fn InitCommonControlsEx(*const [u32; 2]) -> i32; });
 library!(PerMonitor { fn SetProcessDpiAwarenessContext(isize) -> i32; });
 library!(MonitorDpi { fn GetDpiForWindow(H) -> u32; });
+library!(Wgl {
+    fn wglCreateContext(H) -> H;
+    fn wglMakeCurrent(H, H) -> i32;
+    fn wglGetProcAddress(*const c_char) -> *mut c_void;
+});
+/// One OpenGL context draws all canvases.
+struct Graphics { wgl: Wgl, context: H, gl: Gl }
 
 struct Api { user: User, gdi: Gdi, kernel: Kernel, window_dpi: Option<MonitorDpi> }
 static API: OnceLock<Api> = OnceLock::new();
@@ -100,10 +115,21 @@ struct Ui {
     /// How far the content is scrolled up, in device pixels.
     scroll: i32,
     events: VecDeque<(String, String)>,
+    graphics: Option<Graphics>,
+    /// By id, since they outlive their windows.
+    canvases: std::collections::BTreeMap<String, Canvas>,
 }
 
 const FIRST_ID: usize = 100;
 const WM_DESTROY: u32 = 0x2;
+const WM_PAINT: u32 = 0xf;
+const WM_ERASEBKGND: u32 = 0x14;
+const WM_GETDLGCODE: u32 = 0x87;
+const WM_KEYDOWN: u32 = 0x100;
+const WM_KEYUP: u32 = 0x101;
+const WM_MOUSEMOVE: u32 = 0x200;
+const WM_LBUTTONDOWN: u32 = 0x201;
+const WM_LBUTTONUP: u32 = 0x202;
 const WM_SIZE: u32 = 0x5;
 const WM_SETREDRAW: u32 = 0xb;
 const WM_SETTEXT: u32 = 0xc;
@@ -195,6 +221,7 @@ impl Ui {
             Kind::List => ("LISTBOX", 0x21_0101, 0x200),
             Kind::Slider => ("msctls_trackbar32", 0x1_0000, 0),
             Kind::Progress => ("msctls_progress32", 0, 0),
+            Kind::Canvas => ("SplCanvas", 0x1_0000, 0),
         };
         let text = spelled(n.kind, &n.text);
         // SAFETY: the strings outlive the call; the parent is our window.
@@ -226,6 +253,10 @@ impl Ui {
                 // SAFETY: repaints the whole control.
                 unsafe { (user().InvalidateRect)(control, null(), 1) };
             }
+            // SAFETY: asks for a WM_PAINT message.
+            Kind::Canvas if old.is_some_and(|old| old.drawing != n.drawing) => unsafe {
+                (user().InvalidateRect)(control, null(), 0);
+            },
             Kind::Slider if old.is_none_or(|old| (old.low, old.high) != (n.low, n.high)) => {
                 send(control, TBM_SETRANGEMIN, 0, n.low as isize);
                 send(control, TBM_SETRANGEMAX, 0, n.high as isize);
@@ -365,6 +396,7 @@ impl Ui {
             Kind::Select => n.items.iter().map(|i| self.measure(i, 0).0).max().unwrap_or(0).max(self.px(60)) + self.px(36),
             Kind::Input | Kind::Secret | Kind::Slider | Kind::Progress | Kind::List => self.px(160),
             Kind::Area => self.px(240),
+            Kind::Canvas => self.px(320),
             Kind::Line | Kind::Gap => 0,
         }
     }
@@ -391,6 +423,7 @@ impl Ui {
             Kind::Check | Kind::Radio => line() + self.px(4),
             Kind::Area => line() * 5 + self.px(8),
             Kind::List => line() * 6 + self.px(6),
+            Kind::Canvas => self.px(240),
             Kind::Slider => self.px(30),
             Kind::Progress => self.px(18),
             Kind::Line => 2,
@@ -469,7 +502,7 @@ impl Ui {
                 let mut x = x;
                 for (c, w) in self.columns(at, width) {
                     let child = &self.view.nodes[c];
-                    let fill = child.size.1 == 0 && (child.kind.holds() || matches!(child.kind, Kind::Area | Kind::List));
+                    let fill = child.size.1 == 0 && (child.kind.holds() || matches!(child.kind, Kind::Area | Kind::List | Kind::Canvas));
                     let h = if fill { height } else { self.height(c, w).min(height) };
                     self.place(c, x, y + (height - h) / 2, w, h);
                     x += w + gap;
@@ -486,6 +519,66 @@ impl Ui {
             }
             _ => {}
         }
+    }
+
+    /// Draws one canvas, and returns its pixels if they are asked for.
+    fn paint(&mut self, at: usize, shoot: bool) -> Result<Option<Picture>, String> {
+        let (n, control, gdi) = (&self.view.nodes[at], self.controls[at], &API.get().expect("loaded").gdi);
+        let mut r = Rect::default();
+        // SAFETY: the canvas class keeps one device context per window; all
+        // OpenGL calls follow a successful wglMakeCurrent.
+        unsafe {
+            (user().GetClientRect)(control, &mut r);
+            if r.right <= 0 || r.bottom <= 0 { return Ok(None); }
+            let dc = (user().GetDC)(control);
+            if (gdi.GetPixelFormat)(dc) == 0 {
+                // PIXELFORMATDESCRIPTOR: window, OpenGL, double buffer; 24 bits of color and depth
+                let wish = [1 << 16 | 40, 0x25, 24 << 8, 0, 0, 24 << 24, 0, 0, 0, 0];
+                if (gdi.SetPixelFormat)(dc, (gdi.ChoosePixelFormat)(dc, &wish), &wish) == 0 { return Err("Windows has no pixel format for OpenGL".into()); }
+            }
+            if self.graphics.is_none() {
+                let wgl = Wgl::load(&["opengl32.dll"])?;
+                let context = (wgl.wglCreateContext)(dc);
+                if context == 0 || (wgl.wglMakeCurrent)(dc, context) == 0 { return Err("Windows cannot start OpenGL".into()); }
+                let old = open(&["opengl32.dll"])?;
+                let gl = Gl::find(&|name| {
+                    let found = (wgl.wglGetProcAddress)(CString::new(name).expect("plain name").as_ptr());
+                    // Drivers also say 1, 2, 3 or -1 for no.
+                    if matches!(found as isize, -1..=3) { symbol(old, name) } else { Ok(found) }
+                }).map_err(|e| format!("a canvas needs a graphics driver with OpenGL 3.3: {e}"))?;
+                self.graphics = Some(Graphics { wgl, context, gl });
+            }
+            let Graphics { wgl, context, gl } = self.graphics.as_ref().expect("just made");
+            if (wgl.wglMakeCurrent)(dc, *context) == 0 { return Err("Windows cannot use OpenGL".into()); }
+            self.canvases.retain(|id, canvas| {
+                let stays = self.view.find(id).is_some_and(|at| self.view.nodes[at].kind == Kind::Canvas);
+                if !stays { gl.free(canvas); }
+                stays
+            });
+            let (pixels, scale) = ((r.right, r.bottom), 96.0 / self.dpi as f32);
+            let canvas = self.canvases.entry(n.id.clone()).or_default();
+            gl.draw(canvas, &n.drawing, pixels, (r.right as f32 * scale, r.bottom as f32 * scale)).map_err(|e| format!("canvas `{}`: {e}", n.id))?;
+            let picture = shoot.then(|| gl.picture(pixels));
+            (gdi.SwapBuffers)(dc);
+            Ok(picture)
+        }
+    }
+
+    /// Mouse and keys of a canvas.
+    fn touched(&mut self, control: H, message: u32, w: usize, l: isize) {
+        let Some(at) = self.controls.iter().position(|c| *c == control) else { return };
+        let word = match message { WM_KEYDOWN => "key", WM_KEYUP => "keyup", WM_LBUTTONDOWN => "down", WM_LBUTTONUP => "up", _ => "move" };
+        let value = if matches!(message, WM_KEYDOWN | WM_KEYUP) {
+            let name = match w as u8 {
+                c @ (b'0'..=b'9' | b'A'..=b'Z') => (c.to_ascii_lowercase() as char).to_string(),
+                c => match KEYS.iter().find(|k| k.1 == u32::from(c)) { Some(k) => k.0.to_owned(), None => return },
+            };
+            format!("{word} {name}")
+        } else {
+            let place = |at: isize| (i32::from(at as u16 as i16) * 96).div_euclid(self.dpi);
+            format!("{word} {} {}", place(l), place(l >> 16))
+        };
+        self.report(at, value);
     }
 
     /// The message font of the system at the dpi of the window.
@@ -606,6 +699,33 @@ unsafe extern "system" fn on_message(window: H, message: u32, w: usize, l: isize
     }
 }
 
+unsafe extern "system" fn on_canvas(window: H, message: u32, w: usize, l: isize) -> isize {
+    // SAFETY: plain calls on the canvas itself; `l` of WM_GETDLGCODE is null or a message.
+    unsafe {
+        match message {
+            WM_PAINT => {
+                UI.with(|ui| {
+                    let Ok(mut ui) = ui.try_borrow_mut() else { return };
+                    let Some(ui) = ui.as_mut() else { return };
+                    let Some(at) = ui.controls.iter().position(|c| *c == window) else { return };
+                    if let Err(message) = ui.paint(at, false) { fail(&message); }
+                });
+                (user().ValidateRect)(window, null());
+                return 0;
+            }
+            WM_ERASEBKGND => return 1,
+            // Every key but Tab: DLGC_WANTMESSAGE.
+            WM_GETDLGCODE => return if l != 0 && (*(l as *const Msg)).w == 9 { 0 } else { 4 },
+            WM_LBUTTONDOWN => { (user().SetFocus)(window); (user().SetCapture)(window); }
+            WM_LBUTTONUP => { (user().ReleaseCapture)(); }
+            WM_MOUSEMOVE | WM_KEYDOWN | WM_KEYUP => {}
+            _ => return (user().DefWindowProcW)(window, message, w, l),
+        }
+    }
+    UI.with(|ui| if let Ok(mut ui) = ui.try_borrow_mut() && let Some(ui) = ui.as_mut() { ui.touched(window, message, w, l); });
+    0
+}
+
 /// Selects version 6 of the common controls, the current look, without a
 /// manifest file: the system's own shell32.dll carries one as resource 124.
 fn use_current_look(kernel: &Kernel) {
@@ -663,14 +783,17 @@ fn open_window(program: Box<dyn Program>, active: bool) -> Result<H, String> {
             instance, icon: 0, cursor: (user().LoadCursorW)(0, 32512), brush: 16, // COLOR_BTNFACE + 1
             menu: null(), name: name.as_ptr(), small_icon: 0,
         };
-        if (user().RegisterClassExW)(&class) == 0 { return Err("Windows cannot register the window".into()); }
+        let canvas = wide("SplCanvas");
+        // CS_OWNDC with the redraw styles, and an arrow without a background
+        let drawn = Class { style: 0x23, proc: on_canvas, brush: 0, name: canvas.as_ptr(), ..class };
+        if (user().RegisterClassExW)(&class) == 0 || (user().RegisterClassExW)(&drawn) == 0 { return Err("Windows cannot register the window".into()); }
         // CW_USEDEFAULT; a replay stays out of sight.
         let place = if active { i32::MIN } else { -30_000 };
         let window = (user().CreateWindowExW)(0, name.as_ptr(), name.as_ptr(), STYLE, place, place, 100, 100, 0, 0, instance, null());
         if window == 0 { return Err("Windows cannot open a window".into()); }
         let dpi = api.window_dpi.as_ref().map_or(96, |d| (d.GetDpiForWindow)(window)) as i32;
         let view = shown(&*program);
-        let mut ui = Ui { program, view: view.clone(), window, controls: Vec::new(), font: 0, dpi, scroll: 0, events: VecDeque::new() };
+        let mut ui = Ui { program, view: view.clone(), window, controls: Vec::new(), font: 0, dpi, scroll: 0, events: VecDeque::new(), graphics: None, canvases: Default::default() };
         ui.make_font();
         ui.show(view, true);
         let first = ui.controls.iter().zip(&ui.view.nodes).find(|(c, n)| **c != 0 && !n.id.is_empty() && !n.off).map(|(c, _)| *c);
@@ -722,6 +845,19 @@ fn act(e: &Event) {
             send(control, if n.kind == Kind::Select { 0x14e } else { 0x186 }, index as usize, 0);
             send(window, WM_COMMAND, 1 << 16 | id, control);
         }
+        Kind::Canvas => {
+            let words = e.value.split(' ').collect::<Vec<_>>();
+            let message = match words[0] { "key" => WM_KEYDOWN, "keyup" => WM_KEYUP, "down" => WM_LBUTTONDOWN, "up" => WM_LBUTTONUP, _ => WM_MOUSEMOVE };
+            if words.len() == 2 {
+                let code = KEYS.iter().find(|k| k.0 == words[1]).map_or_else(|| u32::from(words[1].as_bytes()[0].to_ascii_uppercase()), |k| k.1);
+                send(control, message, code as usize, 0);
+            } else {
+                // Rounded up, so that `touched` finds the same place again.
+                let dpi = with(|ui| ui.dpi);
+                let place = |word: &str| -(-word.parse::<i32>().unwrap_or(0) * dpi).div_euclid(96) as u16 as isize;
+                send(control, message, 1, place(words[2]) << 16 | place(words[1]));
+            }
+        }
         Kind::Slider => {
             send(control, TBM_SETPOS, 1, index);
             send(window, WM_HSCROLL, 0, control);
@@ -730,7 +866,7 @@ fn act(e: &Event) {
     }
 }
 
-fn picture(ui: &Ui) -> Result<Picture, String> {
+fn picture(ui: &mut Ui) -> Result<Picture, String> {
     let gdi = &API.get().expect("loaded").gdi;
     let mut r = Rect::default();
     // SAFETY: `pixels` holds the asked rows of 32-bit pixels; all handles are freed.
@@ -751,12 +887,23 @@ fn picture(ui: &Ui) -> Result<Picture, String> {
         (user().ReleaseDC)(ui.window, screen);
         if drawn == 0 || rows != height { return Err("Windows cannot picture the window".into()); }
         let rgb = pixels.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
-        Ok((width as usize, height as usize, rgb))
+        let mut whole = (width as usize, height as usize, rgb);
+        // PrintWindow leaves out what the graphics card draws.
+        let mut corner = [0, 0];
+        (user().ClientToScreen)(ui.window, &mut corner);
+        for at in (0..ui.controls.len()).filter(|at| ui.view.nodes[*at].kind == Kind::Canvas).collect::<Vec<_>>() {
+            (user().GetWindowRect)(ui.controls[at], &mut r);
+            if let Some(part) = ui.paint(at, true)? { paste(&mut whole, &part, r.left - corner[0], r.top - corner[1]); }
+        }
+        Ok(whole)
     }
 }
 
 /// Compares every control with the view it should show.
-fn compare(ui: &Ui) -> Result<(), String> {
+fn compare(ui: &mut Ui) -> Result<(), String> {
+    for at in 0..ui.controls.len() {
+        if ui.view.nodes[at].kind == Kind::Canvas { ui.paint(at, false)?; }
+    }
     for (n, control) in ui.view.nodes.iter().zip(&ui.controls).filter(|(_, c)| **c != 0) {
         let text = matches!(n.kind, Kind::Label | Kind::Button | Kind::Check | Kind::Radio | Kind::Frame);
         let (found, wanted) = if text { (text_of(*control), spelled(n.kind, &n.text)) } else { (value_of(n, *control), wanted(n)) };

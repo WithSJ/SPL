@@ -8,9 +8,9 @@ pub(super) mod spl_gui{
     #[allow(unsafe_code)] #[macro_use]
     mod dl{include!("../gui_runtime/dl.rs");}
     #[cfg(windows)] #[allow(unsafe_code)]
-    mod native{use super::*;use super::dl::*;include!("../gui_runtime/win.rs");include!("../gui_runtime/shared.rs");}
+    mod native{use super::*;use super::dl::*;include!("../gui_runtime/win.rs");include!("../gui_runtime/gl.rs");include!("../gui_runtime/shared.rs");}
     #[cfg(unix)] #[allow(unsafe_code)]
-    mod native{use super::*;use super::dl::*;include!("../gui_runtime/gtk.rs");include!("../gui_runtime/shared.rs");}
+    mod native{use super::*;use super::dl::*;include!("../gui_runtime/gtk.rs");include!("../gui_runtime/gl.rs");include!("../gui_runtime/shared.rs");}
 }
 
 struct Window{program:&'static Program<'static>,view:usize,update:usize,state:Option<Value>}

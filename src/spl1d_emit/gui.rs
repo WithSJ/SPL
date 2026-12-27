@@ -10,12 +10,13 @@ pub(super) const HEADER:&str="#![deny(unsafe_code)]\n#![windows_subsystem=\"wind
 
 const CORE:&str=include_str!("../gui_runtime/core.rs");
 const DL:&str=include_str!("../gui_runtime/dl.rs");
+const GL:&str=include_str!("../gui_runtime/gl.rs");
 const SHARED:&str=include_str!("../gui_runtime/shared.rs");
 const WINDOWS:&str=include_str!("../gui_runtime/win.rs");
 const GTK:&str=include_str!("../gui_runtime/gtk.rs");
 
 pub(super) fn entry(output:&mut String,module:&CheckedModule,[init,view,update]:[usize;3]){
-    let native=|system:&str,code:&str|format!("#[cfg({system})] #[allow(unsafe_code)]\nmod native{{use super::*;use super::dl::*;\n{code}{SHARED}}}\n");
+    let native=|system:&str,code:&str|format!("#[cfg({system})] #[allow(unsafe_code)]\nmod native{{use super::*;use super::dl::*;\n{code}{GL}{SHARED}}}\n");
     write!(output,"\nmod spl_gui{{\n{CORE}#[allow(unsafe_code)] #[macro_use]\nmod dl{{\n{DL}}}\n{}{}}}\n",native("windows",WINDOWS),native("unix",GTK)).expect("string formatting");
     output.push_str(include_str!("../spl11_host_runtime.rs"));
     let name=|i:usize|&module.funcs[i].name;

@@ -1,0 +1,6 @@
+spl-package 1
+name gpu
+version 0.1.0
+dialect spl23
+file gpu.s23
+end

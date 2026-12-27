@@ -48,9 +48,13 @@ macro_rules! library {
         impl $lib {
             fn load(names: &[&str]) -> Result<Self, String> {
                 let library = open(names)?;
+                Self::find(&|name| symbol(library, name))
+            }
+            /// `find` must return the function with this name.
+            fn find(find: &dyn Fn(&str) -> Result<*mut c_void, String>) -> Result<Self, String> {
                 // SAFETY: a function pointer of the declared type, see above.
                 Ok(Self { $($name: unsafe {
-                    std::mem::transmute::<*mut c_void, unsafe extern "system" fn($($a),*) $(-> $r)?>(symbol(library, stringify!($name))?)
+                    std::mem::transmute::<*mut c_void, unsafe extern "system" fn($($a),*) $(-> $r)?>(find(stringify!($name))?)
                 }),* })
             }
         }
