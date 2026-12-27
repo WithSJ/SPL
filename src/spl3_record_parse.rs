@@ -89,6 +89,20 @@ pub fn parse_record_with_text(
     })
 }
 
+/// SPL23: like [`parse_record_with_text`], plus finite `f64` fields.
+pub fn parse_record_with_float(
+    line: &str,
+    span: Span,
+) -> Result<(String, Vec<(String, FieldType)>), Diagnostic> {
+    parse_fields(line, span, "i64, bool, text or f64", |ty| match ty {
+        "i64" => Some(FieldType::I64),
+        "bool" => Some(FieldType::Bool),
+        "text" => Some(FieldType::Text),
+        "f64" => Some(FieldType::F64),
+        _ => None,
+    })
+}
+
 /// `field_type` decides which type words the dialect has; `expected` lists
 /// them for diagnostics.
 fn parse_fields<T>(

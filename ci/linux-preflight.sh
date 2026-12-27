@@ -26,7 +26,7 @@ project_cmd() {
   local manifest="$1" operation="$2" dialect
   dialect="$(manifest_value dialect "$manifest")"
   case "$dialect" in
-    spl20|spl21|spl22) "$spl" --refine project "$operation" "$manifest" ;;
+    spl20|spl21|spl22|spl23) "$spl" --refine project "$operation" "$manifest" ;;
     spl[0-9]*) "$spl" project "$operation" "$manifest" ;;
     *) printf 'Unexpected manifest dialect: %s\n' "$dialect" >&2; return 1 ;;
   esac
