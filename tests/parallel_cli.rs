@@ -61,6 +61,18 @@ fn the_first_trap_in_the_list_wins() {
 }
 
 #[test]
+fn workers_start_at_the_depth_of_the_list() {
+    // The list is made 6 calls deep, so item 9995 is the first beyond 10,000.
+    let source = "module p\ndown n = if == n 0 0 down - n 1\nhalf n = if == n 0 sum map vec.range 9000 LAST down it half - n 1\nmain = half 5\n";
+    let [one, all] = run(&source.replace("LAST", "9994"), "depth", &[]);
+    assert_eq!((one.0, one.1.as_str()), (Some(0), "0\n"), "{}", one.2);
+    assert_eq!(one, all);
+    let [one, all] = run(&source.replace("LAST", "9995"), "depth", &[]);
+    assert_eq!((one.0, one.2.as_str()), (Some(101), "trap[limit] at p.s23:2:10\n"));
+    assert_eq!(one, all);
+}
+
+#[test]
 fn only_lists_with_slow_bodies_are_candidates() {
     let dir = folder("emit");
     for (body, parallel) in [("map vec.range 0 9 * it it", false), ("map vec.range 0 9 work it", true), ("map vec.range 0 9 sum vec.range 0 it", false), ("keep vec.range 0 9 any vec.range 0 it == it 3", true)] {

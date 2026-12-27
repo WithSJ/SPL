@@ -239,7 +239,7 @@ fn recursion_and_raised_limits(){
     for i in 0..20{nested=match i%4{0=>format!("let a{i} n max a{i} {nested}"),1=>format!("fold [1] 0 + acc {nested}"),2=>format!("at [{nested}] 0"),_=>format!("sum map [1] {nested}")}}
     for (source,flag,small,large) in [
         ("grow xs n = if > n 0 grow vec.push xs n - n 1 xs\nmain = len fold vec.range 0 2 [0] grow acc 10001","depth=20000","trap[limit] at app.s23:2:13\n","20003\n"),
-        ("down n = if == n 0 0 down - n 1\nhalf n = if == n 0 sum map vec.range 9000 9998 down it half - n 1\nmain = half 5","depth=20000","trap[limit] at app.s23:2:10\n","0\n"),
+        ("down n = if == n 0 0 down - n 1\nhalf n = if == n 0 sum map vec.range 9990 9998 down it half - n 1\nmain = half 5","depth=20000","trap[limit] at app.s23:2:10\n","0\n"),
         (&format!("down n = if == n 0 7 {nested}\nmain = > down 20000 6"),"depth=30000","trap[limit] at app.s23:2:10\n","true\n"),
         ("main = len vec.range 0 70000","list=70000","trap[limit] at app.s23:2:12\n","70000\n"),
         ("main = loop.while 1000001 0 < acc 1000001 + acc 1","loop=1000001","trap[limit] at app.s23:2:8\n","1000001\n"),
