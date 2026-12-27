@@ -1,0 +1,94 @@
+name: Release
+# Builds the Linux, Windows and source archives for a tag and publishes them
+# as a GitHub pre-release, with RELEASE_NOTES.md as the text. Runs on a pushed
+# v* tag, or from the Actions tab (Release > Run workflow) with the tag name.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release, for example v0.3.0'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the tagged revision (no credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout --detach "refs/tags/$TAG"
+      - name: Build and test
+        shell: bash
+        run: bash ci/linux-preflight.sh
+      - name: Package Linux and source archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/package.py linux "$TAG" release-output
+          python3 ci/package.py source "$TAG" release-output
+          python3 ci/package.py sums release-output
+      - name: Publish the pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" release-output/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+              --title "SPL (Spell) $TAG" --notes-file RELEASE_NOTES.md
+          fi
+  windows:
+    needs: linux
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the tagged revision (no credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git config core.autocrlf false
+          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout --detach "refs/tags/$TAG"
+      - name: Build, test and package the Windows archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in /c/mingw64/bin /c/msys64/mingw64/bin /c/msys64/ucrt64/bin; do
+            if [[ -x "$dir/gcc.exe" ]]; then export PATH="$dir:$PATH"; break; fi
+          done
+          rustup target add x86_64-pc-windows-gnu
+          cargo test --offline --locked
+          cargo build --release --offline --locked
+          python ci/package.py windows "$TAG" release-output
+      - name: Add the Windows archive and refresh SHA256SUMS.txt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-output --pattern '*.zip' --pattern '*.tar.gz' --skip-existing
+          python ci/package.py sums release-output
+          gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
