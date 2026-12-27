@@ -98,6 +98,11 @@ pub fn instrument(rust: &str, module: &CheckedModule, names: &BTreeMap<String, S
             out.push_str(rest);
             continue;
         }
+        // The replay finds calls by their number: they must come in one order.
+        if line.starts_with("const SPL_PARALLEL:bool=true;") {
+            out.push_str("const SPL_PARALLEL:bool=false;\n");
+            continue;
+        }
         match frame_insert(line, &funcs, names, params) {
             Some((open, close, frame)) => {
                 // `{BODY}` becomes `{frame; let r={BODY}; report r; r}`.

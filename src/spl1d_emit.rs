@@ -13,6 +13,7 @@ use std::fmt::Write;
 mod consume;
 mod cursor;
 mod gui;
+mod parallel;
 use consume::Moves;
 
 /// SPL22 dictionary support, emitted only for modules checked with dictionaries.
@@ -179,6 +180,10 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         while let Some(func)=facts.pending(&done){output.push_str(&cx.consuming_function(func));done.insert(func);}
     }
     if facts.cursors.get(){output.push_str(cursor::RUNTIME);}
+    if facts.parallel.get(){
+        output=output.replacen("fn trap(k:&str,f:usize,l:usize,c:usize)->!{","fn trap(k:&str,f:usize,l:usize,c:usize)->!{spl_worker_trap(k,f,l,c);",1);
+        output.push_str(parallel::RUNTIME);
+    }
     if let Some(functions)=window{gui::entry(&mut output,module,functions);}
     if let Some(f)=module.funcs.iter().find(|f|f.name=="main"){
         let fmt=if matches!(f.ret,Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)|Type::Record{..}|Type::Option(_)|Type::Result(_)|Type::Error|Type::Dict(_)){"{:?}"}else{"{}"};
@@ -323,6 +328,7 @@ impl Emit<'_>{
             if let Some(element)=self.element_ref(n){return format!("&({element})[..]")}
             return format!("&({})[..]",self.expr(n,false))
         }
+        if let Some(threads)=self.parallel(n){return threads}
         if let Some((open,cx))=self.cursor_scope(n){return format!("{{{open}{}}}",cx.expr(n,false))}
         match &n.kind{
             Int(v)=>format!("({v}i64)"),Bool(v)=>v.to_string(),

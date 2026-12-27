@@ -24,10 +24,14 @@ pub(super) struct Moves{
     used:RefCell<BTreeSet<usize>>,
     /// Whether any loop declares a text cursor.
     pub(super) cursors:Cell<bool>,
+    /// Functions with loops, and whether any list may be spread over threads.
+    pub(super) slow:Vec<bool>,
+    pub(super) parallel:Cell<bool>,
 }
 impl Moves{
     pub(super) fn new(module:&CheckedModule)->Self{
-        Self{params:RefCell::new(vec![None;module.funcs.len()]),used:RefCell::new(BTreeSet::new()),cursors:Cell::new(false)}
+        Self{params:RefCell::new(vec![None;module.funcs.len()]),used:RefCell::new(BTreeSet::new()),cursors:Cell::new(false),
+            slow:super::parallel::slow_functions(module),parallel:Cell::new(false)}
     }
     /// The next function whose variant is needed but not yet `done`.
     pub(super) fn pending(&self,done:&BTreeSet<usize>)->Option<usize>{
