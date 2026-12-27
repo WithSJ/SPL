@@ -41,6 +41,12 @@ impl<T: Clone> SplDict<T> {
         self.index.contains_key(key)
     }
 
+    // Would `set` of `key` succeed? (SPL23 dictionary fields of records.)
+    #[allow(dead_code)]
+    fn room(&self, key: &str) -> bool {
+        self.entries.len() < self.cap || self.index.contains_key(key)
+    }
+
     // At most 16,777,216 entries, so the conversion is exact.
     fn len(&self) -> i64 {
         self.entries.len() as i64

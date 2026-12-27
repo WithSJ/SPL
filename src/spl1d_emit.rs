@@ -476,7 +476,19 @@ impl Emit<'_>{
     fn dict_ref(&self,n:&CheckedExpr)->String{
         if let CheckedKind::Local(id)=n.kind{
             if self.dict_params.contains(&id){local(id)}else{format!("&{}",local(id))}
-        }else{format!("&({})",self.expr(n,false))}
+        }else if let Some(field)=self.dict_field_ref(n){field}
+        else{format!("&({})",self.expr(n,false))}
+    }
+    /// SPL23: a read of a record's dictionary field lends it in place, like
+    /// `list_field_ref`, instead of copying the whole dictionary.
+    fn dict_field_ref(&self,n:&CheckedExpr)->Option<String>{
+        let CheckedKind::RecordApply{op:RecordOp::Get{field,..},args}=&n.kind else{return None};
+        if !is_dict(&n.ty){return None}
+        let base=match args[0].kind{
+            CheckedKind::Local(id)=>local(id),
+            _=>self.element_ref(&args[0])?,
+        };
+        Some(format!("&({base}).f{field}"))
     }
     /// SPL22: operands evaluate once, L-to-R, as ordinary call arguments.
     fn dict_apply(&self,n:&CheckedExpr,op:DictOp,args:&[CheckedExpr])->String{
