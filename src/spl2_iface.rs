@@ -193,8 +193,11 @@ fn parse_export_impl(line:&str,span:Span,records:Option<&BTreeMap<String,Type>>,
     r.require("export")?;
     let at=r.at();
     let name=r.next().ok_or_else(||error(at,"expected exported function name"))?;
-    if !identifier(name.text)||Op::parse(name.text).is_some()||matches!(name.text,"true"|"false"|"it"|"acc"){
+    if !identifier(name.text){
         return Err(error(name.at,"invalid exported function name"))
+    }
+    if Op::parse(name.text).is_some()||matches!(name.text,"true"|"false"|"it"|"acc"){
+        return Err(error(name.at,format!("invalid exported function name: `{}` is reserved; choose another name",name.text)))
     }
     let mut params=Vec::new();
     loop{

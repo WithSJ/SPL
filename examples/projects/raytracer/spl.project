@@ -1,0 +1,25 @@
+spl-project 1
+dialect spl20
+entry src/main.s20
+output build/raytracer.exe
+# Arguments: [WIDTH [HEIGHT]], default 160 120, clamped to 1..320 and 1..240.
+test tiny
+arg 8
+arg 6
+stdout fixtures/tiny.ppm
+end
+test clamped_to_one_pixel
+arg 0
+arg 0
+stdout fixtures/one.ppm
+end
+test wide
+arg 32
+arg 18
+stdout fixtures/wide.ppm
+end
+test junk_height_uses_default
+arg -5
+arg abc
+stdout fixtures/junk.ppm
+end

@@ -85,6 +85,10 @@ pub enum CheckedKind {
     AdtMatch {op:AdtOp,item:LocalId,error:Option<LocalId>,args:Vec<CheckedExpr>},
     Call {func:DefId,args:Vec<CheckedExpr>},
     Iterate {op:Op,item:LocalId,acc:Option<LocalId>,args:Vec<CheckedExpr>},
+    /// SPL23 `let`: args are [value, body]; `local` is bound in body only.
+    Let {local:LocalId,args:Vec<CheckedExpr>},
+    /// SPL23 finite float literal (IEEE-754 bits).
+    Float(u64),
 }
 pub struct CheckedFunc {
     pub name:String, pub params:Vec<CheckedParam>, pub ret:Type,
@@ -288,6 +292,8 @@ enum TempKind{
     Int(i64),Bool(bool),Text(String),Local(LocalId),Seq(Vec<TempExpr>),Tuple(Vec<TempExpr>),
     Apply{op:Op,args:Vec<TempExpr>},RecordApply{op:RecordOp,args:Vec<TempExpr>},AdtApply{op:AdtOp,args:Vec<TempExpr>},TextApply{op:TextOp,args:Vec<TempExpr>},VecApply{op:VecOp,args:Vec<TempExpr>},VecFind{op:VecOp,item:LocalId,args:Vec<TempExpr>},ControlApply{op:ControlOp,args:Vec<TempExpr>},FloatApply{op:FloatOp,args:Vec<TempExpr>},DictApply{op:DictOp,args:Vec<TempExpr>},ControlLoop{op:ControlOp,item:Option<LocalId>,acc:LocalId,args:Vec<TempExpr>},AdtMatch{op:AdtOp,item:LocalId,error:Option<LocalId>,args:Vec<TempExpr>},Call{func:DefId,args:Vec<TempExpr>},
     Iterate{op:Op,item:LocalId,acc:Option<LocalId>,args:Vec<TempExpr>},
+    Let{local:LocalId,args:Vec<TempExpr>},
+    Float(u64),
 }
 struct TempFunc{body:TempExpr,calls:BTreeSet<DefId>}
 struct Projection{product:Tid,field:usize,target:Tid,span:Span}
@@ -352,6 +358,14 @@ impl Checker{
                 }
                 let ty=self.types.add(Shape::Tuple(fields));Ok(self.node(e,TempKind::Tuple(args),ty))
             }
+            ExprKind::Float(bits)=>Ok(self.node(e,TempKind::Float(*bits),F64_TID)),
+            ExprKind::Let{name,value,body}=>{
+                let v=self.infer(value,env,next,calls)?;
+                let local=*next;*next+=1;
+                let mut scoped=env.clone();scoped.insert(name.clone(),Binding{local,ty:v.ty});
+                let b=self.infer(body,&scoped,next,calls)?;
+                let ty=b.ty;Ok(self.node(e,TempKind::Let{local,args:vec![v,b]},ty))
+            }
             ExprKind::Apply{name,args}=>{
                 if let Some(op)=Op::parse(name){return self.apply(e,op,args,env,next,calls)}
                 if let Some(&op)=self.record_ops.get(name){return self.record_apply(e,op,args,env,next,calls)}
@@ -378,7 +392,7 @@ impl Checker{
         let Some(arity)=op.arity(&self.types.records) else{return Err(err(s,"unknown record operation"))};
         if args.len()!=arity{return Err(err(s,"wrong record operation argument count"))}
         let id=op.record();
-        let fields=self.types.records[id].fields.iter().map(|(_,t)|match t{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3}).collect::<Vec<_>>();
+        let fields=self.types.records[id].fields.iter().map(|(_,t)|match t{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID}).collect::<Vec<_>>();
         let rec=self.types.add(Shape::Record(id));
         let expected=match op{
             RecordOp::New{..}=>fields,
@@ -391,7 +405,7 @@ impl Checker{
             self.types.unify(x.ty,t,s)?;checked.push(x);
         }
         let ty=match op{
-            RecordOp::Get{field,..}=>match self.types.records[id].fields[field].1{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3},
+            RecordOp::Get{field,..}=>match self.types.records[id].fields[field].1{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID},
             _=>rec,
         };
         Ok(self.node(e,TempKind::RecordApply{op,args:checked},ty))
@@ -558,13 +572,16 @@ impl Checker{
         if args.len()!=op.arity(){return Err(err(s,"wrong float operation argument count"))}
         if op==F::Sum&&!self.types.allow_float_vec{return Err(err(s,"float vector sum requires SPL20"))}
         let operand=match op{F::Parse=>3,F::FromI64=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
+        // float.pow takes an f64 base and an f64 exponent; all SPL23 ops take f64.
         let mut out=Vec::with_capacity(args.len());
         for arg in args{
             let a=self.infer(arg,env,next,calls)?;self.types.unify(a.ty,operand,s)?;out.push(a);
         }
         let ty=match op{
             F::Parse|F::Add|F::Sub|F::Mul|F::Div|F::Sum=>self.types.add(Shape::Result(F64_TID)),
-            F::FromI64|F::Neg=>F64_TID,
+            F::FromI64|F::Neg|F::AddT|F::SubT|F::MulT|F::DivT|F::Sqrt|F::Floor|F::Ceil|F::Round|F::Abs|F::Min|F::Max|F::Pow=>F64_TID,
+            F::Int=>0,
+            F::Ne=>1,
             F::ToI64=>self.types.add(Shape::Result(0)),
             F::ToText=>3,
             F::Eq|F::Lt|F::Le|F::Gt|F::Ge=>1,
@@ -694,6 +711,8 @@ impl Checker{
             TempKind::AdtMatch{op,item,error,args}=>CheckedKind::AdtMatch{op,item,error,args:vec_finish(args)?},
             TempKind::Call{func,args}=>CheckedKind::Call{func,args:vec_finish(args)?},
             TempKind::Iterate{op,item,acc,args}=>CheckedKind::Iterate{op,item,acc,args:vec_finish(args)?},
+            TempKind::Let{local,args}=>CheckedKind::Let{local,args:vec_finish(args)?},
+            TempKind::Float(bits)=>CheckedKind::Float(bits),
         };
         Ok(CheckedExpr{kind,ty,span:e.span})
     }

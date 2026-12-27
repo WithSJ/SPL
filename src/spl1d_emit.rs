@@ -310,7 +310,7 @@ impl Emit<'_>{
             RecordApply{op,args}=>self.record_apply(*op,args),
             AdtApply{op,args}=>self.adt_apply(n,*op,args),
             TextApply{op,args}=>self.text_apply(*op,args),
-            FloatApply{op,args}=>self.float_apply(*op,args),
+            FloatApply{op,args}=>self.float_apply(n,*op,args),
             DictApply{op,args}=>self.dict_apply(n,*op,args),
             VecApply{op,args}=>self.vec_apply(n,*op,args),
             VecFind{op,item,args}=>self.vec_find(*op,*item,args),
@@ -318,6 +318,8 @@ impl Emit<'_>{
             ControlLoop{op,item,acc,args}=>self.control_loop(n,*op,*item,*acc,args),
             AdtMatch{op,item,error,args}=>self.adt_match(*op,*item,*error,args),
             Iterate{op,item,acc,args}=>self.iterator(n,*op,*item,*acc,args),
+            Float(bits)=>format!("({:?}f64)",f64::from_bits(*bits)),
+            Let{local:id,args}=>format!("{{let {}={};{}}}",local(*id),self.expr(&args[0],false),self.expr(&args[1],false)),
         }
     }
     /// A checked Text projection from a lexical record local is a trap-free
@@ -562,7 +564,7 @@ impl Emit<'_>{
     }
     /// SPL19: operands evaluate once, L-to-R, before any check. Operand traps
     /// propagate; only this operation's own failure becomes a Result.
-    fn float_apply(&self,op:FloatOp,args:&[CheckedExpr])->String{
+    fn float_apply(&self,n:&CheckedExpr,op:FloatOp,args:&[CheckedExpr])->String{
         use FloatOp as F;
         let v=|i:usize|self.expr(&args[i],false);
         let binary=|result:&str|format!("{{let l:f64={};let r:f64={};{result}}}",v(0),v(1));
@@ -585,6 +587,20 @@ impl Emit<'_>{
             // SPL20: the whole sequence is evaluated first, so producer traps
             // win; never fused. IEEE addition from +0 is strictly L-to-R and
             // stops at the first nonfinite partial sum.
+            // SPL23: the result must be finite or the program traps at the
+            // operation's span; division by zero traps as div-by-zero first.
+            F::AddT|F::SubT|F::MulT|F::Pow|F::Min|F::Max=>{
+                let e=match op{F::AddT=>"l+r",F::SubT=>"l-r",F::MulT=>"l*r",F::Pow=>"l.powf(r)",F::Min=>"l.min(r)",_=>"l.max(r)"};
+                binary(&format!("let x={e};if !x.is_finite(){{{};}}x",self.trap(n,"overflow")))
+            }
+            F::DivT=>binary(&format!("if r==0.0{{{};}}let x=l/r;if !x.is_finite(){{{};}}x",self.trap(n,"div-by-zero"),self.trap(n,"overflow"))),
+            F::Ne=>binary("l!=r"),
+            F::Sqrt=>format!("{{let x:f64={};if x<0.0{{{};}}x.sqrt()}}",v(0),self.trap(n,"domain")),
+            F::Floor=>format!("({}).floor()",v(0)),
+            F::Ceil=>format!("({}).ceil()",v(0)),
+            F::Round=>format!("({}).round()",v(0)),
+            F::Abs=>format!("({}).abs()",v(0)),
+            F::Int=>format!("{{let x:f64=({}).trunc();if !(x>=-9223372036854775808.0&&x<9223372036854775808.0){{{};}}x as i64}}",v(0),self.trap(n,"overflow")),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

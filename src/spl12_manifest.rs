@@ -41,7 +41,7 @@ struct Dialect {
     extension: &'static str,
 }
 
-static DIALECTS: [Dialect; 10] = [
+static DIALECTS: [Dialect; 11] = [
     Dialect {
         name: "spl11",
         extension: ".s11",
@@ -79,6 +79,7 @@ static DIALECTS: [Dialect; 10] = [
         extension: ".s21",
     },
     Dialect { name: "spl22", extension: ".s22" },
+    Dialect { name: "spl23", extension: ".s23" },
 ];
 
 impl Dialect {
@@ -769,7 +770,7 @@ mod tests {
     #[test]
     fn rejects_unknown_and_repeated_dialects() {
         for dialect in [
-            "spl12", "spl13", "spl23", "SPL14", "SPL16", "SPL17", "SPL18", "SPL19", "SPL20",
+            "spl12", "spl13", "spl24", "SPL23", "SPL14", "SPL16", "SPL17", "SPL18", "SPL19", "SPL20",
             "SPL21", "spl", "s14", "s19", "s20", "s21", "spl140", "spl170", "spl180", "spl190",
             "spl200", "spl210",
         ] {
