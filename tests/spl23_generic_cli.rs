@@ -45,7 +45,7 @@ fn rejects(r:&Path,b:&str,expected:&str){
     let n=exec(&r,"first xs = at xs 5\nmain = text.concat text.from_i64 first [3 4 5 6 7 8] first [\"a\" \"b\"]");
     assert_eq!(n.status,Some(101));assert_eq!(n.stderr,"trap[index] at app.s23:2:12\n");
     // A real type error is still reported where it first appears.
-    rejects(&r,"f x = + x 1\nmain = f \"a\"","spl23: bad.s23:3:8: expected compatible types, got text and i64\n");
+    rejects(&r,"f x = + x 1\nmain = f \"a\"","spl23: bad.s23:3:8: `f` needs i64 as argument 1, got text (expected compatible types)\n");
 }
 #[test]fn older_dialects_stay_monomorphic(){
     let r=fresh_dir("g23-gates");
