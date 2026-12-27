@@ -1,5 +1,5 @@
 //! Native safe Rust backend for the checked SPL1D-r2 kernel language.
-use crate::spl1d_check::{CheckedExpr,CheckedKind,CheckedModule,LocalId,Op,Type};
+use crate::spl1d_check::{CheckedExpr,CheckedKind,CheckedModule,LocalId,Op,Scalar,Type};
 use crate::spl3_record::{FieldType,RecordOp};
 use crate::spl4_adt::AdtOp;
 use crate::spl5_text::TextOp;
@@ -162,9 +162,12 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
             // The fixed trusted runtime is appended only to explicit SPL11
             // executable entry points; source text never enters it as code.
             let arity=f.params.len();
+            // SPL23: an input parameter typed [i64] takes the raw bytes.
+            let input_bytes=arity==2&&matches!(&f.params[1].ty,Type::Seq(Scalar::I64));
             let call=match arity{
                 0=>"f_main()",
                 1=>"f_main(&host.args[..])",
+                2 if input_bytes=>"f_main(&host.args[..],&host.bytes.expect(\"validated host input\")[..])",
                 2=>"f_main(&host.args[..],host.input.expect(\"validated host input\"))",
                 _=>unreachable!("checked host main arity"),
             };
@@ -172,8 +175,19 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
             output.push_str(include_str!("spl11_host_runtime.rs"));
             output.push('\n');
             let output_text=f.ret==Type::Text;
-            let value=if output_text{call.to_owned()}else{format!("format!(\"{fmt}\",{call})")};
-            writeln!(output,"fn main(){{let host=spl_host_input({arity},{output_text});let value={value};spl_host_finish(value,host.output)}}").expect("string formatting");
+            // A main returning [i64] writes raw bytes with --output and prints
+            // the usual list otherwise. Only SPL23 reaches this with --output:
+            // older programs keep rejecting --output for non-text results.
+            let output_bytes=module.spl23&&(matches!(&f.ret,Type::Seq(Scalar::I64))||matches!(&f.ret,Type::OwnedSeq(t) if **t==Type::I64));
+            let mode=if output_text{1}else if output_bytes{2}else{0};
+            if output_bytes{
+                writeln!(output,"fn main(){{let host=spl_host_input_mode({arity},{mode},{input_bytes});let xs={call};match host.output{{Some(path)=>spl_host_finish_bytes(&xs[..],path),None=>spl_host_finish(format!(\"{{:?}}\",xs),None)}}}}").expect("string formatting");
+            }else{
+                let value=if output_text{call.to_owned()}else{format!("format!(\"{fmt}\",{call})")};
+                // Programs that use no byte mode keep the exact earlier wrapper.
+                let prepare=if input_bytes{format!("spl_host_input_mode({arity},{mode},true)")}else{format!("spl_host_input({arity},{output_text})")};
+                writeln!(output,"fn main(){{let host={prepare};let value={value};spl_host_finish(value,host.output)}}").expect("string formatting");
+            }
         }else{
             writeln!(output,"fn main(){{println!(\"{}\",f_main())}}",fmt).expect("string formatting");
         }
@@ -601,6 +615,24 @@ impl Emit<'_>{
             F::Round=>format!("({}).round()",v(0)),
             F::Abs=>format!("({}).abs()",v(0)),
             F::Int=>format!("{{let x:f64=({}).trunc();if !(x>=-9223372036854775808.0&&x<9223372036854775808.0){{{};}}x as i64}}",v(0),self.trap(n,"overflow")),
+            F::BitAnd|F::BitOr|F::BitXor=>{
+                let e=match op{F::BitAnd=>"l&r",F::BitOr=>"l|r",_=>"l^r"};
+                format!("{{let l:i64={};let r:i64={};{e}}}",v(0),v(1))
+            }
+            F::BitNot=>format!("{{let x:i64={};!x}}",v(0)),
+            // Shift counts outside 0..=63 trap; bits shifted out are dropped.
+            F::Shl|F::Shr|F::Ushr=>{
+                let e=match op{F::Shl=>"l<<r",F::Shr=>"l>>r",_=>"((l as u64)>>r) as i64"};
+                format!("{{let l:i64={};let r:i64={};if !(0..=63).contains(&r){{{};}}{e}}}",v(0),v(1),self.trap(n,"domain"))
+            }
+            // Code points outside Unicode scalar values trap `domain`.
+            F::TextFromCode=>format!("{{let c:i64={};match u32::try_from(c).ok().and_then(char::from_u32){{Some(ch)=>ch.to_string(),None=>{{{}}}}}}}",v(0),self.trap(n,"domain")),
+            F::TextFromCodes=>format!("{{let xs:&[i64]={};let mut s=String::with_capacity(xs.len());for &c in xs{{match u32::try_from(c).ok().and_then(char::from_u32){{Some(ch)=>s.push(ch),None=>{{{}}}}}}}s}}",self.expr(&args[0],true),self.trap(n,"domain")),
+            F::TextCodes=>format!("{{let s:&str={};s.chars().map(|ch|i64::from(u32::from(ch))).collect::<Vec<i64>>()}}",self.text_ref(&args[0])),
+            F::TextToBytes=>format!("{{let s:&str={};s.bytes().map(i64::from).collect::<Vec<i64>>()}}",self.text_ref(&args[0])),
+            // Any element outside 0..=255 or invalid UTF-8 is error.invalid_text.
+            F::TextFromBytes=>format!("{{let xs:&[i64]={};xs.iter().map(|&b|u8::try_from(b).ok()).collect::<Option<Vec<u8>>>().and_then(|v|String::from_utf8(v).ok()).ok_or(SplError::InvalidText)}}",self.expr(&args[0],true)),
+            F::TextCmp=>format!("{{let l:&str={};let r:&str={};l.cmp(r) as i64}}",self.text_ref(&args[0]),self.text_ref(&args[1])),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

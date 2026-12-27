@@ -1,0 +1,17 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/crc23.exe
+# CRC-32 values checked against Python's zlib.crc32.
+test check
+input fixtures/check.txt
+stdout fixtures/check.out
+end
+test png_head
+input fixtures/png-head.bin
+stdout fixtures/png-head.out
+end
+test empty
+input fixtures/empty.bin
+stdout fixtures/empty.out
+end

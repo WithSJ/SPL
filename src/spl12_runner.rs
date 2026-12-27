@@ -36,8 +36,9 @@ pub fn prepare_cases(root:&Root,cases:&[Case])->Result<Vec<PreparedCase>,String>
         let error=|message:String|format!("case {}: {message}",c.name);
         validate_args(&c.args).map_err(error)?;
         if let Some(input)=&c.input{
-            let bytes=fixture_bytes(root,input,INPUT_LIMIT,"input").map_err(error)?;
-            std::str::from_utf8(&bytes).map_err(|_|error("input fixture is not valid UTF-8".into()))?;
+            // Any bytes: SPL23 `main args bytes` reads raw input. Text programs
+            // still reject invalid UTF-8 in the host when the case runs.
+            fixture_bytes(root,input,INPUT_LIMIT,"input").map_err(error)?;
         }
         let stdout=fixture_bytes(root,&c.stdout,STDOUT_LIMIT,"stdout").map_err(error)?;
         let stderr=match &c.stderr{
