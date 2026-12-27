@@ -25,7 +25,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SUMS = "SHA256SUMS.txt"
-DOCS = """CHANGELOG.md LICENSE PRIMER_SPL20.txt PRIMER_SPL21.txt README.md RELEASE_NOTES.md ROADMAP.md
+DOCS = """CHANGELOG.md LICENSE SPL.md PRIMER_SPL20.txt PRIMER_SPL21.txt README.md RELEASE_NOTES.md ROADMAP.md
 SPEC_SPL11.md SPEC_SPL12_PROJECT.md SPEC_SPL14.md SPEC_SPL15.md SPEC_SPL16.md SPEC_SPL17.md SPEC_SPL18.md
 SPEC_SPL19.md SPEC_SPL20.md SPEC_SPL21_COMPACT.md SPEC_SPL22.md SPEC_SPL23.md SPM.md STDLIB.md STDLIB_QUICK.txt""".split()
 SHARED = ("benchmarks/", "docs/", "examples/", "fixtures/", "notices/Rust-", "notices/GCC-", "packages/", "skills/", "stdlib")

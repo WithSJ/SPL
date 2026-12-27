@@ -84,15 +84,15 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 
 | # | Item | Owner | Status |
 |---|---|---|---|
-| 1 | Project-level limits (64 MiB data, 16M lists, 1e9 loop fuel) | C | done (this PR) |
+| 1 | Project-level limits (64 MiB data, 16M lists, 1e9 loop fuel) | C | done (#29) |
 | 2 | Compact bytes in memory | C | deferred (8 bytes per byte is fine up to 64 MiB) |
 | 3 | Bigger list literals for tables | C | planned |
 | 4 | Error messages that name the function and argument | C | planned |
 | 5 | Function arguments (`sort.by cmp xs`) | C | done (#31) |
-| 6 | Records with list fields; record fields later | C | list fields in #34 |
-| 7 | Bounded recursion with a depth budget | C | planned |
+| 6 | Records with list fields; record fields later | C | list fields done (#34) |
+| 7 | Bounded recursion with a depth budget | C | done (#35) |
 | 8 | `trace`, `float.fixed`, byte helpers | C | planned |
-| 9 | One spec: SPL23 as the language, older specs in `reference/` | C | planned |
+| 9 | One spec: SPL.md is the language; per-dialect specs kept as reference | C | done (this PR) |
 | 10 | Formatter `spl fmt`, then a language server | P | assigned |
 | 11 | `spl run` without Rust | P | assigned |
 | 12 | Move SPM packages to SPL23, bigger files | F | in progress: SPM takes SPL23 packages, 13 byte/Unicode packages moved; big files after 1 |
