@@ -98,7 +98,7 @@ pub struct CheckedFunc {
 /// `float` is true exactly for modules from `check_with_project_float`,
 /// `check_with_project_float_vec` and `check_with_project_dict`; `dict` is true
 /// exactly for the last of these.
-pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool, pub dict:bool }
+pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool, pub dict:bool, pub spl23:bool }
 impl CheckedModule {
     pub fn has_main(&self)->bool { self.funcs.iter().any(|f|f.name=="main") }
     pub fn signature_line(&self)->String {
@@ -786,6 +786,8 @@ pub fn check_with_project_dict(module:&Module,declared:&BTreeMap<String,ExportSi
 }
 fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,record_ops:&BTreeMap<String,RecordOp>,records:&[RecordSchema],adt_ops:&BTreeMap<String,AdtOp>,text_ops:&BTreeMap<String,TextOp>,vec_ops:&BTreeMap<String,VecOp>,control_ops:&BTreeMap<String,ControlOp>,float_ops:&FloatMap,dict_ops:&DictMap,host:bool,allow_vec_payload:bool,allow_text_fields:bool,allow_float:bool,allow_float_vec:bool,allow_dict:bool)->Result<CheckedModule,Diagnostic>{
     let root=Span{line:1,col:1};
+    // Only the SPL23 table registers bit operations.
+    let spl23=float_ops.values().any(|op|*op==FloatOp::BitAnd);
     let enable_control=!control_ops.is_empty();
     let enable_vec=!vec_ops.is_empty()||enable_control||host;
     let enable_text=!text_ops.is_empty()||enable_vec;
@@ -868,7 +870,10 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
             // Seed even unused argv/input before body inference and exported
             // calls. The host supplies argv as a flat text sequence, input as
             // strict UTF-8 text. The inferred return type is unchanged.
-            let parameters=[Type::OwnedSeq(Box::new(Type::Text)),Type::Text];
+            // SPL23: an input parameter named `bytes` receives the raw file as
+            // [i64], one element per byte (0 to 255), with no UTF-8 check.
+            let raw=spl23&&module.funcs.iter().any(|f|f.name=="main"&&f.params.get(1).is_some_and(|p|p=="bytes"||p=="p1_bytes"));
+            let parameters=[Type::OwnedSeq(Box::new(Type::Text)),if raw{Type::Seq(Scalar::I64)}else{Type::Text}];
             for (&inferred,explicit) in sig.params.iter().zip(&parameters){
                 let t=c.types.declared_type(explicit,&sig.span)?;
                 c.types.unify(inferred,t,&sig.span)?;
@@ -939,7 +944,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     }
     let mut color=vec![0;c.sigs.len()];
     for i in 0..c.sigs.len(){visit(i,&c.sigs,&graph,&mut color)?}
-    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict})
+    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict,spl23})
 }
 
 #[cfg(test)]
