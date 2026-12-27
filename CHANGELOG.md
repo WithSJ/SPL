@@ -9,6 +9,8 @@
 - `spl mem ask PROGRAM --fn NAME` shows the first calls of a function with their
   arguments and results, in a program built with `--ai-view`. Trap card benchmark:
   benchmarks/ai_view/RESULTS.md (no gain on 12 small seeded bugs).
+- `spl-mcp`: an MCP server with spl_check, spl_map, spl_build, spl_run and spl_ask, so
+  AI agents can use these tools directly (docs/AI_VIEW.md; tests/spl_mcp_cli.rs).
 - `--refine` (SPL20, SPL21) and SPL22 onwards build a loop's next state by
   consuming the old one, through `if`, `let`, matches and helper calls, instead of
   copying it. Read-only matches and element reads borrow, and `text.at`,
