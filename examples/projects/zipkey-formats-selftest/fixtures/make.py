@@ -45,6 +45,7 @@ with pyzipper.AESZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
     for bits in (128, 192, 256):
         z.setencryption(pyzipper.WZ_AES, nbits=bits)
         z.writestr(f"aes{bits}", text)
+    z.setencryption(pyzipper.WZ_AES, nbits=128)
     z.writestr("empty", b"")
 
 entries = []
@@ -72,19 +73,20 @@ with pyzipper.AESZipFile(path) as z:
     z.setpassword(KEY.encode())
     assert all(z.read(n) == v for n, v in data.items())
 
-names = ["aes128", "aes192", "aes256", "old", "stream", "stored", "open", "empty", "none"]
-good, bad = [], []
+names = ["old", "stream", "stored", "open", "none", "aes128", "aes192", "aes256", "empty"]
+good, bad = {}, []
 for n in names:
     if n == "none":
-        good.append("none ERR3 ERR3")
+        good[n] = "none ERR3 ERR3"
         bad.append("none ERR3 ERR3")
         continue
     ok = f"{len(data[n])} {zlib.crc32(data[n])}"
     lock = "open" if n == "open" else "locked"
-    good.append(f"{n} {lock} {ok}")
-    if n in ("aes256", "old", "stream", "open"):
+    good[n] = f"{n} {lock} {ok}"
+    if n in ("old", "stream", "open", "aes128"):
         bad.append(f"{n} {lock} {ok if n == 'open' else 'ERR113'}")
-for file, lines in (("good", good), ("wrong", bad), ("small", ["ERR2"]), ("damaged", ["ERR4"]), ("vectors", """da39a3ee5e6b4b0d3255bfef95601890afd80709
+# AES keys take thousands of hashes, slow in the interpreter: one AES entry a case.
+for file, lines in (("good", [good[n] for n in names[:5]]), *((n, [good[n]]) for n in names[5:]), ("wrong", bad), ("small", ["ERR2"]), ("damaged", ["ERR4"]), ("vectors", """da39a3ee5e6b4b0d3255bfef95601890afd80709
 a9993e364706816aba3e25717850c26c9cd0d89d
 291e9a6c66994949b57ba5e650361e98fc36b1ba
 effcdf6ae5eb2fa2d27416d5f184df9c259a7c79

@@ -5,6 +5,7 @@ output build/zipkey-formats-selftest.exe
 limit data 4194304
 limit list 2100000
 limit loop 2100000
+# Arguments: password, entries. One AES entry a case keeps the interpreter in time.
 test vectors
 input fixtures/locked.zip
 arg vectors
@@ -13,11 +14,37 @@ end
 test good
 input fixtures/locked.zip
 arg गुप्त 123
+arg old,stream,stored,open,none
 stdout fixtures/good.txt
+end
+test aes128
+input fixtures/locked.zip
+arg गुप्त 123
+arg aes128
+stdout fixtures/aes128.txt
+end
+test aes192
+input fixtures/locked.zip
+arg गुप्त 123
+arg aes192
+stdout fixtures/aes192.txt
+end
+test aes256
+input fixtures/locked.zip
+arg गुप्त 123
+arg aes256
+stdout fixtures/aes256.txt
+end
+test empty
+input fixtures/locked.zip
+arg गुप्त 123
+arg empty
+stdout fixtures/empty.txt
 end
 test wrong
 input fixtures/locked.zip
 arg nope
+arg old,stream,open,none,aes128
 stdout fixtures/wrong.txt
 end
 test small
