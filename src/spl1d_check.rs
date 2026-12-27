@@ -112,6 +112,10 @@ impl CheckedModule {
         self.funcs.iter().any(|f|calls(&f.body))
     }
     pub fn window(&self)->Option<[usize;3]>{if self.spl23{window_functions(self.funcs.iter().map(|f|f.name.as_str()))}else{None}}
+    /// The `init`, `ask` and `reply` of an SPL23 job program.
+    pub fn job(&self)->Option<[usize;3]>{if self.spl23{job_functions(self.funcs.iter().map(|f|f.name.as_str()))}else{None}}
+    /// Whether the program can start: it has `main` or the functions of a window or job.
+    pub fn runs(&self)->bool{self.has_main()||self.window().is_some()||self.job().is_some()}
     pub fn signature_line(&self)->String {
         self.funcs.iter().map(|f|format!("{}: ({}) -> {}",f.name,
             f.params.iter().map(|p|p.ty.spelling()).collect::<Vec<_>>().join(", "),f.ret.spelling()))
@@ -126,6 +130,13 @@ fn window_functions<'a>(names:impl Iterator<Item=&'a str>+Clone)->Option<[usize;
     let at=|name:&str|names.clone().position(|n|n==name);
     if at("main").is_some(){return None}
     Some([at("m0_init")?,at("m0_view")?,at("m0_update")?])
+}
+/// A root module with neither `main` nor the functions of a window that defines
+/// these three is a job program.
+fn job_functions<'a>(names:impl Iterator<Item=&'a str>+Clone)->Option<[usize;3]>{
+    let at=|name:&str|names.clone().position(|n|n==name);
+    if at("main").is_some()||window_functions(names.clone()).is_some(){return None}
+    Some([at("m0_init")?,at("m0_ask")?,at("m0_reply")?])
 }
 
 type Tid=usize;
@@ -177,7 +188,7 @@ impl Types {
                 if let Some(s)=self.scalar(*t){Some(Type::Seq(s))}
                 else if self.allow_owned_seq{
                     let elem=self.flat_element(*t)?;
-                    if matches!(elem,Type::Text|Type::Record{..}|Type::F64|Type::Seq(_)|Type::OwnedSeq(_)){Some(Type::OwnedSeq(Box::new(elem)))}else{None}
+                    if matches!(elem,Type::Text|Type::Record{..}|Type::F64|Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)){Some(Type::OwnedSeq(Box::new(elem)))}else{None}
                 }else{None}
             }
             Shape::Tuple(xs)=>Some(Type::Tuple(xs.iter().map(|&x|self.scalar(x)).collect::<Option<Vec<_>>>()?)),
@@ -208,6 +219,8 @@ impl Types {
             Shape::F64 if self.allow_float_vec=>Some(Type::F64),
             // SPL23: a list of lists, up to MAX_NESTING levels deep.
             Shape::Seq(_) if self.allow_nested&&self.depth(n)<MAX_NESTING=>self.resolved(n),
+            // SPL23: a list of tuples, like `[{i64 i64}]` (benchmark 3, 3).
+            Shape::Tuple(_) if self.allow_nested=>self.resolved(n),
             _=>None,
         }
     }
@@ -249,7 +262,8 @@ impl Types {
             }
             Type::Dict(x)=>{
                 if !self.allow_dict{return Err(err(at,"dictionary type requires SPL22"))}
-                if !matches!(x.as_ref(),Type::I64|Type::Bool|Type::F64|Type::Text|Type::Record{..}){
+                let list=self.allow_nested&&matches!(x.as_ref(),Type::Seq(_)|Type::OwnedSeq(_));
+                if !list&&!matches!(x.as_ref(),Type::I64|Type::Bool|Type::F64|Type::Text|Type::Record{..}){
                     return Err(err(at,"dictionary value must be scalar, f64, text or nominal record"))
                 }
                 let value=self.declared_type(x,at)?;self.add(Shape::Dict(value))
@@ -633,7 +647,8 @@ impl Checker{
     fn field_tid(&mut self,t:FieldType)->Tid{
         use crate::spl3_record::ListElem as L;
         match t{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID,
-            FieldType::List(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Seq(elem))}}
+            FieldType::List(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Seq(elem))}
+            FieldType::Dict(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Dict(elem))}}
     }
     /// SPL19+ only: float_ops is nonempty only when the f64 arena slot exists.
     fn float_apply(&mut self,e:&Expr,op:FloatOp,args:&[Expr],env:&Env,next:&mut LocalId,calls:&mut BTreeSet<DefId>)->Result<TempExpr,Diagnostic>{
@@ -997,6 +1012,20 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
         let args=c.types.declared_type(&Type::OwnedSeq(Box::new(Type::Text)),&c.sigs[init].span)?;
         let pairs=[(init,c.sigs[init].params.first().copied(),args),(view,Some(c.sigs[view].params[0]),state),(view,Some(c.sigs[view].ret),text),
             (update,Some(c.sigs[update].params[0]),state),(update,Some(c.sigs[update].params[1]),text),(update,Some(c.sigs[update].params[2]),text),(update,Some(c.sigs[update].ret),state)];
+        for (i,inferred,wanted) in pairs{
+            if let Some(t)=inferred{let span=c.sigs[i].span.clone();c.types.unify(t,wanted,&span)?;}
+        }
+    }
+    if spl23&&host&&let Some([init,ask,reply])=job_functions(module.funcs.iter().map(|f|f.name.as_str())){
+        // init [args] = STATE; ask STATE = [text]; reply STATE status answer = STATE
+        for (i,counts,form) in [(init,0..=1,"init` takes nothing or the arguments"),(ask,1..=1,"ask` takes the state"),(reply,3..=3,"reply` takes the state, a status and an answer")]{
+            if !counts.contains(&c.sigs[i].params.len()){return Err(err(&c.sigs[i].span,format!("job program: `{form}")))}
+        }
+        let state=c.sigs[init].ret;
+        let texts=c.types.declared_type(&Type::OwnedSeq(Box::new(Type::Text)),&c.sigs[ask].span)?;
+        let number=c.types.declared_type(&Type::I64,&c.sigs[reply].span)?;
+        let pairs=[(init,c.sigs[init].params.first().copied(),texts),(ask,Some(c.sigs[ask].params[0]),state),(ask,Some(c.sigs[ask].ret),texts),
+            (reply,Some(c.sigs[reply].params[0]),state),(reply,Some(c.sigs[reply].params[1]),number),(reply,Some(c.sigs[reply].params[2]),texts),(reply,Some(c.sigs[reply].ret),state)];
         for (i,inferred,wanted) in pairs{
             if let Some(t)=inferred{let span=c.sigs[i].span.clone();c.types.unify(t,wanted,&span)?;}
         }

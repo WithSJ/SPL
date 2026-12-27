@@ -1,0 +1,12 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/big-formats-selftest.exe
+limit data 4194304
+limit list 2100000
+limit loop 2100000
+test errors
+input fixtures/errors.txt
+arg errors
+stdout fixtures/errors.txt
+end

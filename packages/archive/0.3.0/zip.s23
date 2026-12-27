@@ -1,0 +1,53 @@
+module zip
+#: ZIP archives: stored and deflated entries, checksums verified. Entries are added uncompressed. No ZIP64; see zipkey for passwords.
+import b pkg/bytes/bytes.s23
+import t pkg/bytes/bits.s23
+import f pkg/deflate/deflate.s23
+import u pkg/uni/uni.s23
+#: entry names in archive order; folders end with "/"
+export names [i64] -> res [text]
+#: bytes of the entry called NAME; error index if there is none
+export read [i64] text -> res [i64]
+#: position of the directory record of entry NAME, for module zipkey; error index if there is none
+export header [i64] text -> res i64
+#: entry NAME decoded as UTF-8
+export utf8 [i64] text -> res text
+#: read for an entry of up to cap bytes; set the project limits `list` and `loop` over cap + 100
+export read_max [i64] text i64 -> res [i64]
+#: archive with one more entry; start from []; error if the name exists or the result is over 64 KiB
+export add [i64] text [i64] -> res [i64]
+#: add for an archive of up to cap bytes
+export add_max [i64] text [i64] i64 -> res [i64]
+last v = at v - len v 1
+# position of the end record, -1 if absent
+back d = loop.while 65536 - len d 22 and >= acc 0 not b.is_at d acc [80 75 5 6] - acc 1
+next d i = + + + + i 46 b.le d + i 28 2 b.le d + i 30 2 b.le d + i 32 2
+heads d e i = loop.while 2000 [i] and and >= self.last acc 0 < self.last acc e < + self.last acc 46 len d vec.push acc if b.is_at d self.last acc [80 75 1 2] self.next d self.last acc -1
+checked v e = if == self.last v e res.ok res.match vec.slice v 0 - len v 1 it [] res.err error.invalid_text
+start d e = b.le d + e 16 4
+# offsets of the central directory entries
+dir d e = if < e 0 res.err error.invalid_text if or > self.start d e e > b.le d + e 10 2 1900 res.err error.invalid_text self.checked self.heads d e self.start d e e
+name d h = u.dec b.cut d + h 46 b.le d + h 28 2
+names d = res.match self.dir d self.back d res.ok map it self.name d it res.err it
+begin d l = + + + l 30 b.le d + l 26 2 b.le d + l 28 2
+unpack d h l cap = if or not b.is_at d l [80 75 3 4] != % b.le d + h 8 2 2 0 res.err error.invalid_text if > b.le d + h 24 4 cap res.err error.overflow if == b.le d + h 10 2 0 res.ok b.cut d self.begin d l b.le d + h 20 4 if == b.le d + h 10 2 8 f.inflate_max d self.begin d l b.le d + h 24 4 res.err error.invalid_text
+verify d h v = if and == len v b.le d + h 24 4 == t.crc32 v b.le d + h 16 4 res.ok v res.err error.invalid_text
+entry d h cap = res.match self.unpack d h b.le d + h 42 4 cap self.verify d h it res.err it
+pick d v n cap = opt.match vec.find v text.eq self.name d it n self.entry d it cap res.err error.index
+found d v n = opt.match vec.find v text.eq self.name d it n res.ok it res.err error.index
+header d n = res.match self.dir d self.back d self.found d it n res.err it
+read_max d n cap = res.match self.dir d self.back d self.pick d it n cap res.err it
+read d n = self.read_max d n 65535
+utf8 d n = res.match self.read d n res.ok u.dec it res.err it
+cat2 a c = vec.concat a c
+# the 26 bytes both headers share: version, flags (UTF-8), method, time, date, crc, sizes, name length, extra length
+common n v = self.cat2 [20 0 0 8 0 0 0 0 33 0] self.cat2 b.put_le t.crc32 v 4 self.cat2 b.put_le len v 4 self.cat2 b.put_le len v 4 self.cat2 b.put_le len n 2 [0 0]
+local n v = self.cat2 [80 75 3 4] self.cat2 self.common n v self.cat2 n v
+central n v at0 = self.cat2 [80 75 1 2 20 0] self.cat2 self.common n v self.cat2 [0 0 0 0 0 0 0 0 0 0] self.cat2 b.put_le at0 4 n
+tail k size at0 = self.cat2 [80 75 5 6 0 0 0 0] self.cat2 b.put_le k 2 self.cat2 b.put_le k 2 self.cat2 b.put_le size 4 self.cat2 b.put_le at0 4 [0 0]
+glue body dirs k cap = if > + + len body len dirs 22 cap res.err error.overflow res.ok self.cat2 body self.cat2 dirs self.tail k len dirs len body
+put_in d s dirs k n v cap = if > + s + len v * 2 len n - cap 136 res.err error.overflow self.glue self.cat2 b.cut d 0 s self.local n v self.cat2 dirs self.central n v s + k 1 cap
+more d e v n x cap = if any v text.eq self.name d it n res.err error.invalid_text self.put_in d self.start d e b.cut d self.start d e - e self.start d e len v u.enc n x cap
+grow d e n x cap = res.match self.dir d e self.more d e it n x cap res.err it
+add_max d n x cap = if or text.eq n "" > text.bytes n 65000 res.err error.invalid_text if == len d 0 self.put_in d 0 [] 0 u.enc n x cap self.grow d self.back d n x cap
+add d n x = self.add_max d n x 65536

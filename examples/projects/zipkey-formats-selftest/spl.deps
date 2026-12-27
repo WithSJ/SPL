@@ -1,0 +1,6 @@
+spm-deps 1
+registry ../../../packages
+require uni 0.2.0
+require bytes 0.2.0
+require crypt 0.1.0
+require archive 0.3.0

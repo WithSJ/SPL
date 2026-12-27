@@ -47,6 +47,21 @@ fn rejects(r:&Path,b:&str,message:&str){
     put(&r,"lib/deep.s23","module deep\nexport f [[[[i64]]]] -> i64\nf a = 1\n");
     rejects(&r,"import d lib/deep.s23\nmain = 1","sequence element must be");
 }
+#[test]fn dictionaries_of_lists_in_export_signatures(){
+    let r=fresh_dir("n23-dict-exports");
+    put(&r,"lib/ix.s23","module ix\nexport index [text] -> dict [i64]\nexport first dict [i64] text -> i64\nexport names dict [[text]] -> i64\nadd d v i = dict.set d at v i vec.push opt.match dict.get d at v i it [] i\nindex v = fold vec.range 0 len v dict.empty 8 add acc v it\nfirst d k = opt.match dict.get d k at it 0 -1\nnames d = dict.len d\n");
+    assert_eq!(out(&r,"import x lib/ix.s23\nmain = opt.match dict.get x.index [\"a\" \"b\" \"a\"] \"a\" it []"),"[0, 2]\n");
+    assert_eq!(out(&r,"import x lib/ix.s23\nmain = x.first x.index [\"a\" \"b\"] \"b\""),"1\n");
+    assert_eq!(out(&r,"import x lib/ix.s23\nmain = x.names dict.set dict.empty 2 \"k\" [[\"a\"]]"),"1\n");
+    put(&r,"lib/wrap.s23","module wrap\nexport f dict opt i64 -> i64\nf a = 1\n");
+    rejects(&r,"import d lib/wrap.s23\nmain = 1","dictionary value must be");
+    put(&r,"lib/twice.s23","module twice\nexport f dict [dict i64] -> i64\nf a = 1\n");
+    rejects(&r,"import d lib/twice.s23\nmain = 1","sequence element must be");
+    put(&r,"lib/old.s22","module old\nexport f dict [i64] -> i64\nf a = 1\n");
+    put(&r,"old.s22","module app\nimport d lib/old.s22\nmain = 1\n");
+    let c=spl(&r,&["--dialect","spl22","check","old.s22"]);
+    assert_eq!(c.status,Some(1));assert!(c.stderr.contains("dictionary value must be"),"{c:?}");
+}
 #[test]fn limits_and_older_dialects(){
     let r=fresh_dir("n23-limits");
     rejects(&r,"main = [[[[1]]]]","sequence element type");

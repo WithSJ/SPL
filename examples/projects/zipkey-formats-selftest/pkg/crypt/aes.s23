@@ -1,0 +1,37 @@
+module aes
+#: AES (FIPS 197) with 16, 24 or 32 byte keys: one block, and counter mode as WinZip uses it.
+import b pkg/bytes/bytes.s23
+#: the encrypted 16-byte block v under KEY; both sizes must be right
+export block [i64] [i64] -> [i64]
+#: v encrypted or decrypted (the same step) under KEY in counter mode, little-endian counter from 1
+export ctr_le [i64] [i64] -> [i64]
+twice a = bit.and bit.xor * a 2 * 27 bit.ushr a 7 255
+# powers of 3, then the S-box from inverses
+powers = fold vec.range 0 254 [1] vec.push acc let a at acc it bit.xor a self.twice a
+logs e = fold vec.range 0 255 vec.repeat 0 256 put acc at e it it
+rot8 a n = bit.or bit.and bit.shl a n 255 bit.ushr a - 8 n
+affine a = bit.xor 99 bit.xor a bit.xor self.rot8 a 1 bit.xor self.rot8 a 2 bit.xor self.rot8 a 3 self.rot8 a 4
+sbox_of e l = map vec.range 0 256 self.affine if == it 0 0 at e % - 255 at l it 255
+sbox = let e self.powers self.sbox_of e self.logs e
+# entry: S + 2^8 * 2S + 2^16 * 3S
+entry a = let d self.twice a + + a * 256 d * 65536 bit.xor a d
+table = map self.sbox self.entry it
+rcon n = fold vec.range 1 n 1 self.twice acc
+sub t a = bit.and at t a 255
+last4 v = map vec.range 0 4 at v + - len v 4 it
+turned t w n = [bit.xor self.sub t at w 1 self.rcon n self.sub t at w 2 self.sub t at w 3 self.sub t at w 0]
+change t w i nk = if == % i nk 0 self.turned t w / i nk if and > nk 6 == % i nk 4 map w self.sub t it w
+grow t v i nk = let w self.change t self.last4 v i nk fold vec.range 0 4 v vec.push acc bit.xor at acc - len acc * 4 nk at w it
+schedule t key = let nk / len key 4 fold vec.range nk * 4 + nk 7 key self.grow t acc it nk
+# byte i after the row shift comes from here; k rows further down the same column
+from i k = let r % + % i 4 k 4 + * 4 % + / i 4 r 4 r
+mixed t v i = bit.and 255 bit.xor bit.xor bit.ushr at t at v self.from i 0 8 bit.ushr at t at v self.from i 1 16 bit.xor at t at v self.from i 2 at t at v self.from i 3
+round t ks v n = map vec.range 0 16 bit.xor at ks + * 16 n it self.mixed t v it
+final t ks v n = map vec.range 0 16 bit.xor at ks + * 16 n it self.sub t at v self.from it 0
+first ks v = map vec.range 0 16 bit.xor at ks it at v it
+enc t ks v = let n - / len ks 16 1 self.final t ks fold vec.range 1 n self.first ks v self.round t ks acc it n
+block key v = let t self.table self.enc t self.schedule t key v
+stream t ks n = self.enc t ks vec.concat b.put_le + n 1 7 b.zeros 9
+mask v i s = map vec.range 0 min 16 - len v i bit.xor at v + i it at s it
+ctr t ks v = fold vec.range 0 / + len v 15 16 [] vec.concat acc self.mask v * 16 it self.stream t ks it
+ctr_le key v = let t self.table self.ctr t self.schedule t key v

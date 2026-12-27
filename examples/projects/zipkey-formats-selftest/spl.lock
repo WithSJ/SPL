@@ -1,0 +1,29 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package uni 0.2.0
+file pkg/uni/spl.package 36889b0b86900a9001c575d151ceecd7d8de037ee45ce0841dbb041e0bae3840
+file pkg/uni/uni.s23 d4b9224579e63e5d2d971ca33fd77cd6ef60a6b4f4d72e7f909a8d17430b7b91
+package ascii 0.1.0
+file pkg/ascii/spl.package 19f59cf4625a3fc600059a3fa28bc6ef4276debff72d8bd04ed4cfed7c0f11bb
+file pkg/ascii/ascii.s20 9865adddd63df2d034f516ab40128b2411deed8869f175e1cf8b1dc123068cd3
+package bytes 0.2.0
+file pkg/bytes/spl.package 46f09e579e506689fa0b84b57aaa42e5d8e04fcf3f94f6bca5ca4c7f6dcb1276
+file pkg/bytes/bytes.s23 e455569bdf8e7fa3217e88f6a967cd09d6dfa3de09ca355de40ef9bdbcc99066
+file pkg/bytes/bits.s23 17c4d1651c6637d428cd36ff88c3ec3acda92ebc18607bbc6b611e30d2e4e629
+package crypt 0.1.0
+file pkg/crypt/spl.package 59fd81af80b7de655b09b881707e9f3f617bc9ff5d3edf6f6ccb9930f3e02e97
+file pkg/crypt/sha1.s23 f20b88ea2edff943b09cef3acd7e2598122b23fba0dda8c0b8cf220a1f37a71d
+file pkg/crypt/aes.s23 e3d88d58a9a475fc8f56cfd5887f885d833d432ab3fe5c186a6f18c51c4fa877
+package strx 0.1.0
+file pkg/strx/spl.package 74400a0b4405d1d068003616d3aee1c1fb5521ab32c7baeab75b7064f18542fa
+file pkg/strx/strx.s20 4d0de014acf562c68d9d89611fd55d326b2ff9911412b8e0e42cd8bcbb80736f
+package deflate 0.3.0
+file pkg/deflate/spl.package 315a91d0254869a81f61c763a5395eb9549ff2eaf10ca6354ea7824fe7cc4581
+file pkg/deflate/deflate.s23 e813b82c48b39c7e481ddc7a717adbc496da7a360150d9aeb8974b5f91a2f3d0
+file pkg/deflate/zlib.s23 7eb7e0f78c1b9da7d94462b788d5e4ace47823d26c77e3d8ce49a57300b3fe81
+package archive 0.3.0
+file pkg/archive/spl.package daebe14e02099fdd6255e9427f7435a9d3f200b2301e45fcd9704b4afe6cef7d
+file pkg/archive/zip.s23 11d99475a09d9f4ec7bf4fbd3dd13be10a0d23c44023d8c68c822268a473406b
+file pkg/archive/zipkey.s23 a4d4f418a2a52cd472c15463580088c927138c3d453d8aab2cd58ff56ca868e2
+file pkg/archive/gzip.s23 006f326f5b2360a7c396e3cf56251fc17425cb8397b8064012914cc0c49f0023
+file pkg/archive/tar.s23 b5d3be275bb02c5575f6d69d7e271377a9042e6aaea3cb5fc69638a263d36b0b

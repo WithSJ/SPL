@@ -1,0 +1,129 @@
+module pdftext
+#: Internal to pdf: text of one page from its content stream, fonts and ToUnicode maps.
+import b pkg/bytes/bytes.s23
+import u pkg/uni/uni.s23
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import r pkg/office/pdfraw.s23
+#: text drawn by content bytes, given the font names, their kinds, code maps and glyph widths
+export show [i64] [text] [i64] [i64] [i64] -> text
+#: kind of a font from its dictionary: 0 one-byte codes, 2 two-byte codes, 3 UTF-16 codes
+export kind text -> i64
+#: code map entries [font low high chars ...] of font number k from its ToUnicode stream
+export cmap [i64] i64 -> [i64]
+#: width entries [font low high width ...] of font k from FirstChar and the Widths array
+export widths i64 text i64 -> [i64]
+#: the same for a two-byte font from its W array and default width
+export wide_widths text i64 i64 -> [i64]
+record T next i64 kind i64 a i64
+record C a i64 d i64 e i64 f i64 up i64
+record S font i64 arr bool y i64 pos i64 cur i64 size i64 scale i64 span i64
+record W phase i64 lo i64 hi i64 w i64
+record M phase i64 lo i64 hi i64 out i64
+kind s = if not text.contains s "/Type0" 0 if and text.contains s "/Uni" or text.contains s "-UCS2-" text.contains s "-UTF16-" 3 2
+# tokens: 0 none, 1 word, 2 string, 3 hex string, 4 other
+white n = or == n 32 or == n 10 or == n 13 or == n 9 or == n 0 == n 12
+special n = any [40 41 60 62 91 93 47 37 123 125] == it n
+skip v i = loop.while 65537 i and < acc len v self.white at v acc + acc 1
+wend v i = loop.while 65537 i and < acc len v not or self.white at v acc self.special at v acc + acc 1
+until v i q = loop.while 65537 i and < acc len v != at v acc q + acc 1
+nextis v i q = and < + i 1 len v == at v min + i 1 - len v 1 q
+start v i = if >= i len v T.new i 0 i if == at v i 40 T.new r.lit_end v i 2 i if == at v i 60 if self.nextis v i 60 T.new + i 2 4 i T.new min len v + 1 self.until v i 62 3 i if == at v i 47 T.new self.wend v + i 1 1 i if == at v i 37 T.new self.until v i 10 4 i if self.special at v i T.new + i 1 4 i T.new self.wend v i 1 i
+last v = T.next at v - len v 1
+tokens v = keep loop.while 65536 [T.new 0 0 0] < self.last acc len v vec.push acc self.start v self.skip v self.last acc != T.kind it 0
+word v t = if == T.kind t 2 "(" if == T.kind t 3 "<" b.tag v T.a t min 60 - T.next t T.a t
+# numbers in thousandths
+milli s = if text.starts s "-" - 0 self.milli2 c.before c.drop s 1 "." c.after s "." self.milli2 c.before c.strip s "+" "." c.after s "."
+milli2 h f = + * 1000 self.int h self.int c.sub x.pad_right c.sub f 0 3 3 "0" 0 3
+int s = min 1000000000 res.match text.parse_i64 if text.eq s "" "0" s it 0
+num w i = if and >= i 0 < i len w self.milli at w i 0
+is_num q = c.only q "+-.0123456789"
+name w i = if >= i 0 c.drop at w i 1 ""
+mul a c_ = / * min 100000000 max -100000000 a min 100000000 max -100000000 c_ 1000
+index v q = opt.match vec.find_index v text.eq it q it -1
+glyph wm f n = opt.match vec.find vec.range 0 / len wm 4 and == at wm * 4 it f and >= n at wm + 1 * 4 it <= n at wm + 2 * 4 it at wm + 3 * 4 it 500
+size_ v t f k wm = fold self.codes self.bytes_ v t k 0 min 1000000000 + acc self.glyph wm f it
+fkind ks f = if < f 0 0 at ks f
+drawn s w i = or S.arr s or text.eq self.nextop w i "Tj" self.quote self.nextop w i
+nextop w i = if < + i 1 len w at w + i 1 ""
+prevop w i = if > i 0 at w - i 1 ""
+quote q = or text.eq q "'" text.eq q "\""
+# page matrix before each token: scale and offset; up is the state to go back to at Q
+clast v = at v - len v 1
+cm c w i = C.new self.mul self.num w - i 6 C.a c self.mul self.num w - i 3 C.d c + self.mul self.num w - i 2 C.a c C.e c + self.mul self.num w - i 1 C.d c C.f c C.up c
+cstep v w i = let c self.clast v let q at w i if text.eq q "cm" self.cm c w i if text.eq q "q" C.with_up c - len v 1 if and text.eq q "Q" >= C.up c 0 at v C.up c c
+matrices w = fold vec.range 0 len w [C.new 1000 1000 0 0 -1] vec.push acc self.cstep acc w it
+# text state before each token, in thousandths; cur is the pen, pos the line start
+adv s n = S.with_cur s self.far + S.cur s self.mul self.mul n S.size s S.scale s
+far n = max -1000000000000 min 1000000000000 n
+line s = S.with_cur S.with_y s self.far - S.y s self.mul S.size s S.scale s S.pos s
+begin s w i = if self.quote self.nextop w i self.line s s
+actual w i = text.eq self.prevop w i "/ActualText"
+after s v t w i fs ks wm = if > T.kind t 1 if < T.kind t 4 self.string s v t w i ks wm if text.eq at w i "[" S.with_arr s true if text.eq at w i "]" S.with_arr s false s if and S.arr s self.is_num at w i self.adv s - 0 / self.num w i 1000 self.op s at w i w i fs
+string s v t w i ks wm = if self.drawn s w i S.with_span self.adv self.begin s w i self.size_ v t S.font s self.fkind ks S.font s wm if == S.span s 0 0 -1 if self.actual w i S.with_span s + i 1 s
+op s q w i fs = if text.eq q "Tf" S.with_size S.with_font s self.index fs self.name w - i 2 self.num w - i 1 if text.eq q "Tm" self.tm s w i if text.eq q "BT" S.new S.font s false 0 0 0 S.size s 1000 S.span s if or text.eq q "Td" text.eq q "TD" self.td s self.num w - i 2 self.num w - i 1 if text.eq q "T*" self.line s if text.eq q "EMC" S.with_span s 0 s
+tm s w i = if == self.num w - i 6 0 self.place s self.num w - i 1 self.num w - i 2 self.num w - i 5 self.place s self.num w - i 2 self.num w - i 1 self.num w - i 6
+place s x_ y k = S.new S.font s false y x_ x_ S.size s k S.span s
+td s dx dy = let p self.far + S.pos s self.mul dx S.scale s S.with_y S.with_pos S.with_cur s p p self.far + S.y s self.mul dy S.scale s
+slast v = at v - len v 1
+states v t w fs ks wm = fold vec.range 0 len t [S.new -1 false 0 0 0 12000 1000 0] vec.push acc self.after self.slast acc v at t it w it fs ks wm
+is_draw s t w i = and and >= T.kind t 2 < T.kind t 4 self.drawn s w i
+draws s t w = keep vec.range 0 len t self.is_draw at s it at t it w it
+# what stands between two drawn strings: a new line, a space or nothing
+abs_ n = max n - 0 n
+px c s = + self.mul S.cur s C.a c C.e c
+py c s = + self.mul S.y s C.d c C.f c
+em c s = max 1 self.abs_ self.mul self.mul S.size s S.scale s C.a c
+between c p d s = let e self.em d s let gap - self.px d s self.px c p if > self.abs_ - self.py d s self.py c p / * e 3 10 "\n" if or > gap / * e 15 100 < gap - 0 e " " ""
+shown s v t w i ks m = if < S.span s 0 "" if > S.span s 0 r.bytes_text self.bytes_ v at t - S.span s 1 self.decode self.bytes_ v at t i S.font s self.fkind ks S.font s m
+bytes_ v t = if == T.kind t 2 r.lit v T.a t T.next t r.hex v T.a t T.next t
+piece s c v t w g k ks m = let i at g k let z at s i text.concat if or == k 0 < S.span z 0 "" let j at g - k 1 self.between at c + j 1 at s + j 1 at c i self.begin z w i self.shown z v t w i ks m
+show v fs ks m wm = let t self.tokens v let w map t self.word v it let s self.states v t w fs ks wm let g self.draws s t w let c self.matrices w self.tidy text.join map vec.range 0 len g self.piece s c v t w g it ks m ""
+tidy s = text.join keep map text.split s "\n" text.join x.words it " " not text.eq it "" "\n"
+# characters
+codes v k = if >= k 2 map vec.range 0 / len v 2 b.be v * 2 it 2 v
+decode v f k m = if == k 3 r.utf16 v text.join map self.codes v k self.char it f k m ""
+char n f k m = self.mapped n k m opt.match vec.find vec.range 0 / len m 4 and == at m * 4 it f and >= n at m + 1 * 4 it <= n at m + 2 * 4 it it -1
+mapped n k m i = if < i 0 if == k 2 "�" if or < n 32 == n 127 "" r.win n self.unpack at m + 3 * 4 i - n at m + 1 * 4 i
+unpack q d = u.text keep [+ % q 2097152 if < q 2097152 d 0 % / q 2097152 2097152 / q 4398046511104] > it 0
+# ToUnicode: hex strings with what follows them, section by section
+points v = self.pack u.codes r.utf16 v
+nth v i = if < i len v min 1114111 at v i 0
+pack v = + self.nth v 0 + * 2097152 self.nth v 1 * 4398046511104 self.nth v 2
+hexof s = r.hex u.codes s 0 text.len s
+code s = self.code_ self.hexof c.before s ">"
+code_ v = if or == len v 0 > len v 4 0 b.be v 0 len v
+dest s = self.points self.hexof c.before s ">"
+sections s open_ close = map self.rest text.split s open_ c.before it close
+rest v = res.match vec.slice v 1 - len v 1 it []
+hexes s = self.rest text.split s "<"
+chars_of v = map vec.range 0 / len v 2 M.new 9 self.code at v * 2 it self.code at v * 2 it self.dest at v + 1 * 2 it
+# phases: 0 wants low, 1 high, 2 target, 3 targets in brackets; 9 marks a finished entry
+rstep s q = if == M.phase s 0 M.new 1 self.code q 0 0 if == M.phase s 1 M.new if text.contains q "[" 3 2 M.lo s self.code q 0 if == M.phase s 2 M.new 0 M.lo s M.hi s self.dest q M.new if text.contains q "]" 0 3 + M.lo s 1 M.hi s self.dest q
+mlast v = at v - len v 1
+ranges v = self.done fold v [M.new 0 0 0 0] vec.push acc self.rstep self.mlast acc it
+done v = keep map vec.range 1 len v self.entry at v - it 1 at v it == M.phase it 9
+entry p q = if == M.phase p 2 M.with_phase q 9 if == M.phase p 3 M.new 9 M.lo p M.lo p M.out q M.new 0 0 0 0
+flat v k = map vec.range 0 * 4 len v self.field at v / it 4 % it 4 k
+field s i k = if == i 0 k if == i 1 M.lo s if == i 2 M.hi s M.out s
+cmap v k = self.cmap_ r.chars v k
+cmap_ s k = self.flat vec.concat fold self.sections s "beginbfchar" "endbfchar" [M.new 0 0 0 0] vec.concat acc self.chars_of self.hexes it fold self.sections s "beginbfrange" "endbfrange" [M.new 0 0 0 0] vec.concat acc self.ranges self.hexes it k
+# glyph widths
+wnum s = / self.milli s 1000
+warr s = keep text.split x.replace x.replace x.replace x.replace s "[" " [ " "]" " ] " "\n" " " "\r" " " " " not text.eq it ""
+widths first s k = self.wflat self.simple first keep self.warr c.before s "]" self.is_num it k
+simple first v = map vec.range 0 min 256 len v W.new 9 + first it + first it self.wnum at v it
+wstep s q = if == W.phase s 0 W.new 1 self.int q 0 0 if == W.phase s 1 if text.eq q "[" W.new 2 W.lo s 0 0 W.new 3 W.lo s self.int q 0 if == W.phase s 3 W.new 0 W.lo s W.hi s self.wnum q if text.eq q "]" W.new 0 0 0 -1 W.new 2 + W.lo s 1 W.lo s self.wnum q
+wlast v = at v - len v 1
+wide_widths s dw k = vec.concat self.wflat self.wruns fold self.warr_top s [W.new 0 0 0 -1] vec.push acc self.wstep self.wlast acc it k [k 0 65535 dw]
+warr_top s = self.inner_ self.warr s
+# tokens inside the outer brackets; the array ends at the first "] ]"
+inner_ v = if < len v 2 [] self.upto v opt.match vec.find vec.range 1 len v and text.eq at v it "]" self.outer v it it len v
+outer v i = self.closed v loop.while 65537 - i 1 and > acc 0 not self.brack at v acc - acc 1
+closed v i = or <= i 0 text.eq at v i "]"
+brack q = or text.eq q "[" text.eq q "]"
+upto v z = res.match vec.slice v 1 - z 1 it []
+wruns v = keep map vec.range 1 len v self.went at v - it 1 at v it == W.phase it 9
+went p q = if and == W.phase p 3 == W.phase q 0 W.new 9 W.lo q W.hi q W.w q if and == W.phase p 2 == W.phase q 2 W.new 9 W.lo p W.lo p W.w q q
+wflat v k = map vec.range 0 * 4 min 4000 len v self.wfield at v / it 4 % it 4 k
+wfield s i k = if == i 0 k if == i 1 W.lo s if == i 2 W.hi s W.w s

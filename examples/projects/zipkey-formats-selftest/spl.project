@@ -1,0 +1,24 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/zipkey-formats-selftest.exe
+limit data 4194304
+limit list 2100000
+limit loop 2100000
+# Arguments: password, entries. full.project has the slower cases, for the compiled program.
+test vectors
+input fixtures/locked.zip
+arg vectors
+stdout fixtures/vectors.txt
+end
+test good
+input fixtures/locked.zip
+arg गुप्त 123
+arg old,stream,stored,open,none
+stdout fixtures/good.txt
+end
+test small
+input fixtures/locked.zip
+arg small
+stdout fixtures/small.txt
+end

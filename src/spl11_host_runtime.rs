@@ -255,7 +255,7 @@ pub fn spl_host_path_parts(path: &str) -> Result<Vec<String>, SplHostError> {
 
 // Windows reserves these names with any extension, so only the text before the
 // first dot matters.
-fn spl_host_is_device(part: &str) -> bool {
+pub fn spl_host_is_device(part: &str) -> bool {
     let stem = part.split('.').next().unwrap_or(part).to_ascii_uppercase();
     if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
         return true;

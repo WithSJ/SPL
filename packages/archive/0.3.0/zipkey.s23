@@ -1,0 +1,58 @@
+module zipkey
+#: ZIP entries locked with a password: WinZip AES (128, 192, 256 bit) and the old ZipCrypto. Reading only.
+import b pkg/bytes/bytes.s23
+import t pkg/bytes/bits.s23
+import f pkg/deflate/deflate.s23
+import h pkg/crypt/sha1.s23
+import a pkg/crypt/aes.s23
+import u pkg/uni/uni.s23
+import z pkg/archive/zip.s23
+record K x i64 y i64 z i64 q i64
+#: true if the entry NAME needs a password; error index if there is none
+export locked [i64] text -> res bool
+#: bytes of entry NAME, locked with PASSWORD or not locked, up to cap bytes; error code 113 for a wrong password. ZipCrypto needs the project limit `list` over twice the packed size
+export read [i64] text text i64 -> res [i64]
+wrong = error.custom 113
+flag d e = % b.le d + e 8 2 2
+locked d n = res.match z.header d n res.ok == self.flag d it 1 res.err it
+# data of the entry: after the local header at l
+begin d l = + + + l 30 b.le d + l 26 2 b.le d + l 28 2
+data d e = b.cut d self.begin d b.le d + e 42 4 b.le d + e 20 4
+unpack v method size = if > size 0 if == method 0 res.ok v if == method 8 f.inflate_max v 0 size res.err error.invalid_text res.ok []
+sized d e v = if == len v b.le d + e 24 4 res.ok v res.err error.invalid_text
+crc d e v = if == t.crc32 v b.le d + e 16 4 res.ok v res.err error.invalid_text
+# AES: extra field 0x9901 holds version, "AE", strength, real method
+extra d e i end = if > + i 4 end -1 if == b.le d i 2 39169 if and == b.le d + i 2 2 7 <= + i 11 end + i 4 -1 self.extra d e + + i 4 b.le d + i 2 2 end
+extra_at d e = let i + + e 46 b.le d + e 28 2 self.extra d e i + i b.le d + e 30 2
+aes_open d e x v salt n keys p = if not b.is_at v salt b.cut keys * 2 n 2 res.err self.wrong self.aes_checked d e x b.cut v + salt 2 - - len v salt 12 b.cut v - len v 10 10 n keys
+aes_checked d e x body mac n keys = if not b.is_at h.hmac b.cut keys n n body 0 mac res.err error.invalid_text self.aes_out d e b.le d x 2 self.unpack a.ctr_le b.cut keys 0 n body b.le d + x 5 2 b.le d + e 24 4
+aes_out d e version q = res.match q res.match self.sized d e it if == version 1 self.crc d e it res.ok it res.err it res.err it
+aes_key d e x v p n = if < len v + / n 2 12 res.err error.invalid_text self.aes_open d e x v / n 2 n h.pbkdf2 p b.cut v 0 / n 2 1000 + * 2 n 2 p
+aes d e x p = let s at d + x 4 if or < s 1 > s 3 res.err error.invalid_text self.aes_key d e x self.data d e p + 8 * 8 s
+# ZipCrypto
+low q = bit.and q 4294967295
+half q i = if == i 0 q self.half if == bit.and q 1 1 bit.xor 3988292384 bit.ushr q 1 bit.ushr q 1 - i 1
+table = map vec.range 0 256 self.half it 8
+crc1 tb q c = bit.xor at tb bit.and bit.xor q c 255 bit.ushr q 8
+key3 tb x y k q = K.new x y self.crc1 tb K.z k bit.ushr y 24 q
+key2 tb x k q = self.key3 tb x self.low + 1 * 134775813 self.low + K.y k bit.and x 255 k q
+feed tb k q = self.key2 tb self.crc1 tb K.x k q k q
+plain k c = let w bit.or bit.and K.z k 65535 2 bit.xor c bit.and 255 bit.ushr * w bit.xor w 1 8
+first tb p = fold p K.new 305419896 591751049 878082192 0 self.feed tb acc it
+# One growing list, two items per byte: key x and the byte, then keys y and z.
+# A list kept inside a record would be copied for every byte.
+one k = bit.or bit.shl K.x k 8 K.q k
+two k = bit.or bit.shl K.y k 32 K.z k
+keys v i = K.new bit.ushr at v i 8 bit.ushr at v + i 1 32 self.low at v + i 1 0
+turn tb k c = self.feed tb k self.plain k c
+next v tb d i = if == % i 2 0 self.one self.turn tb self.keys v i at d / i 2 self.two self.turn tb self.keys v - i 1 at d / i 2
+run tb d k = fold vec.range 0 * 2 len d [self.one k self.two k] vec.push acc self.next acc tb d it
+clear v = map vec.range 1 / len v 2 bit.and at v * 2 it 255
+want d e = if == % / b.le d + e 8 2 8 2 1 at d + e 13 at d + e 19
+old_open d e v = if or < len v 12 != at v 11 self.want d e res.err self.wrong self.old_out d e self.unpack b.cut v 12 len v b.le d + e 10 2 b.le d + e 24 4
+old_out d e q = res.match q self.crc d e it res.err self.wrong
+old d e p = let tb self.table self.old_open d e self.clear self.run tb self.data d e self.first tb p
+open d e p = if < len self.data d e 12 res.err error.invalid_text if == b.le d + e 10 2 99 self.aes_at d e self.extra_at d e p self.old d e p
+aes_at d e x p = if < x 0 res.err error.invalid_text self.aes d e x p
+pick d e n p cap = if > b.le d + e 24 4 cap res.err error.overflow if == self.flag d e 1 self.open d e u.enc p z.read_max d n cap
+read d n p cap = res.match z.header d n self.pick d it n p cap res.err it

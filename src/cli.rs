@@ -373,8 +373,8 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
         return Ok(line)
     }
     if command=="map" { return Ok(crate::ai_view::schema_map(&checked,&project.display_names,&project.param_names,&project.source_map,&project.root_name)) }
-    if command=="compile" && !checked.has_main() && checked.window().is_none(){
-        return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if spl23{"compile requires root main, or init, view and update"}else if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))
+    if command=="compile" && !checked.runs(){
+        return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if spl23{"compile requires root main, or init, view and update, or init, ask and reply"}else if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))
     }
     if checked.spl23{for f in &mut checked.funcs{
         crate::spl8_opt::inline_field_lets(&mut f.body);
@@ -465,8 +465,8 @@ fn interpreted_entry(root:&Root,file:&str)->Result<(spl2_project::Project,spl1d_
     let shown=|e:spl2_project::ProjectError|Failure::Rejected(e.show().replacen("spl2:",&format!("{dialect}:"),1));
     let mut project=load_current(root,file,dialect).map_err(shown)?;
     let checked=check_current(&mut project,dialect).map_err(|e|shown(project.diagnostic(e)))?;
-    if !checked.has_main() && checked.window().is_none(){
-        return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: run requires root main{}",if dialect=="spl23"{", or init, view and update"}else{""})))
+    if !checked.runs(){
+        return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: run requires root main{}",if dialect=="spl23"{", or init, view and update, or init, ask and reply"}else{""})))
     }
     Ok((project,checked))
 }
@@ -494,6 +494,7 @@ fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
     let args:Vec<OsString>=args.collect();
     let program=move||match checked.window(){
         Some(functions)=>crate::interp::run_window(checked,project.source_map,functions,limits,args),
+        None if checked.job().is_some()=>crate::interp::run_job(&checked,&project.source_map,checked.job().unwrap(),limits,args),
         None=>crate::interp::run(&checked,&project.source_map,limits,args.into_iter()),
     };
     if extra==0{program();return Ok(String::new())}
