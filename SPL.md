@@ -8,10 +8,12 @@ dialects (spl0 to spl22) still compile; `SPEC_SPL*.md` describe them.
 ## 1. Running
 
 ```text
-spl --dialect spl23 check app.s23     types only, fast, no Rust needed
-spl run app.s23 [--input F] [-- ARGS] runs it now, no Rust needed
-spl --dialect spl23 compile app.s23   native build/app.exe (needs Rust)
-spl --refine project check|test|build [spl.project]
+spl --dialect spl23 check app.s23          types only, no Rust needed
+spl --dialect spl23 compile app.s23        writes build/app.exe
+spl --dialect spl23 compile app.s23 -o build/x.exe
+spl --refine project check|deps|test|build [spl.project]
+spl run app.s23 [--input F] [--output F] [-- ARGS]   runs at once, no Rust needed, slower
+spl fmt app.s23                            one layout for every program; --check only reports
 ```
 
 A project file (`end` closes a test; with no tests there is no `end`):
@@ -80,6 +82,7 @@ inferred; one function can serve several types.
 - Tuples `{1 true}`, `get t 0` (literal index). Records `P.new 1.0 2.0`,
   `P.x p`, `P.with_x p 5.0`.
 - `loop.while FUEL SEED COND BODY` with `acc` as state; fuel caps the steps.
+- `map` and `keep` may run suitable work in parallel, with the same results and traps.
 
 ## 5. Options, results and errors
 
@@ -120,14 +123,22 @@ Debugging: `debug.trace MSG X` writes the text MSG to stderr and returns X.
 to 63). Name the input parameter `bytes` (`main args bytes = ...`) to read a
 file as `[i64]` bytes; a `main` returning `[i64]` writes bytes with `--output`.
 
-## 9. Dictionaries
+## 9. Graphics card
+
+`gl.map CODE n xs` is `res [f64]`: the numbers `f(0)` to `f(n-1)`, computed at the
+same time. CODE is GLSL that defines `float f(int i)`, or `vec2`, `vec3`, `vec4` for 2
+to 4 numbers each; `x[]` holds `xs`, `n` the count. Numbers are 32-bit there, so last
+digits differ between cards. `error.code` 5: GPU disabled or no robust OpenGL 4.3 context; use `map`. Enable only for trusted programs with `SPL_TRUSTED_GPU=1`.
+Errors in CODE trap `gl`. See docs/GPU.md.
+
+## 10. Dictionaries
 
 `dict.empty CAP` (CAP is the most keys it may hold), `dict.set d k v` (a new
 key into a full dictionary traps limit), `dict.set_if_room` (then returns d
 unchanged), `dict.get d k` (opt), `dict.has`, `dict.len`, `dict.keys`,
 `dict.values`. Keys are text.
 
-## 10. Functions
+## 11. Functions
 
 - Generic: `first xs = at xs 0` serves `[i64]` and `[text]` (checked copies).
 - Function arguments: a parameter `f/N` takes a function of N arguments by
@@ -135,7 +146,7 @@ unchanged), `dict.get d k` (opt), `dict.has`, `dict.len`, `dict.keys`,
   parameter): `twice f/1 x = f f x`, `twice inc 5`. Not on exports or `main`.
 - Recursion: allowed, with a depth budget (10,000) that traps `limit`.
 
-## 11. Programs and files
+## 12. Programs and files
 
 `main = EXPR`, `main args = EXPR` (`[text]` arguments) or
 `main args input = EXPR` (`--input` file as text). Run as
@@ -145,7 +156,10 @@ newline added; other values print in debug form. Paths stay inside the
 folder; outputs are never overwritten. Exit codes: 0 done, 2 usage or path,
 3 I/O or size, 101 trap (`trap[kind] at FILE:LINE:COL`).
 
-## 12. Limits
+A root module with `init`, `view state` and `update state id value` instead of
+`main` is a program with a native window: see package `gui` and docs/GUI.md.
+
+## 13. Limits
 
 | Limit | Default | Up to | Set with |
 |---|---|---|---|
@@ -157,7 +171,7 @@ folder; outputs are never overwritten. Exit codes: 0 done, 2 usage or path,
 Command line: `--limit data=N` before the command. Fixed: list literals 4,096
 items, 16 parameters, 128 functions per module, 32 modules.
 
-## 13. Packages
+## 14. Packages
 
 `spm index`, then `spm doc NAME` or `spm doc NAME.FN` for only what you need;
 `spm add NAME`, `spm install`, `import n pkg/NAME/NAME.s20`. See SPM.md.

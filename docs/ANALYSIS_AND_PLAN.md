@@ -73,7 +73,8 @@ What is weak:
   compile). An interpreter mode (`spl run`) would give instant results with no
   Rust, and native builds would stay for speed.
 - No language server or REPL (a formatter exists: `spl fmt`).
-- CI covers Linux and Windows x86-64 only; macOS and ARM are untested.
+- CI covers Linux (x86-64, ARM64), macOS (Apple silicon, Intel) and Windows x86-64;
+  windows of package `gui` open on Linux and Windows only.
 - SPM is offline with exact versions; the packages that
   handle bytes are SPL23, the rest are still SPL20.
 
@@ -96,11 +97,11 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | 10 | Formatter `spl fmt`, then a language server | P | formatter done |
 | 11 | `spl run` without Rust | P | done, also `spl project test --interpret` |
 | 12 | Move SPM packages to SPL23, bigger files | F | in progress: SPM takes SPL23 packages, 13 byte/Unicode packages moved; big files after 1 |
-| 13 | macOS and ARM CI | P | in progress (`platforms.yml`) |
+| 13 | macOS and ARM CI | P | done (`platforms.yml`), release archives for each |
 | 14 | Parallel `map` and `keep` | P | done |
 | 15 | Remote SPM index with hash-locked downloads | open | later |
-| - | Loop and copy speed (`perf/moves-and-borrows`) | P | in progress |
-| - | GUI and graphics libraries | P | `gui` and `gpu` (OpenGL canvases) done; GPU computing in progress |
+| - | Loop and copy speed (`perf/moves-and-borrows`) | P | done: loops hand over their state, matches and reads borrow |
+| - | GUI and graphics libraries | P | done: packages `gui` and `gpu` (OpenGL canvases, `gl.map` for computing); Vulkan and CUDA not planned, OpenGL reaches the same cards |
 | - | 57 file format libraries | F | in progress |
 
 ## 6. What not to change

@@ -100,10 +100,12 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
     // Earlier modes have no dictionary runtime; never emit a dangling SplDict.
     assert!(dict||!module.dict,"dictionary modules require emit_project_dict");
     let window=if host{module.window()}else{None};
-    let mut output=String::from(if window.is_some(){gui::HEADER}else{"#![forbid(unsafe_code)]\n"});
+    let gl=module.uses_gl();
+    let mut output=String::from(if window.is_some(){gui::HEADER}else if gl{"#![deny(unsafe_code)]\n"}else{"#![forbid(unsafe_code)]\n"});
     output.push_str(
         "#![allow(dead_code,unreachable_code,unused_parens,non_snake_case,unused_variables,unused_mut)]\n"
     );
+    if gl{gui::graphics(&mut output);}
     if let Some(files)=source_map {
         // Rust Debug formatting emits correctly escaped string literals, never
         // raw path text. One shared table avoids duplication at every trap site.
@@ -751,6 +753,8 @@ impl Emit<'_>{
             F::TextOf=>if args[0].ty==Type::Text{v(0)}else{format!("({}).to_string()",v(0))},
             // Each `{}` takes the next item; a count that differs traps `domain`.
             F::TextFmt=>format!("{{let t:&str={};let xs={};let mut parts=t.split(\"{{}}\");let mut out=String::with_capacity(t.len()+8*xs.len());out.push_str(parts.next().unwrap_or(\"\"));let mut k=0usize;for p in parts{{let Some(x)=xs.get(k) else{{{fail}}};{{use std::fmt::Write as _;let _=write!(out,\"{{}}\",x);}}k+=1;out.push_str(p);}}if k!=xs.len(){{{fail};}}out}}",self.text_ref(&args[0]),self.expr(&args[1],true),fail=self.trap(n,"domain")),
+            F::GlMap=>format!("(match spl_gl_map({},{},{},SPL_VEC_LIMIT){{Ok(r)=>r,Err(kind)=>{}}})",
+                self.text_ref(&args[0]),v(1),self.expr(&args[2],true),self.trap(n,"gl").replace("\"gl\"","kind")),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

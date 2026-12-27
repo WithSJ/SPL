@@ -13,10 +13,15 @@
   leaves an `area` too, and the caret in one stays when the program changes the text.
 - `spl run` counts the first call of a recursive `main`, `init`, `view` or `update`
   towards the depth limit, like the compiled program.
+- ARM Linux and macOS (Apple silicon and Intel) are tested on every change and get
+  release archives. Windows of package gui open on Windows and Linux only.
 - `map` and `keep` use all processors when their body has a loop, or calls a
   function with one, and the list takes over a millisecond. Results and traps are
   those of one thread. The environment variable SPL_THREADS sets a lower number.
-- Package gpu 0.1.0: canvases for window programs, drawn by the graphics card with
+- `gl.map CODE n xs` computes a list on the graphics card with OpenGL 4.3, in any
+  SPL23 program on Windows and Linux. Only programs that use it contain its fixed
+  runtime. Opt in only for trusted code with `SPL_TRUSTED_GPU=1`. See docs/GPU.md.
+- Package gpu: canvases for window programs, drawn by the graphics card with
   OpenGL 3.3 on Windows and Linux: 2D shapes without a shader, GLSL shaders for
   every pixel, 3D meshes, mouse and key events. See docs/GPU.md.
 - `spl run` interprets SPL20 to SPL23 programs, window programs included, without a
@@ -338,7 +343,7 @@ authored with the real project-local SPL skill by Claude Opus 5.6 high.
 Original first draft frozen before any test: 7 meaningful modules, 39 functions,
 4,786 source bytes. Independent 61 datasets: 122/122 raw functional stdout/file
 checks, 42/42 stress timed exact outputs, zero source repairs. Native build
-1129.968 ms, measured run medians 9.314–17.056 ms; no matched baseline for
+1129.968 ms, measured run medians 9.314â€“17.056 ms; no matched baseline for
 this example or universal performance claim.
 
 This offline planner emits a deterministic dependency plan only. It does not
@@ -499,14 +504,14 @@ Do not confuse these app checks with the unchanged compiler's 395 passed
 and one inherited ignored suite.
 
 In eight interleaved fresh-process runs on valid inputs including startup/IO,
-summary median 4096 rows initial26.97 → r1 21.59 → r2 13.57 ms (minimal
-Python 31.65); 16000 rows 82.94 →63.74 →32.03 ms (minimal Python 46.96).
+summary median 4096 rows initial26.97 â†’ r1 21.59 â†’ r2 13.57 ms (minimal
+Python 31.65); 16000 rows 82.94 â†’63.74 â†’32.03 ms (minimal Python 46.96).
 Validate/filter effectively unchanged. Peak process WS optimized SPL
-5.86–11.68 MiB vs Python 13.27–19.06 MiB. Python does not implement full
+5.86â€“11.68 MiB vs Python 13.27â€“19.06 MiB. Python does not implement full
 host path policy; no universal speed, resource, safety or server claim.
 
-Tradeoff: source 9,023 → 9,665 bytes; 58 → 61 functions; source tokenizer
-proxies o200k 2,045 →2,189 and cl100k 2,040 →2,184 (~7% more tokens).
+Tradeoff: source 9,023 â†’ 9,665 bytes; 58 â†’ 61 functions; source tokenizer
+proxies o200k 2,045 â†’2,189 and cl100k 2,040 â†’2,184 (~7% more tokens).
 Deliberate performance tradeoff, not improved token compression. See
 [toolkit benchmark](benchmarks/SKILL_TOOLKIT.md) for both versions.
 
@@ -564,7 +569,7 @@ manifest 855/850, SKILL.md 1248/1253, four selected profiles 1799/1795.
 No actual provider billing, hidden reasoning or universal model-load claim.
 [Skill-guided toolkit evaluation](benchmarks/SKILL_TOOLKIT.md).
 
-Matched toolkit timing: SPL faster than the minimal standalone Python reference in five of six tested valid-input cases, but 16,000-row summary 1.77x slower; seven interleaved runs, startup/input IO included. Peak working set SPL 5.87–11.74 MiB, Python 13.21–19.09 MiB; Python lacks full host path policy. See benchmarks/SKILL_TOOLKIT.md for method and caveats.
+Matched toolkit timing: SPL faster than the minimal standalone Python reference in five of six tested valid-input cases, but 16,000-row summary 1.77x slower; seven interleaved runs, startup/input IO included. Peak working set SPL 5.87â€“11.74 MiB, Python 13.21â€“19.09 MiB; Python lacks full host path policy. See benchmarks/SKILL_TOOLKIT.md for method and caveats.
 
 ---
 

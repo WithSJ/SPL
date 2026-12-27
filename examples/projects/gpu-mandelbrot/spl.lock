@@ -1,0 +1,5 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package gpu 0.2.0
+file pkg/gpu/spl.package 0e9c6c9c31bfac99607e0a7688201d03f20440cdcfaf3b16cea4b3ee23785f68
+file pkg/gpu/gpu.s23 bfe74fc17af2464dbc47e5e622af6fe390861bcac5ab6b68114c422bd55f833a

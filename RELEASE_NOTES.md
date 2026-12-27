@@ -21,9 +21,19 @@ earlier compilers no longer apply.
 - **File format packages** in SPM: data and config formats (JSON, YAML, TOML, INI,
   CSV), markup (XML, HTML, Markdown, SVG), images, audio, video, DEFLATE, archives,
   Office documents, PDF, SQLite and more. See packages/FORMATS.md.
+- **Native windows**: package `gui` makes programs with the system's own buttons, inputs,
+  lists and more, on Windows and on Linux (GTK 3), from one source (docs/GUI.md).
+- **Graphics card**: package `gpu` draws 2D shapes, shaders and 3D meshes in windows, and
+  `gl.map` computes lists using trusted GLSL on robust OpenGL contexts (opt in per process with `SPL_TRUSTED_GPU=1`) (docs/GPU.md).
+- **No Rust needed to run**: `spl run app.s23` and `spl project test --interpret`.
+- **Formatter**: `spl fmt`, and `spl fmt --check` for scripts.
+- **All processors**: `map` and `keep` with slow bodies run in parallel, with the same
+  results and traps.
+- **ARM Linux and macOS**: tested on every change, with their own archives.
 - **AI memory**: `spl mem ask`, trap cards and an `spl-mcp` server, so an AI loads only
   the SPL facts a task needs.
-- **Benchmark round 1** against Python and Rust (docs/BENCHMARK_V1.md).
+- **Benchmark rounds 1–3**: see docs/BENCHMARK_V1.md, docs/BENCHMARK_V2.md and docs/BENCHMARK_V3.md for the measured tasks and their limitations.
+- **New operations and execution improvements** include stable list sorting, text formatting, streaming split input, parallel split parsing and cached builds of unchanged SPL23 programs.
 - **Release workflow**: releases are built and published by GitHub Actions.
 
 ## Downloads
@@ -32,17 +42,20 @@ earlier compilers no longer apply.
 | --- | --- |
 | SPL-Windows-v0.4.0.zip | `spl.exe`, `spm.exe`, packages, docs, examples |
 | SPL-Linux-x86_64-v0.4.0.tar.gz | `bin/spl`, `bin/spm`, packages, docs, examples |
+| SPL-Linux-arm64-v0.4.0.tar.gz | the same for ARM64 |
+| SPL-macOS-arm64-v0.4.0.tar.gz, SPL-macOS-x86_64-v0.4.0.tar.gz | the same for Apple silicon and Intel |
 | SPL-Source-v0.4.0.zip | full source |
-| SHA256SUMS.txt | checksums of the three archives |
+| SHA256SUMS.txt | checksums of the archives |
 
-Start with README_FIRST.md in the package. `check`, `expand` and `spm` need nothing else;
+Start with README_FIRST.md in the package. `check`, `expand`, `spm` and `spl run` need nothing else;
 compiling programs needs Rust (edition 2024) and a GNU linker (MinGW-w64 on Windows).
 
 ## Checked
 
-The Rust test suite (one test is ignored), every example project and the standard library self-tests pass
-on Windows x86-64 and on Ubuntu 24.04 x86-64 (glibc 2.39). Both binary packages
-were unpacked again, hash-checked and used to compile and run a program. Other systems are untested.
+The release workflow requires the native test suite and example checks on Windows x86-64,
+Linux x86-64/ARM64 and macOS ARM64/x86-64. It verifies the archive contents and checksums
+before making the prerelease visible. A GPU fallback result does not confirm hardware dispatch;
+canvas windows are supported on Windows and Linux only.
 
 ## Limits
 

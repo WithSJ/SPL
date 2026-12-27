@@ -1,8 +1,38 @@
 # Graphics card
 
+## Computing
+
+`gl.map CODE n xs` (or `calc` of package `gpu`, the same) gives `f(0)` to `f(n-1)`
+as `res [f64]`. CODE is GLSL 4.30 with a function `f`; write `f` as an independent per-index function. GPU dispatch is disabled by default: set
+`SPL_TRUSTED_GPU=1` only for the process running a reviewed SPL program and shader. It works in every SPL23 program, with or without a
+window, compiled or with `spl run`. 4.4 billion Mandelbrot steps took 0.4 seconds on an RTX
+4060 Ti, 2.6 on 12 processor threads (`map`) and 13.9 on one.
+
+```
+module blur
+code = "float f(int i) { return (x[max(i-1, 0)] + x[i] + x[min(i+1, n-1)]) / 3.0; }"
+slow xs = map vec.range 0 len xs /. +. +. at xs max - it 1 0 at xs it at xs min + it 1 - len xs 1 3.0
+main = let xs [0.0 0.0 9.0 0.0 0.0] res.match gl.map code len xs xs it slow xs
+```
+
+- `f` returns `float`, `vec2`, `vec3` or `vec4`; the list then has 1 to 4 numbers per
+  index. Put sizes and settings first in `xs` and read them as `x[0]`, `x[1]`.
+- The first call starts OpenGL, about 0.2 seconds; later calls take well under a
+  millisecond plus the work. It pays when each index does thousands of steps.
+- Results are 32-bit numbers, so last digits can differ between graphics cards. Do not
+  compare them exactly. A result that is not finite gives `error.overflow`.
+- Error code 5 means dispatch was not opted in, or a verified robust OpenGL 4.3 core context with reset notification is unavailable. Fall back to `map`, including on macOS.
+- A mistake in CODE prints the driver's message, with line numbers of CODE, and traps
+  `gl`. Shader source is limited to 65,536 UTF-8 bytes. Negative `n` traps `domain`; more numbers than the list limit trap `limit`.
+- Use only trusted shader source. This runs code on the graphics driver; it is not a sandbox. Bound loops, stay within input/output buffers, and never interpolate untrusted input into CODE. SPL cannot guarantee GPU timeouts, reset recovery, or defined values for out-of-range reads.
+
+On Windows and Linux; Linux also without a desktop, through `libEGL.so.1`.
+
+## Canvases
+
 Package `gpu` puts canvases that the graphics card draws into window programs
 (`docs/GUI.md`). `spm doc gpu` is all an AI needs; this page has the background.
-`examples/projects/gpu-cube` is a complete program.
+`examples/projects/gpu-cube` is a complete program, and `gpu-mandelbrot` one that computes.
 
 | Function | Use |
 | --- | --- |
