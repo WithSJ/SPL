@@ -114,6 +114,17 @@ promise. Design: [STABILITY_AND_ASK.md](STABILITY_AND_ASK.md).
 `spl ask count words` prints one tested example in two or three lines, from a
 table of recipes and the installed packages, offline. Design: the same file.
 
-## 9. Housekeeping
+## 9. Permissions asked once
+
+A program declares in `spl.project` which folders, sites and programs it
+needs; the user is asked once and the answer is saved; everything else is
+refused, libraries included. Design: [PERMISSIONS_AND_JSON_ERRORS.md](PERMISSIONS_AND_JSON_ERRORS.md).
+
+## 10. JSON errors
+
+`spl check --json` prints each problem as one short JSON line with the place,
+the error and a fix. Design: the same file.
+
+## 11. Housekeeping
 
 1. **Benchmark round 4:** rerun round 3 from scratch on current main.
