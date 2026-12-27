@@ -189,9 +189,16 @@ fn rewrite_scoped(expr:&mut Expr, offset:usize, index:usize, locals:&BTreeSet<St
         ExprKind::Seq(xs)|ExprKind::Tuple(xs)=>for x in xs {rewrite_scoped(x,offset,index,locals,externs,params,next)},
         ExprKind::Var(name)=>if let Some(linked)=params.get(name){*name=linked.clone()},
         ExprKind::Apply{name,args}=>{
-            if let Some(linked)=externs.get(name){*name=linked.clone()}
+            // A call of a function parameter (SPL23 `cmp/2`) follows the parameter's renaming.
+            if let Some(linked)=params.get(name){*name=linked.clone()}
+            else if let Some(linked)=externs.get(name){*name=linked.clone()}
             else if locals.contains(name){*name=symbol(index,name)}
             for x in args {rewrite_scoped(x,offset,index,locals,externs,params,next)}
+        }
+        ExprKind::FnRef(name)=>{
+            if let Some(linked)=params.get(name){*name=linked.clone()}
+            else if let Some(linked)=externs.get(name){*name=linked.clone()}
+            else if let Some(local)=name.strip_prefix("self.").filter(|n|locals.contains(*n)).or(Some(name.as_str()).filter(|n|locals.contains(*n))){*name=symbol(index,local)}
         }
         _=>{}
     }
@@ -276,6 +283,41 @@ impl Project{
         let mut old:Vec<Option<_>>=std::mem::take(&mut self.ast.funcs).into_iter().map(Some).collect();
         self.ast.funcs=order.into_iter().map(|i|old[i].take().expect("each function once")).collect();
     }
+    /// SPL23 function arguments. Each call that passes functions by name to a
+    /// function gets a copy with those parameters replaced by the functions
+    /// passed, so no function values exist at run time. Functions left with
+    /// unfilled function parameters are templates and are removed.
+    pub fn expand_fn_args(&mut self)->Result<(),Diagnostic>{
+        let mut made:BTreeMap<(String,Vec<Option<String>>),String>=BTreeMap::new();
+        for _round in 0..MAX_FN_ARG_ROUNDS{
+            let mut found=None;
+            // Templates are only copied, never searched: their calls pass parameters on.
+            'search: for f in &self.ast.funcs{ if calls_param(&f.body,&f.params){continue} if let Some(c)=first_fn_call(&f.body){found=Some(c);break 'search} }
+            let Some((callee,targets))=found else{break};
+            let key=(callee.clone(),targets.clone());
+            let copy=if let Some(existing)=made.get(&key){existing.clone()}else{
+                let Some(template)=self.ast.funcs.iter().find(|f|f.name==callee).cloned() else{
+                    return Err(Diagnostic{span:Span{line:1,col:1},message:format!("cannot pass functions to `{}`",self.display_names.get(&callee).unwrap_or(&callee))})
+                };
+                if self.ast.funcs.len()>=MAX_GENERIC_FUNCS{return Err(Diagnostic{span:template.span,message:"too many function-argument copies".into()})}
+                let name=format!("{callee}__f{}",made.len());
+                let mut f=template;f.name=name.clone();
+                let mut map=BTreeMap::new();let mut keep=Vec::new();
+                for (p,t) in f.params.iter().zip(&targets){ match t{Some(t)=>{map.insert(p.clone(),t.clone());}None=>keep.push(p.clone())} }
+                f.params=keep;substitute_fns(&mut f.body,&map);
+                if let Some(shown)=self.display_names.get(&callee).cloned(){self.display_names.insert(name.clone(),shown);}
+                self.ast.funcs.push(f);made.insert(key,name.clone());name
+            };
+            for f in &mut self.ast.funcs{ if calls_param(&f.body,&f.params){continue} if replace_fn_call(&mut f.body,&callee,&targets,&copy){break} }
+        }
+        // Drop templates: functions that still call one of their own parameters.
+        let templates:BTreeSet<String>=self.ast.funcs.iter().filter(|f|calls_param(&f.body,&f.params)).map(|f|f.name.clone()).collect();
+        if let Some(f)=self.ast.funcs.iter().find(|f|f.name=="main"&&templates.contains(&f.name)){
+            return Err(Diagnostic{span:f.span,message:"main cannot take functions".into()})
+        }
+        self.ast.funcs.retain(|f|!templates.contains(&f.name));
+        Ok(())
+    }
     /// Drops the column offsets of copies so diagnostics and traps show the
     /// original positions.
     pub fn settle_copies(&mut self){
@@ -306,6 +348,43 @@ fn find_call(e:&mut Expr,at:Span,names:&BTreeSet<String>)->Option<(String,String
 fn rename_call(e:&mut Expr,at:Span,from:&str,to:&str)->bool{
     if e.span==at{ if let ExprKind::Apply{name,..}=&mut e.kind{ if name==from{*name=to.to_owned();return true} } }
     children(e).into_iter().any(|c|rename_call(c,at,from,to))
+}
+const MAX_FN_ARG_ROUNDS:usize=4096;
+/// The first call that passes a function by name: callee and, per argument,
+/// the function passed (or None for an ordinary argument).
+fn first_fn_call(e:&Expr)->Option<(String,Vec<Option<String>>)>{
+    if let ExprKind::Apply{name,args}=&e.kind{
+        if args.iter().any(|a|matches!(a.kind,ExprKind::FnRef(_))){
+            return Some((name.clone(),args.iter().map(|a|if let ExprKind::FnRef(n)=&a.kind{Some(n.clone())}else{None}).collect()))
+        }
+    }
+    match &e.kind{
+        ExprKind::Apply{args:xs,..}|ExprKind::Seq(xs)|ExprKind::Tuple(xs)=>xs.iter().find_map(first_fn_call),
+        ExprKind::Let{value,body,..}=>first_fn_call(value).or_else(||first_fn_call(body)),
+        _=>None,
+    }
+}
+fn replace_fn_call(e:&mut Expr,callee:&str,targets:&[Option<String>],copy:&str)->bool{
+    if let ExprKind::Apply{name,args}=&mut e.kind{
+        let same=name==callee&&args.len()==targets.len()&&args.iter().zip(targets).all(|(a,t)|match (&a.kind,t){(ExprKind::FnRef(n),Some(t))=>n==t,(ExprKind::FnRef(_),None)=>false,(_,Some(_))=>false,_=>true});
+        if same{*name=copy.to_owned();args.retain(|a|!matches!(a.kind,ExprKind::FnRef(_)));return true}
+    }
+    children(e).into_iter().any(|c|replace_fn_call(c,callee,targets,copy))
+}
+fn substitute_fns(e:&mut Expr,map:&BTreeMap<String,String>){
+    match &mut e.kind{
+        ExprKind::Apply{name,..}|ExprKind::FnRef(name)=>if let Some(t)=map.get(name){*name=t.clone()},
+        _=>{}
+    }
+    for c in children(e){substitute_fns(c,map)}
+}
+fn calls_param(e:&Expr,params:&[String])->bool{
+    let here=match &e.kind{ExprKind::Apply{name,..}|ExprKind::FnRef(name)=>params.contains(name),_=>false};
+    here||match &e.kind{
+        ExprKind::Apply{args:xs,..}|ExprKind::Seq(xs)|ExprKind::Tuple(xs)=>xs.iter().any(|x|calls_param(x,params)),
+        ExprKind::Let{value,body,..}=>calls_param(value,params)||calls_param(body,params),
+        _=>false,
+    }
 }
 fn collect_calls(e:&Expr,names:&BTreeSet<String>,out:&mut Vec<String>){
     match &e.kind{
