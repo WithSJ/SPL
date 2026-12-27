@@ -45,6 +45,7 @@ library!(User {
     fn IsWindowEnabled(H) -> i32;
     fn GetFocus() -> H;
     fn SetFocus(H) -> H;
+    fn GetNextDlgTabItem(H, H, i32) -> H;
     fn GetClientRect(H, *mut Rect) -> i32;
     fn GetWindowRect(H, *mut Rect) -> i32;
     fn ClientToScreen(H, *mut [i32; 2]) -> i32;
@@ -102,7 +103,11 @@ struct Api { user: User, gdi: Gdi, kernel: Kernel, window_dpi: Option<MonitorDpi
 static API: OnceLock<Api> = OnceLock::new();
 fn user() -> &'static User { &API.get().expect("loaded before the window").user }
 
-thread_local! { static UI: RefCell<Option<Ui>> = const { RefCell::new(None) }; }
+thread_local! {
+    static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+    /// While the Tab key moves the focus.
+    static TAB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 struct Ui {
     program: Box<dyn Program>,
@@ -117,6 +122,8 @@ struct Ui {
     /// How far the content is scrolled up, in device pixels.
     scroll: i32,
     events: VecDeque<(String, String)>,
+    /// The control that had the focus, while another window is active.
+    away: Option<H>,
     graphics: Option<Graphics>,
     /// By id, since they outlive their windows.
     canvases: std::collections::BTreeMap<String, Canvas>,
@@ -133,6 +140,8 @@ const WM_MOUSEMOVE: u32 = 0x200;
 const WM_LBUTTONDOWN: u32 = 0x201;
 const WM_LBUTTONUP: u32 = 0x202;
 const WM_SIZE: u32 = 0x5;
+const WM_ACTIVATE: u32 = 0x6;
+const WM_NEXTDLGCTL: u32 = 0x28;
 const WM_SETREDRAW: u32 = 0xb;
 const WM_SETTEXT: u32 = 0xc;
 const WM_GETTEXT: u32 = 0xd;
@@ -188,6 +197,23 @@ fn text_of(control: H) -> String {
     String::from_utf16_lossy(&buffer[..count.clamp(0, buffer.len() as isize) as usize])
 }
 
+/// Start and end of the selection, in UTF-16 units.
+fn selection(control: H) -> (u32, u32) {
+    let (mut start, mut end) = (0u32, 0u32);
+    send(control, EM_GETSEL, &raw mut start as usize, &raw mut end as isize);
+    (start, end)
+}
+
+/// Whether the caret stands after the first half of a character such as an
+/// emoji, which Windows types in two steps.
+fn half_typed(control: H) -> bool {
+    let mut buffer = vec![0u16; send(control, WM_GETTEXTLENGTH, 0, 0).max(0) as usize + 1];
+    send(control, WM_GETTEXT, buffer.len(), buffer.as_mut_ptr() as isize);
+    let caret = selection(control).0 as usize;
+    caret > 0 && buffer.get(caret - 1).is_some_and(|c| (0xd800..0xdc00).contains(c))
+        && !buffer.get(caret).is_some_and(|c| (0xdc00..0xe000).contains(c))
+}
+
 /// What the control shows now, spelled like the value of its event.
 fn value_of(n: &Node, control: H) -> String {
     match n.kind {
@@ -204,6 +230,10 @@ fn value_of(n: &Node, control: H) -> String {
 
 impl Ui {
     fn px(&self, at96: i32) -> i32 { at96 * self.dpi / 96 }
+
+    fn is_area(&self, control: H) -> bool {
+        self.controls.iter().zip(&self.view.nodes).any(|(c, n)| *c != 0 && *c == control && n.kind == Kind::Area)
+    }
 
     fn create(&self, at: usize) -> H {
         let n = &self.view.nodes[at];
@@ -225,6 +255,9 @@ impl Ui {
             Kind::Progress => ("msctls_progress32", 0, 0),
             Kind::Canvas => ("SplCanvas", 0x1_0000, 0),
         };
+        // Arrow keys move inside a WS_GROUP: radios that follow each other are one.
+        let after_radio = n.kind == Kind::Radio && at > 0 && self.view.nodes[at - 1].kind == Kind::Radio;
+        let style = if after_radio { style } else { style | 0x2_0000 };
         let text = spelled(n.kind, &n.text);
         // SAFETY: the strings outlive the call; the parent is our window.
         let control = unsafe {
@@ -270,9 +303,9 @@ impl Ui {
         if value_of(n, control) != wanted {
             match n.kind {
                 Kind::Input | Kind::Secret | Kind::Area => {
-                    let caret = send(control, EM_GETSEL, 0, 0) as usize >> 16 & 0xffff;
+                    let caret = selection(control).1;
                     set_text(control, &spelled(n.kind, &n.text));
-                    send(control, EM_SETSEL, caret, caret as isize);
+                    send(control, EM_SETSEL, caret as usize, caret as isize);
                 }
                 Kind::Check | Kind::Radio => { send(control, BM_SETCHECK, n.n as usize, 0); }
                 Kind::Select => { send(control, 0x14e, n.n as usize, 0); } // CB_SETCURSEL
@@ -298,9 +331,10 @@ impl Ui {
             if !first && old.same_shape(&self.view) {
                 for at in 0..self.controls.len() { self.sync(at, Some(&old.nodes[at])); }
             } else {
-                let focus = (user().GetFocus)();
+                let focus = self.away.unwrap_or_else(|| (user().GetFocus)());
                 let focused = self.controls.iter().position(|c| *c != 0 && *c == focus);
-                let caret = send(focus, EM_GETSEL, 0, 0) as usize;
+                let types = |n: &Node| matches!(n.kind, Kind::Input | Kind::Secret | Kind::Area);
+                let caret = focused.filter(|at| types(&old.nodes[*at])).map(|_| selection(focus));
                 send(self.window, WM_SETREDRAW, 0, 0);
                 for control in std::mem::take(&mut self.controls) {
                     if control != 0 { (user().DestroyWindow)(control); }
@@ -309,13 +343,12 @@ impl Ui {
                 for at in 0..self.controls.len() { self.sync(at, None); }
                 send(self.window, WM_SETREDRAW, 1, 0);
                 let again = focused.and_then(|at| self.view.find(&old.nodes[at].id));
-                if let Some(at) = again {
-                    (user().SetFocus)(self.controls[at]);
-                    if matches!(self.view.nodes[at].kind, Kind::Input | Kind::Secret | Kind::Area) {
-                        send(self.controls[at], EM_SETSEL, caret & 0xffff, (caret >> 16 & 0xffff) as isize);
-                    }
-                } else if focused.is_some() {
-                    (user().SetFocus)(self.window);
+                if focused.is_some() {
+                    let to = again.map_or(self.window, |at| self.controls[at]);
+                    if self.away.is_some() { self.away = Some(to); } else { (user().SetFocus)(to); }
+                }
+                if let (Some(at), Some((start, end))) = (again.filter(|at| types(&self.view.nodes[*at])), caret) {
+                    send(self.controls[at], EM_SETSEL, start as usize, end as isize);
                 }
             }
             if self.live && (first || old.timers != self.view.timers) {
@@ -437,10 +470,10 @@ impl Ui {
     fn columns(&self, at: usize, width: i32) -> Vec<(usize, i32)> {
         let inside = self.view.inside(at);
         let widths = inside.iter().map(|c| self.width(*c)).collect::<Vec<_>>();
-        let (total, free) = (widths.iter().sum::<i32>(), width - self.px(8) * (inside.len() as i32 - 1));
+        let (total, free) = (widths.iter().sum::<i32>(), (width - self.px(8) * (inside.len() as i32 - 1)).max(0));
         let growing = self.view.growing(at, false);
         inside.iter().zip(widths).map(|(c, w)| {
-            let w = if total > free { (i64::from(w) * i64::from(free.max(0)) / i64::from(total)) as i32 }
+            let w = if total > free { (i64::from(w) * i64::from(free) / i64::from(total)) as i32 }
                 else if growing.contains(c) { w + (free - total) / growing.len() as i32 } else { w };
             (*c, w)
         }).collect()
@@ -526,6 +559,7 @@ impl Ui {
     /// Draws one canvas, and returns its pixels if they are asked for.
     fn paint(&mut self, at: usize, shoot: bool) -> Result<Option<Picture>, String> {
         let (n, control, gdi) = (&self.view.nodes[at], self.controls[at], &API.get().expect("loaded").gdi);
+        let without = |why: &str| format!("a canvas needs a graphics driver with OpenGL 3.3: {why}");
         let mut r = Rect::default();
         // SAFETY: the canvas class keeps one device context per window; all
         // OpenGL calls follow a successful wglMakeCurrent.
@@ -536,18 +570,18 @@ impl Ui {
             if (gdi.GetPixelFormat)(dc) == 0 {
                 // PIXELFORMATDESCRIPTOR: window, OpenGL, double buffer; 24 bits of color and depth
                 let wish = [1 << 16 | 40, 0x25, 24 << 8, 0, 0, 24 << 24, 0, 0, 0, 0];
-                if (gdi.SetPixelFormat)(dc, (gdi.ChoosePixelFormat)(dc, &wish), &wish) == 0 { return Err("Windows has no pixel format for OpenGL".into()); }
+                if (gdi.SetPixelFormat)(dc, (gdi.ChoosePixelFormat)(dc, &wish), &wish) == 0 { return Err(without("no pixel format")); }
             }
             if self.graphics.is_none() {
                 let wgl = Wgl::load(&["opengl32.dll"])?;
                 let context = (wgl.wglCreateContext)(dc);
-                if context == 0 || (wgl.wglMakeCurrent)(dc, context) == 0 { return Err("Windows cannot start OpenGL".into()); }
+                if context == 0 || (wgl.wglMakeCurrent)(dc, context) == 0 { return Err(without("Windows cannot start OpenGL")); }
                 let old = open(&["opengl32.dll"])?;
                 let gl = Gl::find(&|name| {
                     let found = (wgl.wglGetProcAddress)(CString::new(name).expect("plain name").as_ptr());
                     // Drivers also say 1, 2, 3 or -1 for no.
                     if matches!(found as isize, -1..=3) { symbol(old, name) } else { Ok(found) }
-                }).map_err(|e| format!("a canvas needs a graphics driver with OpenGL 3.3: {e}"))?;
+                }).map_err(|e| without(&e))?;
                 self.graphics = Some(Graphics { wgl, context, gl });
             }
             let Graphics { wgl, context, gl } = self.graphics.as_ref().expect("just made");
@@ -624,6 +658,10 @@ impl Ui {
         // The end of a drag changes nothing; a list without a choice says nothing.
         if n.kind == Kind::Slider && self.events.is_empty() && value == wanted(n) { return; }
         if matches!(n.kind, Kind::Select | Kind::List) && value == "-1" { return; }
+        // A radio also reports a click when it gets the focus: Tab chooses
+        // nothing, and an arrow key chooses once.
+        if n.kind == Kind::Radio && (TAB.get() || self.events.back().is_some_and(|last| last.0 == n.id)) { return; }
+        if matches!(n.kind, Kind::Input | Kind::Secret | Kind::Area) && half_typed(control) { return; }
         self.report(at, value);
     }
 
@@ -654,7 +692,25 @@ unsafe extern "system" fn on_message(window: H, message: u32, w: usize, l: isize
         let Ok(mut ui) = ui.try_borrow_mut() else { return false };
         let Some(ui) = ui.as_mut() else { return false };
         match message {
-            WM_SIZE => ui.layout(),
+            WM_SIZE if w != 1 => ui.layout(), // 1: minimized
+            // Windows gives the focus to the window itself; it belongs to the
+            // control that had it.
+            // SAFETY: plain calls on windows of ours.
+            WM_ACTIVATE => unsafe {
+                if w & 0xffff == 0 {
+                    let focus = (user().GetFocus)();
+                    if focus != 0 || ui.away.is_none() { ui.away = Some(focus); }
+                    return true;
+                }
+                let Some(control) = ui.away.take().filter(|c| ui.controls.contains(c) && (user().IsWindowEnabled)(*c) != 0) else { return false };
+                (user().SetFocus)(control);
+            },
+            // Tab in an area, which only dialogs answer.
+            // SAFETY: as above.
+            WM_NEXTDLGCTL if l == 0 => unsafe {
+                let next = (user().GetNextDlgTabItem)(window, (user().GetFocus)(), i32::from(w != 0));
+                if next != 0 { (user().SetFocus)(next); }
+            },
             WM_EVENTS => ui.deliver(),
             WM_COMMAND if w & 0xffff == 1 => ui.enter(),
             WM_COMMAND if l == 0 => {}
@@ -795,13 +851,14 @@ fn open_window(program: Box<dyn Program>, active: bool) -> Result<H, String> {
         if window == 0 { return Err("Windows cannot open a window".into()); }
         let dpi = api.window_dpi.as_ref().map_or(96, |d| (d.GetDpiForWindow)(window)) as i32;
         let view = shown(&*program);
-        let mut ui = Ui { program, view: view.clone(), window, live: active, controls: Vec::new(), font: 0, dpi, scroll: 0, events: VecDeque::new(), graphics: None, canvases: Default::default() };
+        let mut ui = Ui { program, view: view.clone(), window, live: active, controls: Vec::new(), font: 0, dpi, scroll: 0, events: VecDeque::new(), away: None, graphics: None, canvases: Default::default() };
         ui.make_font();
         ui.show(view, true);
         let first = ui.controls.iter().zip(&ui.view.nodes).find(|(c, n)| **c != 0 && !n.id.is_empty() && !n.off).map(|(c, _)| *c);
         UI.with(|slot| *slot.borrow_mut() = Some(ui));
         (user().ShowWindow)(window, if active { 5 } else { 4 }); // SW_SHOW, SW_SHOWNOACTIVATE
-        if let Some(control) = first.filter(|_| active) { (user().SetFocus)(control); }
+        // `UI` is borrowed, so that a radio which gets the focus is not chosen.
+        if let Some(control) = first.filter(|_| active) { with(|_| (user().SetFocus)(control)); }
         Ok(window)
     }
 }
@@ -813,10 +870,14 @@ fn pump(window: H, wait: bool) {
     unsafe {
         while if wait { (user().GetMessageW)(&mut m, 0, 0, 0) > 0 } else { (user().PeekMessageW)(&mut m, 0, 0, 0, 1) != 0 } {
             if m.message == 0x12 { return; } // WM_QUIT
+            // Esc in an area would close the window.
+            if m.message == WM_KEYDOWN && m.w == 0x1b && with(|ui| ui.is_area(m.window)) { continue; }
+            TAB.set(m.message == WM_KEYDOWN && m.w == 9);
             if (user().IsDialogMessageW)(window, &m) == 0 {
                 (user().TranslateMessage)(&m);
                 (user().DispatchMessageW)(&m);
             }
+            TAB.set(false);
         }
     }
 }
