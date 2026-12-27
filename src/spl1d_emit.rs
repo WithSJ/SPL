@@ -318,6 +318,7 @@ impl Emit<'_>{
             ControlLoop{op,item,acc,args}=>self.control_loop(n,*op,*item,*acc,args),
             AdtMatch{op,item,error,args}=>self.adt_match(*op,*item,*error,args),
             Iterate{op,item,acc,args}=>self.iterator(n,*op,*item,*acc,args),
+            Let{local:id,args}=>format!("{{let {}={};{}}}",local(*id),self.expr(&args[0],false),self.expr(&args[1],false)),
         }
     }
     /// A checked Text projection from a lexical record local is a trap-free

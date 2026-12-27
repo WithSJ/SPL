@@ -63,11 +63,14 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
     if let ["--refine","project",rest @ ..] = args.as_slice() {
         return run_project_tool(rest,true);
     }
+    if let ["--refine","--dialect","spl23",rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true,true,true);
+    }
     if let ["--refine","--dialect",d@("spl20"|"spl21"|"spl22"),rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,*d=="spl21",true,*d=="spl22");
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,*d=="spl21",true,*d=="spl22",false);
     }
     if args.first()==Some(&"--refine"){
-        return Err(Failure::Refused("--refine requires --dialect spl20, spl21 or spl22, or a project command".into()));
+        return Err(Failure::Refused("--refine requires --dialect spl20, spl21, spl22 or spl23, or a project command".into()));
     }
 
     if let ["project", rest @ ..] = args.as_slice() {
@@ -80,66 +83,69 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
         return run_spl2(rest);
     }
     if let ["--dialect", "spl3", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl4", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl5", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl6", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl7", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl8", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl9", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl10", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false);
     }
     if let ["--dialect", "spl11", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl14", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl15", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl16", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl17", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl18", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl19", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false);
     }
 
     if let ["--dialect", "spl20", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false);
     }
 
+    if let ["--dialect", "spl23", rest @ ..] = args.as_slice() {
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true,true,true);
+    }
     if let ["--dialect", "spl22", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true,true);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true,true,false);
     }
     if let ["--dialect", "spl21", rest @ ..] = args.as_slice() {
-        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false);
+        return run_project(rest,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false);
     }
 
     let (command, file, out) = match args[..] {
@@ -292,12 +298,14 @@ const SPL20_USAGE:&str="usage: spl --dialect spl20 check|deps|expand|compile ENT
 
 const SPL21_USAGE:&str="usage: spl --dialect spl21 check|deps|expand|compile ENTRY.s21 [-o OUT.exe|OUT.rs]\n       spl --dialect spl21 --version | --help\n";
 
+const SPL23_USAGE:&str="usage: spl [--refine] --dialect spl23 check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl --dialect spl23 --version | --help\n";
+
 const SPL22_USAGE:&str="usage: spl [--refine] --dialect spl22 check|deps|expand|compile ENTRY.s22 [-o OUT.exe|OUT.rs]\n       spl --dialect spl22 --version | --help\n";
 
-fn run_spl2(args: &[&str]) -> Result<String, Failure> {run_project(args,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,refined:bool,dict_enabled:bool)->Result<String,Failure>{
+fn run_spl2(args: &[&str]) -> Result<String, Failure> {run_project(args,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
+fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,refined:bool,dict_enabled:bool,spl23:bool)->Result<String,Failure>{
     use crate::{spl1d_check, spl1d_emit, spl2_project};
-    let (usage,dialect,version)=if dict_enabled{(SPL22_USAGE,"spl22","spl22 bounded ordered dictionaries")}else if compact_enabled{(SPL21_USAGE,"spl21","spl21 compact structural prototype")}else if float_vec_enabled{(SPL20_USAGE,"spl20","spl20 finite f64 vectors")}else if float_enabled{(SPL19_USAGE,"spl19","spl19 finite checked f64")}else if borrowed_calls_enabled{(SPL18_USAGE,"spl18","spl18 borrowed text calls")}else if fused_count_enabled{(SPL17_USAGE,"spl17","spl17 fused split count")}else if text_fields_enabled{(SPL16_USAGE,"spl16","spl16 text record fields")}else if vector_payload_enabled{(SPL15_USAGE,"spl15","spl15 recoverable vectors")}else if native_text_enabled{(SPL14_USAGE,"spl14","spl14 native text")}else if host_enabled{(SPL11_USAGE,"spl11","spl11 explicit host transform")}else if borrowed_enabled{(SPL10_USAGE,"spl10","spl10 borrowed iteration")}else if scoped_enabled{(SPL9_USAGE,"spl9","spl9 lexical scopes")}else if optimized_enabled{(SPL8_USAGE,"spl8","spl8 state ownership optimization")}else if control_enabled{(SPL7_USAGE,"spl7","spl7 bounded control")}else if vec_enabled{(SPL6_USAGE,"spl6","spl6 flat vectors")}else if text_enabled{(SPL5_USAGE,"spl5","spl5 UTF-8 text")}else if adt_enabled{(SPL4_USAGE,"spl4","spl4 structured errors")}else if records_enabled{(SPL3_USAGE,"spl3","spl3 records")}else{(SPL2_USAGE,"spl2","spl2 modules")};
+    let (usage,dialect,version)=if spl23{(SPL23_USAGE,"spl23","spl23 let bindings")}else if dict_enabled{(SPL22_USAGE,"spl22","spl22 bounded ordered dictionaries")}else if compact_enabled{(SPL21_USAGE,"spl21","spl21 compact structural prototype")}else if float_vec_enabled{(SPL20_USAGE,"spl20","spl20 finite f64 vectors")}else if float_enabled{(SPL19_USAGE,"spl19","spl19 finite checked f64")}else if borrowed_calls_enabled{(SPL18_USAGE,"spl18","spl18 borrowed text calls")}else if fused_count_enabled{(SPL17_USAGE,"spl17","spl17 fused split count")}else if text_fields_enabled{(SPL16_USAGE,"spl16","spl16 text record fields")}else if vector_payload_enabled{(SPL15_USAGE,"spl15","spl15 recoverable vectors")}else if native_text_enabled{(SPL14_USAGE,"spl14","spl14 native text")}else if host_enabled{(SPL11_USAGE,"spl11","spl11 explicit host transform")}else if borrowed_enabled{(SPL10_USAGE,"spl10","spl10 borrowed iteration")}else if scoped_enabled{(SPL9_USAGE,"spl9","spl9 lexical scopes")}else if optimized_enabled{(SPL8_USAGE,"spl8","spl8 state ownership optimization")}else if control_enabled{(SPL7_USAGE,"spl7","spl7 bounded control")}else if vec_enabled{(SPL6_USAGE,"spl6","spl6 flat vectors")}else if text_enabled{(SPL5_USAGE,"spl5","spl5 UTF-8 text")}else if adt_enabled{(SPL4_USAGE,"spl4","spl4 structured errors")}else if records_enabled{(SPL3_USAGE,"spl3","spl3 records")}else{(SPL2_USAGE,"spl2","spl2 modules")};
     let (command, file, out)=match args {
         ["--help"]=>return Ok(usage.to_owned()),
         ["--version"]=>return Ok(if refined{format!("spl {} ({version}; refinement A+C+B)\n",env!("CARGO_PKG_VERSION"))}else{format!("spl {} ({version})\n",env!("CARGO_PKG_VERSION"))}),
@@ -306,8 +314,8 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
         _=>return Err(Failure::Refused(format!("bad usage\n{usage}"))),
     };
     let root=Root::current().map_err(Failure::Failed)?;
-    let shown=|e:spl2_project::ProjectError|Failure::Rejected(if dict_enabled{e.show().replacen("spl2:","spl22:",1)}else if compact_enabled{e.show().replacen("spl2:","spl21:",1)}else if float_vec_enabled{e.show().replacen("spl2:","spl20:",1)}else if float_enabled{e.show().replacen("spl2:","spl19:",1)}else if borrowed_calls_enabled{e.show().replacen("spl2:","spl18:",1)}else if fused_count_enabled{e.show().replacen("spl2:","spl17:",1)}else if text_fields_enabled{e.show().replacen("spl2:","spl16:",1)}else if vector_payload_enabled{e.show().replacen("spl2:","spl15:",1)}else if native_text_enabled{e.show().replacen("spl2:","spl14:",1)}else if host_enabled{e.show().replacen("spl2:","spl11:",1)}else if borrowed_enabled{e.show().replacen("spl2:","spl10:",1)}else if scoped_enabled{e.show().replacen("spl2:","spl9:",1)}else if optimized_enabled{e.show().replacen("spl2:","spl8:",1)}else if control_enabled{e.show().replacen("spl2:","spl7:",1)}else if vec_enabled{e.show().replacen("spl2:","spl6:",1)}else if text_enabled{e.show().replacen("spl2:","spl5:",1)}else if adt_enabled{e.show().replacen("spl2:","spl4:",1)}else if records_enabled{e.show().replacen("spl2:","spl3:",1)}else{e.show()});
-    let project=if dict_enabled{spl2_project::load_dict(&root,file)}else if compact_enabled{spl2_project::load_compact(&root,file)}else if float_vec_enabled{spl2_project::load_float_vec(&root,file)}else if float_enabled{spl2_project::load_float(&root,file)}else if borrowed_calls_enabled{spl2_project::load_borrowed_calls(&root,file)}else if fused_count_enabled{spl2_project::load_fused_count(&root,file)}else if text_fields_enabled{spl2_project::load_text_fields(&root,file)}else if vector_payload_enabled{spl2_project::load_vector_payload(&root,file)}else if native_text_enabled{spl2_project::load_native_text(&root,file)}else if host_enabled{spl2_project::load_host(&root,file)}else if borrowed_enabled{spl2_project::load_borrowed(&root,file)}else if scoped_enabled{spl2_project::load_scoped(&root,file)}else if optimized_enabled{spl2_project::load_optimized(&root,file)}else if control_enabled{spl2_project::load_control(&root,file)}else if vec_enabled{spl2_project::load_vec(&root,file)}else if text_enabled{spl2_project::load_text(&root,file)}else if adt_enabled{spl2_project::load_adt(&root,file)}else if records_enabled{spl2_project::load_records(&root,file)}else{spl2_project::load(&root,file)}.map_err(shown)?;
+    let shown=|e:spl2_project::ProjectError|Failure::Rejected(if spl23{e.show().replacen("spl2:","spl23:",1)}else if dict_enabled{e.show().replacen("spl2:","spl22:",1)}else if compact_enabled{e.show().replacen("spl2:","spl21:",1)}else if float_vec_enabled{e.show().replacen("spl2:","spl20:",1)}else if float_enabled{e.show().replacen("spl2:","spl19:",1)}else if borrowed_calls_enabled{e.show().replacen("spl2:","spl18:",1)}else if fused_count_enabled{e.show().replacen("spl2:","spl17:",1)}else if text_fields_enabled{e.show().replacen("spl2:","spl16:",1)}else if vector_payload_enabled{e.show().replacen("spl2:","spl15:",1)}else if native_text_enabled{e.show().replacen("spl2:","spl14:",1)}else if host_enabled{e.show().replacen("spl2:","spl11:",1)}else if borrowed_enabled{e.show().replacen("spl2:","spl10:",1)}else if scoped_enabled{e.show().replacen("spl2:","spl9:",1)}else if optimized_enabled{e.show().replacen("spl2:","spl8:",1)}else if control_enabled{e.show().replacen("spl2:","spl7:",1)}else if vec_enabled{e.show().replacen("spl2:","spl6:",1)}else if text_enabled{e.show().replacen("spl2:","spl5:",1)}else if adt_enabled{e.show().replacen("spl2:","spl4:",1)}else if records_enabled{e.show().replacen("spl2:","spl3:",1)}else{e.show()});
+    let project=if spl23{spl2_project::load_spl23(&root,file)}else if dict_enabled{spl2_project::load_dict(&root,file)}else if compact_enabled{spl2_project::load_compact(&root,file)}else if float_vec_enabled{spl2_project::load_float_vec(&root,file)}else if float_enabled{spl2_project::load_float(&root,file)}else if borrowed_calls_enabled{spl2_project::load_borrowed_calls(&root,file)}else if fused_count_enabled{spl2_project::load_fused_count(&root,file)}else if text_fields_enabled{spl2_project::load_text_fields(&root,file)}else if vector_payload_enabled{spl2_project::load_vector_payload(&root,file)}else if native_text_enabled{spl2_project::load_native_text(&root,file)}else if host_enabled{spl2_project::load_host(&root,file)}else if borrowed_enabled{spl2_project::load_borrowed(&root,file)}else if scoped_enabled{spl2_project::load_scoped(&root,file)}else if optimized_enabled{spl2_project::load_optimized(&root,file)}else if control_enabled{spl2_project::load_control(&root,file)}else if vec_enabled{spl2_project::load_vec(&root,file)}else if text_enabled{spl2_project::load_text(&root,file)}else if adt_enabled{spl2_project::load_adt(&root,file)}else if records_enabled{spl2_project::load_records(&root,file)}else{spl2_project::load(&root,file)}.map_err(shown)?;
     if command=="deps" {
         return Ok(project.source_map.iter().map(|(_,file)|format!("{file}\n")).collect());
     }
@@ -340,7 +348,7 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     use crate::{spl12_manifest,spl12_runner};
     let (command,manifest_file)=match args{
         ["--help"]=>return Ok(PROJECT_TOOL_USAGE.into()),
-        ["--version"]=>return Ok("SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21/spl22)\n".into()),
+        ["--version"]=>return Ok("SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21/spl22/spl23)\n".into()),
         [c@("check"|"deps"|"build"|"test")] => (*c,"spl.project"),
         [c@("check"|"deps"|"build"|"test"),m] => (*c,*m),
         _=>return Err(Failure::Refused(PROJECT_TOOL_USAGE.into())),
@@ -352,7 +360,7 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).map_err(|e|Failure::Failed(format!("cannot read manifest: {e}")))?;
     let source=std::str::from_utf8(&bytes).map_err(|_|Failure::Rejected(format!("{manifest_file}:1: invalid UTF-8")))?;
     let manifest=spl12_manifest::parse(source).map_err(|e|Failure::Rejected(format!("{manifest_file}:{}: {}",e.line,e.message)))?;
-    if refined&&!matches!(manifest.dialect.as_str(),"spl20"|"spl21"|"spl22"){return Err(Failure::Refused("--refine project requires dialect spl20, spl21 or spl22".into()));}
+    if refined&&!matches!(manifest.dialect.as_str(),"spl20"|"spl21"|"spl22"|"spl23"){return Err(Failure::Refused("--refine project requires dialect spl20, spl21, spl22 or spl23".into()));}
     root.fixture(&manifest.entry).map_err(Failure::Refused)?;
     // The generated build area must never double as test inputs/expected fixtures.
     for case in &manifest.cases {
