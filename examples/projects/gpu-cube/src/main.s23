@@ -1,0 +1,15 @@
+module cube
+import g pkg/gui/gui.s20
+import c pkg/gpu/gpu.s23
+record S turn i64 tilt i64 on bool x i64 y i64
+corner = "out vec3 n;\nout vec3 shade;\nvoid main() {\n    vec2 t = vec2(u[0], u[1]) * 0.0174533;\n    mat3 r = mat3(1, 0, 0, 0, cos(t.y), sin(t.y), 0, -sin(t.y), cos(t.y)) * mat3(cos(t.x), 0, -sin(t.x), 0, 1, 0, sin(t.x), 0, cos(t.x));\n    vec3 p = r * a0;\n    n = r * a1;\n    shade = abs(a1) * 0.6 + 0.3;\n    float w = 5.0 - p.z;\n    gl_Position = vec4(p.x * 2.4 * size.y / size.x, p.y * 2.4, w * 0.2 - 0.6, w);\n}"
+light = "in vec3 n;\nin vec3 shade;\nvoid main() {\n    float day = max(dot(normalize(n), normalize(vec3(0.4, 0.7, 1.0))), 0.0);\n    color = vec4(shade * (0.25 + 0.75 * day), 1.0);\n}"
+turned v axis = if == axis 0 v if == axis 1 [at v 2 at v 0 at v 1] [at v 1 at v 2 at v 0]
+face axis s = fold [[-1.0 -1.0] [1.0 -1.0] [1.0 1.0] [-1.0 -1.0] [1.0 1.0] [-1.0 1.0]] [] vec.concat acc vec.concat self.turned [at it 0 at it 1 s] axis self.turned [0.0 0.0 s] axis
+cube = fold [0 1 2] [] vec.concat acc vec.concat self.face it 1.0 self.face it -1.0
+init = S.new 30 25 true 40 40
+dot s = [c.rect 0 0 480 80 "203040" c.seg 20 60 460 60 2 "6688aa" c.disc S.x s S.y s 14 "ffcc33" c.tri 440 20 460 20 450 38 if S.on s "44dd66" "884444"]
+view s = g.window 0 0 "Cube" [g.size 480 360 c.mesh "cube" self.corner self.light [float.from_i64 S.turn s float.from_i64 S.tilt s] [3 3] self.cube g.size 480 80 c.draw "bar" self.dot s g.row [g.check "on" S.on s "Turning" g.gap g.label text.join ["Turn " text.from_i64 S.turn s ", tilt " text.from_i64 S.tilt s] ""] if S.on s g.timer "tick" 16 ""]
+spin s d = S.with_turn s % + + S.turn s d 360 360
+pressed s k = if text.eq k "left" self.spin s -5 if text.eq k "right" self.spin s 5 if text.eq k "up" S.with_tilt s - S.tilt s 5 if text.eq k "down" S.with_tilt s + S.tilt s 5 s
+update s id v = if text.eq id "tick" self.spin s 1 if text.eq id "on" S.with_on s g.on v if text.eq id "cube" self.pressed s c.key v if text.eq c.what v "move" S.with_y S.with_x s c.x v c.y v s

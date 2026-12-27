@@ -154,6 +154,8 @@ struct Ui {
     program: Box<dyn Program>,
     view: View,
     window: W,
+    /// False in a replay, whose events all come from the file.
+    live: bool,
     /// The part of the window that scrolls, what it shows, and everything in it.
     frame: W,
     port: W,
@@ -444,7 +446,7 @@ impl Ui {
                     }
                 }
             }
-            if first || old.timers != self.view.timers {
+            if self.live && (first || old.timers != self.view.timers) {
                 for timer in std::mem::take(&mut self.timers) { (g.g_source_remove)(timer); }
                 self.timers = self.view.timers.iter().enumerate().map(|(i, (_, ms))| (g.g_timeout_add)(*ms, ticked, i)).collect();
             }
@@ -599,7 +601,7 @@ pub fn alert(message: &str) {
     }
 }
 
-fn open_window(program: Box<dyn Program>) -> Result<(), String> {
+fn open_window(program: Box<dyn Program>, live: bool) -> Result<(), String> {
     let loaded = Gtk::load(&["libgtk-3.so.0", "libgtk-3.0.dylib", "/opt/homebrew/lib/libgtk-3.0.dylib"])
         .map_err(|message| format!("{message}: a window needs GTK 3"))?;
     let _ = API.set(loaded);
@@ -619,7 +621,7 @@ fn open_window(program: Box<dyn Program>) -> Result<(), String> {
         (g.gtk_container_add)(frame, port);
         (g.gtk_container_add)(window, frame);
         let view = shown(&*program);
-        let mut ui = Ui { program, view: view.clone(), window, frame, port, content: null_mut(), controls: Vec::new(), timers: Vec::new(), events: VecDeque::new(), gl: None, canvases: Default::default() };
+        let mut ui = Ui { program, view: view.clone(), window, live, frame, port, content: null_mut(), controls: Vec::new(), timers: Vec::new(), events: VecDeque::new(), gl: None, canvases: Default::default() };
         ui.show(view, true);
         UI.with(|slot| *slot.borrow_mut() = Some(ui));
         (g.gtk_widget_show_all)(window);
@@ -720,7 +722,7 @@ fn compare(ui: &mut Ui) -> Result<(), String> {
 }
 
 pub fn run(program: Box<dyn Program>, script: Option<&str>) -> Result<String, String> {
-    open_window(program)?;
+    open_window(program, script.is_none())?;
     let Some(script) = script else {
         // SAFETY: plain call; returns once the window is closed.
         unsafe { (gtk().gtk_main)() };

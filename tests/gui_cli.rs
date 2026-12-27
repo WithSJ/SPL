@@ -12,7 +12,9 @@ fn spl(dir: &Path, args: &[&str]) -> Ran {
 fn build(name: &str, source: &str) -> PathBuf {
     let dir = fresh_dir(name);
     fs::create_dir(dir.join("pkg")).unwrap();
-    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("packages/gui/0.1.0/gui.s20"), dir.join("pkg/gui.s20")).unwrap();
+    let packages = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages");
+    fs::copy(packages.join("gui/0.1.0/gui.s20"), dir.join("pkg/gui.s20")).unwrap();
+    fs::copy(packages.join("gpu/0.1.0/gpu.s23"), dir.join("pkg/gpu.s23")).unwrap();
     fs::write(dir.join("app.s23"), source).unwrap();
     let ran = spl(&dir, &["compile", "app.s23", "-o", "app.exe"]);
     assert_eq!(ran.status, Some(0), "{ran:?}");
@@ -187,11 +189,56 @@ fn wrong_views_name_their_line() {
         ("col\noff\nend", "view line 3: `size`, `grow` and `off` need a widget, not `end`"),
         ("radio a 1 x\nradio b 1 y", "view line 2: two radios of one group are on"),
         ("input a x\\ny", "view line 1: `input` holds one line; use `area`"),
+        ("canvas a\nlabel x", "view line 2: canvas `a` has no `frag`"),
+        ("label x\nfrag f", "view line 2: `frag` must follow a `canvas`"),
+        ("canvas a\nfrag f\nnums 1 nan", "view line 3: expected a number, got `nan`"),
+        ("canvas a\nfrag f\nvert v", "view line 3: canvas `a` needs `vert` and `mesh` together"),
+        ("canvas a\nfrag f\nvert v\nmesh 5 1", "view line 4: a `mesh` starts with 1 to 8 part sizes from 1 to 4, such as `3,2`"),
+        ("canvas a\nfrag f\nvert v\nmesh 1,2 1 2 3", "view line 4: a `mesh` needs 9 numbers for every triangle"),
     ] {
         assert_eq!(replay(&dir, "", &["--", view]), Ran::new(3, "", &format!("gui: {message}\n")), "{view:?}");
     }
     // The state is the view here: every event replaces all widgets.
     assert_eq!(replay(&dir, "a input b\nb list c -1\n", &["--", "input a"]), Ran::new(0, "list c -1\n", ""));
+}
+
+const CANVASES: &str = r##"module app
+import g pkg/gui.s20
+import c pkg/gpu.s23
+record S x i64 y i64 seen [text] wide bool
+init args = S.new 5 6 [] == len args 0
+sky s = c.paint "sky" "void main() {\n    color = vec4(at, u[0], 1.0);\n}" if S.wide s [0.5] [0.5 1.0]
+ball s = c.draw "ball" [c.rect 0 0 90 60 "102030" c.disc S.x s S.y s 9 "ff000080" c.seg 0 0 9 9 2 "ffffff" c.tri 0 9 9 9 9 0 "00ff00"]
+fan s = c.mesh "fan" "out float h;\nvoid main() {\n    h = a1;\n    gl_Position = vec4(a0 * u[1], 0.0, 1.0);\n}" "in float h;\nvoid main() { color = vec4(h, u[0], 0.0, 1.0); }" [0.25 0.5] [2 1] [-1.0 -1.0 0.0 1.0 -1.0 1.0 0.0 1.0 0.5]
+view s = g.window 0 0 "Canvas" [g.row [self.sky s g.size 90 60 self.ball s g.off not S.wide s self.fan s] g.label text.join S.seen s ","]
+note s v = S.with_seen s vec.push S.seen s text.join [c.what v text.from_i64 c.x v text.from_i64 c.y v c.key v] "/"
+update s id v = if text.eq id "sky" S.with_wide s not S.wide s if text.eq c.what v "move" S.with_x S.with_y s c.y v c.x v self.note s v
+"##;
+
+#[test]
+fn canvases_draw_and_report() {
+    let dir = build("gui-canvas", CANVASES);
+    let events = "ball down 1 2\nball move 30 40\nball move -3 70\nball up 7 0\nball key a\nball keyup left\nfan key space\nsky down 0 0\nball key 9\n";
+    let ran = replay(&dir, events, &[]);
+    assert_eq!((ran.status, &ran.stderr[..]), (Some(0), ""));
+    assert!(ran.stdout.ends_with("\nend\nlabel down/1/2/,up/7/0/,key/0/0/a,keyup/0/0/left,key/0/0/space,key/0/0/9\n"), "{ran:?}");
+    for (events, message) in [
+        ("ball down 1\n", "event line 1: `ball` cannot send `down 1`"),
+        ("ball down 01 2\n", "event line 1: `ball` cannot send `down 01 2`"),
+        ("ball key A\n", "event line 1: `ball` cannot send `key A`"),
+        ("sky up 1 1\nfan key a\n", "event line 2: `fan` is off"),
+    ] {
+        assert_eq!(replay(&dir, events, &[]), Ran::new(3, "", &format!("gui: {message}\n")), "{events:?}");
+    }
+    let shader = "module app\nimport c pkg/gpu.s23\ninit = 0\nview s = c.paint \"p\" \"void main() { color = vec4(1.0; }\" []\nupdate s id v = s\n";
+    let dir = build("gui-shader", shader);
+    fs::write(dir.join("events.txt"), "").unwrap();
+    assert_eq!(app(&dir, false, &["--input", "events.txt"]).status, Some(0));
+    if has_window() {
+        let ran = app(&dir, true, &["--input", "events.txt"]);
+        assert_eq!(ran.status, Some(3));
+        assert!(ran.stderr.starts_with("gui: canvas `p`: fragment shader: ") && ran.stderr.contains('1'), "{ran:?}");
+    }
 }
 
 #[test]

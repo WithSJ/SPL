@@ -24,7 +24,8 @@ update n id v = if text.eq id "inc" + n 1 - n 1
 Build it with `spl --refine --dialect spl23 compile app.s23 -o app.exe` or a
 project. Get the package with `spm add gui`; `spm doc gui` lists the functions
 and the event of each widget. `examples/projects/gui-todo` is a complete program
-with a list of any length (`g.key`, `g.nth`).
+with a list of any length (`g.key`, `g.nth`). Package `gpu` adds canvases drawn by
+the graphics card (`docs/GPU.md`).
 
 ## Test without a window
 
@@ -70,6 +71,7 @@ lines are ignored. TEXT is the rest of the line, with `\n` for a line break and
 | `select ID INDEX`, `list ID INDEX`, then `item TEXT` lines | drop-down, open list; -1 is none | index |
 | `slider ID LOW HIGH VALUE` | slider | number |
 | `progress 0..100`, `line`, `gap` | bar, rule, free space | |
+| `canvas ID`, then `frag GLSL`, `nums N ...`, and for triangles `vert GLSL`, `mesh PARTS N ...` | drawn by the graphics card, see `docs/GPU.md` | `down X Y`, `move X Y`, `up X Y`, `key NAME`, `keyup NAME` |
 | `row`, `col`, `grid COLUMNS`, `box TITLE` ... `end` | layout | |
 | `size W H`, `grow`, `off` | about the next widget: pixels (0 natural), takes free space, disabled | |
 | `timer ID MILLISECONDS` | not seen; repeats | empty |

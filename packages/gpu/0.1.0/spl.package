@@ -2,5 +2,5 @@ spl-package 1
 name gpu
 version 0.1.0
 dialect spl23
+summary graphics card canvases for gui windows: 2D shapes, GLSL shaders, 3D meshes, mouse and keys (OpenGL 3.3)
 file gpu.s23
-end

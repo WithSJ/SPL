@@ -1,0 +1,19 @@
+win 0 0 Cube
+size 480 360
+canvas cube
+frag in vec3 n;\nin vec3 shade;\nvoid main() {\n    float day = max(dot(normalize(n), normalize(vec3(0.4, 0.7, 1.0))), 0.0);\n    color = vec4(shade * (0.25 + 0.75 * day), 1.0);\n}
+vert out vec3 n;\nout vec3 shade;\nvoid main() {\n    vec2 t = vec2(u[0], u[1]) * 0.0174533;\n    mat3 r = mat3(1, 0, 0, 0, cos(t.y), sin(t.y), 0, -sin(t.y), cos(t.y)) * mat3(cos(t.x), 0, -sin(t.x), 0, 1, 0, sin(t.x), 0, cos(t.x));\n    vec3 p = r * a0;\n    n = r * a1;\n    shade = abs(a1) * 0.6 + 0.3;\n    float w = 5.0 - p.z;\n    gl_Position = vec4(p.x * 2.4 * size.y / size.x, p.y * 2.4, w * 0.2 - 0.6, w);\n}
+nums 37 20
+mesh 3,3 -1 -1 1 0 0 1 1 -1 1 0 0 1 1 1 1 0 0 1 -1 -1 1 0 0 1 1 1 1 0 0 1 -1 1 1 0 0 1 -1 -1 -1 0 0 -1 1 -1 -1 0 0 -1 1 1 -1 0 0 -1 -1 -1 -1 0 0 -1 1 1 -1 0 0 -1 -1 1 -1 0 0 -1 1 -1 -1 1 0 0 1 1 -1 1 0 0 1 1 1 1 0 0 1 -1 -1 1 0 0 1 1 1 1 0 0 1 -1 1 1 0 0 -1 -1 -1 -1 0 0 -1 1 -1 -1 0 0 -1 1 1 -1 0 0 -1 -1 -1 -1 0 0 -1 1 1 -1 0 0 -1 -1 1 -1 0 0 -1 1 -1 0 1 0 -1 1 1 0 1 0 1 1 1 0 1 0 -1 1 -1 0 1 0 1 1 1 0 1 0 1 1 -1 0 1 0 -1 -1 -1 0 -1 0 -1 -1 1 0 -1 0 1 -1 1 0 -1 0 -1 -1 -1 0 -1 0 1 -1 1 0 -1 0 1 -1 -1 0 -1 0
+size 480 80
+canvas bar
+frag in vec2 q;\nin vec4 c;\nvoid main() {\n    float d = length(q);\n    color = vec4(c.rgb, c.a * clamp((1.0 - d) / max(fwidth(d), 0.0001), 0.0, 1.0));\n}
+vert out vec2 q;\nout vec4 c;\nvoid main() {\n    float n = a2.x;\n    q = a1;\n    c = vec4(floor(n / 65536.0), mod(floor(n / 256.0), 256.0), mod(n, 256.0), a2.y) / 255.0;\n    gl_Position = vec4(a0.x / size.x * 2.0 - 1.0, 1.0 - a0.y / size.y * 2.0, 0.0, 1.0);\n}
+nums 
+mesh 2,2,2 0 0 0 0 2109504 255 480 0 0 0 2109504 255 0 80 0 0 2109504 255 480 0 0 0 2109504 255 0 80 0 0 2109504 255 480 80 0 0 2109504 255 20 59 0 0 6719658 255 20 61 0 0 6719658 255 460 61 0 0 6719658 255 20 59 0 0 6719658 255 460 61 0 0 6719658 255 460 59 0 0 6719658 255 186 16 -1 -1 16763955 255 214 16 1 -1 16763955 255 186 44 -1 1 16763955 255 214 16 1 -1 16763955 255 186 44 -1 1 16763955 255 214 44 1 1 16763955 255 440 20 0 0 8930372 255 460 20 0 0 8930372 255 450 38 0 0 8930372 255
+row
+check on 0 Turning
+gap
+label Turn 37, tilt 20
+end
+

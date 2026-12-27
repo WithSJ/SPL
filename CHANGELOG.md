@@ -6,6 +6,9 @@
   `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
   builds the view, `--input events.txt` replays events without a window for project
   tests, and `SPL_GUI_SHOT=shot.png` saves a picture. See docs/GUI.md.
+- Package gpu 0.1.0: canvases for window programs, drawn by the graphics card with
+  OpenGL 3.3 on Windows and Linux: 2D shapes without a shader, GLSL shaders for
+  every pixel, 3D meshes, mouse and key events. See docs/GPU.md.
 - `spl run` interprets SPL20 to SPL23 programs, window programs included, without a
   Rust toolchain, and `spl project test --interpret` runs project cases that way.
   Output, traps and exit codes are those of the compiled program; compute-heavy

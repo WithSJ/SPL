@@ -108,6 +108,8 @@ struct Ui {
     program: Box<dyn Program>,
     view: View,
     window: H,
+    /// False in a replay, whose events all come from the file.
+    live: bool,
     /// One per node; 0 for a node that only places others.
     controls: Vec<H>,
     font: H,
@@ -316,7 +318,7 @@ impl Ui {
                     (user().SetFocus)(self.window);
                 }
             }
-            if first || old.timers != self.view.timers {
+            if self.live && (first || old.timers != self.view.timers) {
                 for i in 0..old.timers.len() { (user().KillTimer)(self.window, i + 1); }
                 for (i, (_, ms)) in self.view.timers.iter().enumerate() { (user().SetTimer)(self.window, i + 1, *ms, 0); }
             }
@@ -793,7 +795,7 @@ fn open_window(program: Box<dyn Program>, active: bool) -> Result<H, String> {
         if window == 0 { return Err("Windows cannot open a window".into()); }
         let dpi = api.window_dpi.as_ref().map_or(96, |d| (d.GetDpiForWindow)(window)) as i32;
         let view = shown(&*program);
-        let mut ui = Ui { program, view: view.clone(), window, controls: Vec::new(), font: 0, dpi, scroll: 0, events: VecDeque::new(), graphics: None, canvases: Default::default() };
+        let mut ui = Ui { program, view: view.clone(), window, live: active, controls: Vec::new(), font: 0, dpi, scroll: 0, events: VecDeque::new(), graphics: None, canvases: Default::default() };
         ui.make_font();
         ui.show(view, true);
         let first = ui.controls.iter().zip(&ui.view.nodes).find(|(c, n)| **c != 0 && !n.id.is_empty() && !n.off).map(|(c, _)| *c);
