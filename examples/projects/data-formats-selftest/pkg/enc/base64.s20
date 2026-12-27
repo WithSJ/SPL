@@ -1,0 +1,35 @@
+module base64
+#: Base64 (RFC 4648) of bytes [i64] or text; up to 49152 bytes.
+import c pkg/cut/cut.s20
+import u pkg/uni/uni.s20
+#: standard alphabet with = padding
+export encode [i64] -> text
+#: URL-safe alphabet (- _), no padding
+export encode_url [i64] -> text
+#: bytes; accepts both alphabets, whitespace, missing padding
+export decode text -> res [i64]
+#: UTF-8 text to Base64
+export of_text text -> text
+#: Base64 to UTF-8 text
+export to_text text -> res text
+std = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+b v i = if < i len v at v i 0
+triple v g = + * 65536 self.b v * 3 g + * 256 self.b v + * 3 g 1 self.b v + * 3 g 2
+div k = if == k 0 262144 if == k 1 4096 if == k 2 64 1
+six v i = % / self.triple v / i 4 self.div % i 4 64
+raw v abc = map vec.range 0 / + * len v 4 2 3 c.sub abc self.six v it 1
+pad n = c.sub "==" 0 % - 3 % n 3 3
+encode v = text.concat text.join self.raw v self.std "" self.pad len v
+encode_url v = text.join self.raw v self.safe ""
+val n = if and >= n 65 <= n 90 - n 65 if and >= n 97 <= n 122 - n 71 if and >= n 48 <= n 57 + n 4 if or == n 43 == n 45 62 if or == n 47 == n 95 63 -1
+ws n = or or == n 32 == n 9 or == n 10 == n 13
+trim v = res.match vec.slice v 0 - - len v self.eq_at v 1 self.eq_at v 2 it []
+eq_at v k = if and and >= len v k == at v - len v k 61 all vec.range - len v k len v == at v it 61 1 0
+quad v g = + + * 262144 self.b v * 4 g * 4096 self.b v + * 4 g 1 + * 64 self.b v + * 4 g 2 self.b v + * 4 g 3
+div8 k = if == k 0 65536 if == k 1 256 1
+bytes v = map vec.range 0 / * len v 3 4 % / self.quad v / it 3 self.div8 % it 3 256
+check v = if or == % len v 4 1 any v < it 0 res.err error.invalid_text res.ok self.bytes v
+decode s = self.check map self.trim keep u.codes s not self.ws it self.val it
+of_text s = self.encode u.enc s
+to_text s = res.match self.decode s res.ok u.dec it res.err it

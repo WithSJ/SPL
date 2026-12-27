@@ -1,0 +1,6 @@
+spl-package 1
+name cut
+version 0.1.0
+dialect spl20
+summary Slice text without traps: sub before after before_last after_last between strip unquote.
+file cut.s20

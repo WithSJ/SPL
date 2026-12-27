@@ -1,0 +1,6 @@
+spl-package 1
+name kv
+version 0.1.0
+dialect spl20
+summary flat key/value lists [k v ...]: val has keys values set count lines
+file kv.s20

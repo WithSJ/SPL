@@ -1,0 +1,40 @@
+
+AA==
+AP8=
++//+
+-_8
+4KSo4KSu4KS44KWN4KSk4KWH
+नमस्ते
+fbff
+fbff
+ERR
+ERR
+a%20b%2F%C3%A9~%26
+a b/é+%zz%
+q|a b|x|&|flag||e|
+a%20b=1%262&c=
+https|ex.org|8080|/a/b|x=1|top
+|||/a|b|
+http|h|||x=http://z/y|
+https://ex.org:8080/a/b?x=1#top
+00000000  48 65 6c 6c 6f 2c 20 77  c3 b6 72 6c 64 20 30 31  |Hello, w..rld 01|
+00000010  32 33 34 35 36 37 38 39                           |23456789|
+00000018
+48656c6c6f2c2077c3b6726c642030313233343536373839
+feffffff
+00000102
+020304
+00ff1a2b
+ERR
+RI.F
+true
+0000
+-2 5 3 -1 197121 515 -1
+8 14 6 48 15 13 3421780262 300286872
+₹
+none
+Hi😀
+233 8377
+c3a9f09f9880e282b9
+h�i�
+héllo नमस्ते 😀 ₹

@@ -1,0 +1,17 @@
+spl-package 1
+name config
+version 0.1.0
+dialect spl20
+summary Config and log text: .env, Java properties, logfmt, TOML, YAML.
+file env.s20
+file properties.s20
+file logfmt.s20
+file toml.s20
+file yaml.s20
+file flow.s20
+require strx 0.1.0
+require ascii 0.1.0
+require cut 0.1.0
+require kv 0.1.0
+require uni 0.1.0
+require json 0.2.0

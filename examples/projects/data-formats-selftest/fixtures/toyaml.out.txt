@@ -1,0 +1,33 @@
+name: "demo app"
+on:
+  - "push"
+  - "pull request"
+  -
+    a: 1
+    b:
+      - "x"
+      - 2
+url: "http://x.org/a#b"
+jobs:
+  build:
+    steps:
+      -
+        uses: "actions/checkout@v4"
+        with: {}
+      -
+        run: "echo hi\n  indented\n\ndone\n"
+        name: ">x"
+      -
+        k: "v"
+    empty: null
+  list:
+    - 1
+    -
+      - "a"
+      -
+        b: 2
+        c: 3
+    - "q: \"z\""
+  folded: "one two"
+time: "12h"
+nul: null

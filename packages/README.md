@@ -11,8 +11,20 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | sort | 0.2.0 | Sort and search `[i64]`: `asc desc uniq rev is_asc insert rank`. Stable merge sort for up to 65,536 items (0.1.0 used insertion). |
 | rand | 0.1.0 | Deterministic random numbers (Park-Miller): `seed next int unit states ints`. The state is the number; not for secrets. |
 | strx | 0.1.0 | Text helpers: `repeat pad_left pad_right replace find count upper lower reverse words lines capitalize` (case changes ASCII only). |
-| json | 0.1.0 | Build JSON text: `str num bool null arr obj strs nums`; `obj` takes `[key value ...]` with plain keys and rendered values. |
+| json | 0.2.0 | `json` (strict read to nodes, build), `jsonl`, `geojson`. 0.1.0 only builds JSON. |
 | stats | 0.2.0 | Statistics of `[i64]` with fixed-point results: `total low high mean median variance stddev` (population variance; `opt` when empty). |
+| cut | 0.1.0 | Slice text without traps: `sub drop before after before_last after_last between strip unquote only`. |
+| uni | 0.1.0 | Code points, UTF-8 bytes and text: `chr text codes enc dec`. |
+| bytes | 0.1.0 | `bytes` (hex, integers, search on `[i64]` bytes), `bits` (and/or/xor/shifts, CRC-32, Adler-32). |
+| config | 0.1.0 | `env properties logfmt toml yaml`. |
+| enc | 0.1.0 | `base64 url hexdump`. |
+
+Every package in one line each: `llms.txt`. Support level of every file format: `FORMATS.md`.
+
+JSON, YAML and TOML share one shape, the node list `[path raw path raw ...]` in
+document order. `path` is a JSON Pointer (`""` root, `/users/0/name`), `raw` is
+`{`, `[` or the scalar as JSON text. `json.val nodes path` gives a decoded value,
+and any reader combined with any builder converts between the three.
 
 Why fixed point: SPL20 `f64` has no literals, cannot be a record field and every
 operation returns `res f64`, so a vector type over `f64` is not expressible and

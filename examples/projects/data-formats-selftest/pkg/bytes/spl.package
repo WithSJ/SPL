@@ -1,0 +1,9 @@
+spl-package 1
+name bytes
+version 0.1.0
+dialect spl20
+summary Binary data as [i64] of 0..255: hex, integers, search; bit operations and checksums.
+file bytes.s20
+file bits.s20
+require ascii 0.1.0
+require uni 0.1.0

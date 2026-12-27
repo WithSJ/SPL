@@ -1,0 +1,6 @@
+["a","1","b","two words","c d","threefour","e","A\tx","empty",""]
+a=1
+b=two words
+c\ d=threefour
+e=A\tx
+empty=
