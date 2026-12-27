@@ -11,6 +11,7 @@ use crate::spl22_dict::DictOp;
 use std::fmt::Write;
 
 mod consume;
+mod cursor;
 use consume::Moves;
 
 /// SPL22 dictionary support, emitted only for modules checked with dictionaries.
@@ -154,7 +155,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         let borrowed_record_params:Vec<LocalId>=if borrow_record_calls{f.params.iter().filter(|p|noncopy_record(module,&p.ty)).map(|p|p.id).collect()}else{Vec::new()};
         // Public and private functions alike take dictionaries as &SplDict<T>.
         let dict_params:Vec<LocalId>=f.params.iter().filter(|p|is_dict(&p.ty)).map(|p|p.id).collect();
-        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params,borrowed_record_params,dict_params};
+        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params,borrowed_record_params,dict_params,cursors:Vec::new()};
         let params=f.params.iter().map(|p|format!("{}:{}",local(p.id),rtype(&p.ty,true))).collect::<Vec<_>>().join(",");
         let ret=rtype(&f.ret,false);let body=cx.expr(&f.body,false);
         if cx.borrowed_params.is_empty()&&cx.borrowed_record_params.is_empty(){
@@ -169,11 +170,12 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         }
     }
     if moves.is_some(){
-        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params:Vec::new(),borrowed_record_params:Vec::new(),dict_params:Vec::new()};
+        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params:Vec::new(),borrowed_record_params:Vec::new(),dict_params:Vec::new(),cursors:Vec::new()};
         // A variant may call further variants.
         let mut done=std::collections::BTreeSet::new();
         while let Some(func)=facts.pending(&done){output.push_str(&cx.consuming_function(func));done.insert(func);}
     }
+    if output.contains("SplCursor::new()"){output.push_str(cursor::RUNTIME);}
     if let Some(f)=module.funcs.iter().find(|f|f.name=="main"){
         let fmt=if matches!(f.ret,Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)|Type::Record{..}|Type::Option(_)|Type::Result(_)|Type::Error|Type::Dict(_)){"{:?}"}else{"{}"};
         if host{
@@ -236,6 +238,7 @@ fn noncopy_record(module:&CheckedModule,t:&Type)->bool{
     matches!(t,Type::Record{id,..} if !module.records[*id].is_copy())
 }
 
+#[derive(Clone)]
 struct Emit<'a>{module:&'a CheckedModule,source_map:Option<&'a [(usize,String)]>,optimize_owned_text:bool,borrow_owned_iteration:bool,fuse_split_count:bool,borrow_text_calls:bool,borrow_record_calls:bool,move_vec_state:bool,fuse_keep_count:bool,
     /// Refinement D when present.
     moves:Option<&'a Moves>,
@@ -247,7 +250,9 @@ struct Emit<'a>{module:&'a CheckedModule,source_map:Option<&'a [(usize,String)]>
     borrowed_record_params:Vec<LocalId>,
     /// Dictionary parameters of the current function, bound as &SplDict<T>.
     /// Every other dictionary local is an owned loop accumulator.
-    dict_params:Vec<LocalId>}
+    dict_params:Vec<LocalId>,
+    /// Text locals with a cursor `c_ID` in scope: see spl1d_emit/cursor.rs.
+    cursors:Vec<LocalId>}
 impl Emit<'_>{
     /// Only Copy scalars/records/sums may reuse an owned local without
     /// cloning. V16 Text records and their sum payloads are immutable owned
@@ -265,8 +270,8 @@ impl Emit<'_>{
     /// the body. Only read-only views are borrowed: owned uses clone/Copy.
     fn item_scope(&self,id:LocalId,borrow:bool)->Option<Self>{
         if !borrow{return None}
-        let mut borrowed_items=self.borrowed_items.clone();borrowed_items.push(id);
-        Some(Self{module:self.module,source_map:self.source_map,optimize_owned_text:self.optimize_owned_text,borrow_owned_iteration:self.borrow_owned_iteration,fuse_split_count:self.fuse_split_count,borrow_text_calls:self.borrow_text_calls,borrow_record_calls:self.borrow_record_calls,move_vec_state:self.move_vec_state,fuse_keep_count:self.fuse_keep_count,moves:self.moves,borrowed_items,borrowed_params:self.borrowed_params.clone(),borrowed_record_params:self.borrowed_record_params.clone(),dict_params:self.dict_params.clone()})
+        let mut cx=self.clone();cx.borrowed_items.push(id);
+        Some(cx)
     }
     fn borrow_item(&self,seq:&CheckedExpr)->bool{self.borrow_owned_iteration&&owned_seq(&seq.ty)}
     fn trap(&self,n:&CheckedExpr,kind:&str)->String{
@@ -309,6 +314,7 @@ impl Emit<'_>{
             return v
         }
         if borrow{return format!("&({})[..]",self.expr(n,false))}
+        if let Some((open,cx))=self.cursor_scope(n){return format!("{{{open}{}}}",cx.expr(n,false))}
         match &n.kind{
             Int(v)=>format!("({v}i64)"),Bool(v)=>v.to_string(),
             Text(v)=>format!("{v:?}.to_owned()"),
@@ -578,6 +584,14 @@ impl Emit<'_>{
         use TextOp as X;
         let v=|i:usize|self.expr(&args[i],false);
         let r=|i:usize|self.text_ref(&args[i]);
+        if let Some(c)=args.first().and_then(|text|self.cursor(text)){
+            match op{
+                X::Len=>return format!("{c}.len({})",r(0)),
+                X::At=>return format!("{c}.at({},{})",r(0),v(1)),
+                X::Slice=>return format!("{c}.slice({},{},{})",r(0),v(1),v(2)),
+                _=>{}
+            }
+        }
         match op{
             X::Concat=>format!("{{let mut l={};let r:&str={};l.push_str(r);l}}",v(0),r(1)),
             // On supported Rust hosts String length is bounded by isize::MAX;
