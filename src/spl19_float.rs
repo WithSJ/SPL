@@ -65,6 +65,8 @@ pub enum FloatOp {
     // SPL23: text of a value, and a template filled from a list.
     TextOf,
     TextFmt,
+    // SPL23: a GLSL function for every index, on the graphics card.
+    GlMap,
 }
 
 /// Resolved source name to operation.
@@ -121,6 +123,7 @@ impl FloatOp {
             | FloatOp::Fixed
             | FloatOp::Trace
             | FloatOp::TextFmt => 2,
+            FloatOp::GlMap => 3,
         }
     }
 
@@ -174,6 +177,7 @@ impl FloatOp {
             FloatOp::Trace => "debugop23_trace",
             FloatOp::TextOf => "textop23_of",
             FloatOp::TextFmt => "textop23_fmt",
+            FloatOp::GlMap => "glop23_map",
         }
     }
 }
@@ -240,6 +244,7 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("debug.trace", FloatOp::Trace),
         ("text.of", FloatOp::TextOf),
         ("text.fmt", FloatOp::TextFmt),
+        ("gl.map", FloatOp::GlMap),
     ]);
     table
 }

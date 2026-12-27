@@ -85,7 +85,8 @@ widgets, 32 levels.
 
 Code from SPL source stays safe Rust. Calling the system's widget library needs
 `unsafe` Rust, which is confined to two fixed runtime modules (`dl` and `native`
-in `src/gui_runtime`) that only window programs contain; every other program
-keeps `#![forbid(unsafe_code)]`. The libraries are opened when the window is, so
+in `src/gui_runtime`) that only window programs contain, and one more for
+`gl.map` (`src/gl_runtime`); every other program keeps `#![forbid(unsafe_code)]`. The libraries are opened when the window is, so
 building and replaying need no GTK. On Linux a window needs `libgtk-3.so.0`
-(package `libgtk-3-0` or `gtk3`) and a display.
+(package `libgtk-3-0` or `gtk3`) and a display. On macOS programs build and
+replay, but no window opens yet.
