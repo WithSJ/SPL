@@ -14,6 +14,7 @@ const USAGE: &str = "\
 usage: spl check   FILE.spl
        spl expand  FILE.spl [-o OUT.rs]
        spl compile FILE.spl [-o OUT.exe]
+       spl fmt [--check] [FILE...]
        spl --help | --version
 ";
 
@@ -21,13 +22,15 @@ usage: spl check   FILE.spl
 const STACK_BYTES: usize = 64 << 20;
 
 /// Why a command did not succeed.
-enum Failure {
+pub(crate) enum Failure {
     /// The program is not valid. Holds the whole diagnostic line.
     Rejected(String),
     /// Bad usage, or a path outside the policy.
     Refused(String),
     /// Input, output or `rustc` failed.
     Failed(String),
+    /// Changes on stdout and any parse errors on stderr.
+    Format(String, String),
 }
 
 /// Runs the compiler on a thread of its own, because the main thread's stack size
@@ -39,18 +42,23 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
         Ok(Err(_)) => Err(Failure::Failed("internal error".to_owned())),
         Err(e) => Err(Failure::Failed(format!("cannot start a thread: {e}"))),
     };
-    let result = result.and_then(|text| {
-        let mut out = io::stdout();
-        let written = out.write_all(text.as_bytes()).and_then(|()| out.flush());
-        written.map_err(|e| Failure::Failed(format!("cannot write to stdout: {e}")))
-    });
-    let (status, message) = match result {
-        Ok(()) => return ExitCode::SUCCESS,
-        Err(Failure::Rejected(line)) => (1, line),
-        Err(Failure::Refused(message)) => (2, format!("spl: {message}")),
-        Err(Failure::Failed(message)) => (3, format!("spl: {message}")),
+    let (text, status, message) = match result {
+        Ok(text) => (text, 0, String::new()),
+        Err(Failure::Format(changes, errors)) => (changes, 1, errors),
+        Err(Failure::Rejected(line)) => (String::new(), 1, line),
+        Err(Failure::Refused(message)) => (String::new(), 2, format!("spl: {message}")),
+        Err(Failure::Failed(message)) => (String::new(), 3, format!("spl: {message}")),
     };
-    let _ = writeln!(io::stderr(), "{}", message.trim_end());
+    if !text.is_empty() {
+        let mut out = io::stdout();
+        if let Err(e) = out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+            let _ = writeln!(io::stderr(), "spl: cannot write to stdout: {e}");
+            return ExitCode::from(3);
+        }
+    }
+    if !message.is_empty() {
+        let _ = writeln!(io::stderr(), "{}", message.trim_end());
+    }
     ExitCode::from(status)
 }
 
@@ -62,6 +70,9 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
     let args = args.map_err(|_| Failure::Refused("arguments must be Unicode".to_owned()))?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
 
+    if let ["fmt", rest @ ..] = args.as_slice() {
+        return crate::formatter::run(rest);
+    }
     if let ["--refine","project",rest @ ..] = args.as_slice() {
         return run_project_tool(rest,true);
     }
@@ -368,8 +379,17 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
 
 
 const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project --help | --version\n";
+pub(crate) fn read_manifest(root:&Root,manifest_file:&str)->Result<crate::spl12_manifest::Manifest,Failure>{
+    if !manifest_file.ends_with(".project") {return Err(Failure::Refused("manifest must end in .project".into()));}
+    let path=root.fixture(manifest_file).map_err(Failure::Refused)?;
+    let mut bytes=Vec::new();
+    File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).map_err(|e|Failure::Failed(format!("cannot read manifest: {e}")))?;
+    let source=std::str::from_utf8(&bytes).map_err(|_|Failure::Rejected(format!("{manifest_file}:1: invalid UTF-8")))?;
+    crate::spl12_manifest::parse(source).map_err(|e|Failure::Rejected(format!("{manifest_file}:{}: {}",e.line,e.message)))
+}
+
 fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
-    use crate::{spl12_manifest,spl12_runner};
+    use crate::spl12_runner;
     let (command,manifest_file)=match args{
         ["--help"]=>return Ok(PROJECT_TOOL_USAGE.into()),
         ["--version"]=>return Ok("SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21/spl22/spl23)\n".into()),
@@ -378,12 +398,7 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
         _=>return Err(Failure::Refused(PROJECT_TOOL_USAGE.into())),
     };
     let root=Root::current().map_err(Failure::Failed)?;
-    if !manifest_file.ends_with(".project") {return Err(Failure::Refused("manifest must end in .project".into()));}
-    let path=root.fixture(manifest_file).map_err(Failure::Refused)?;
-    let mut bytes=Vec::new();
-    File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).map_err(|e|Failure::Failed(format!("cannot read manifest: {e}")))?;
-    let source=std::str::from_utf8(&bytes).map_err(|_|Failure::Rejected(format!("{manifest_file}:1: invalid UTF-8")))?;
-    let manifest=spl12_manifest::parse(source).map_err(|e|Failure::Rejected(format!("{manifest_file}:{}: {}",e.line,e.message)))?;
+    let manifest=read_manifest(&root,manifest_file)?;
     if refined&&!matches!(manifest.dialect.as_str(),"spl20"|"spl21"|"spl22"|"spl23"){return Err(Failure::Refused("--refine project requires dialect spl20, spl21, spl22 or spl23".into()));}
     root.fixture(&manifest.entry).map_err(Failure::Refused)?;
     // The generated build area must never double as test inputs/expected fixtures.

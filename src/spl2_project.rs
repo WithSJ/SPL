@@ -18,8 +18,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const MAX_MODULES: usize = 32;
-const MAX_MODULE_BYTES: usize = 128 * 1024;
-const MAX_PROJECT_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_MODULE_BYTES: usize = 128 * 1024;
+pub(crate) const MAX_PROJECT_BYTES: usize = 1024 * 1024;
 /// Functions in a linked project: 32 modules of at most 128 (the parser's per-module limit).
 const MAX_FUNCS: usize = MAX_MODULES * 128;
 
@@ -52,23 +52,36 @@ fn display_path(path: &Path) -> String {
 struct Export { sig: Signature, span: Span }
 #[derive(Debug)]
 struct Import { alias: String, path: String, span: Span }
-struct Source { name: String, path: String, body: String, lines: usize, imports: Vec<Import>, exports: BTreeMap<String, Export>, raw_exports: Vec<(String,Span,Option<Vec<usize>>)>, records: Vec<(RecordSchema,Span)>, public_records: BTreeSet<String> }
+struct Source { raw: String, name: String, path: String, body: String, lines: usize, imports: Vec<Import>, exports: BTreeMap<String, Export>, raw_exports: Vec<(String,Span,Option<Vec<usize>>)>, records: Vec<(RecordSchema,Span)>, public_records: BTreeSet<String> }
 struct Unit { source: Source, edges: BTreeMap<String, usize> }
 
-fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, adt_enabled:bool, text_enabled:bool, vec_enabled:bool, control_enabled:bool, optimized_enabled:bool, scoped_enabled:bool, borrowed_enabled:bool, host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool,spl23:bool) -> Result<(PathBuf, Source, usize), ProjectError> {
+fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(PathBuf, Source), ProjectError> {
+    let records_enabled = version >= 3;
+    let adt_enabled = version >= 4;
+    let text_enabled = version >= 5;
+    let vec_enabled = version >= 6;
+    let control_enabled = version >= 7;
+    let scoped_enabled = version >= 9;
+    let text_fields_enabled = version >= 16;
+    let float_enabled = version >= 19;
+    let compact_enabled = version == 21;
+    let dict_enabled = version >= 22;
+    let spl23 = version == 23;
+    let extension = format!("s{version}");
     // SPL23 is a superset of SPL20 and SPL22 (apart from the new word `let`), so
     // an SPL23 project may import .s20 and .s22 modules, such as SPM packages.
     let older=spl23&&imported&&[".s20",".s22"].iter().any(|e|path.ends_with(e));
     let find=if imported {Root::imported_source} else {Root::source_with_extension};
-    let relative = find(root, path, if older {&path[path.len()-3..]} else if spl23 {"s23"} else if dict_enabled {"s22"} else if compact_enabled {"s21"} else if float_vec_enabled {"s20"} else if float_enabled {"s19"} else if borrowed_calls_enabled {"s18"} else if fused_count_enabled {"s17"} else if text_fields_enabled {"s16"} else if vector_payload_enabled {"s15"} else if native_text_enabled {"s14"} else if host_enabled {"s11"} else if borrowed_enabled {"s10"} else if scoped_enabled {"s9"} else if optimized_enabled {"s8"} else if control_enabled {"s7"} else if vec_enabled {"s6"} else if text_enabled {"s5"} else if adt_enabled {"s4"} else if records_enabled {"s3"} else {"s2"}).map_err(|m|error(path,at(1),if imported {import_failure(m)} else {m}))?;
+    let ext = if older { &path[path.len()-3..] } else { &extension };
+    let relative = find(root, path, ext).map_err(|m|error(path,at(1),if imported {import_failure(m)} else {m}))?;
     let shown = display_path(&relative);
     let identity = fs::canonicalize(&relative).map_err(|e|error(&shown,at(1),format!("cannot canonicalize source: {e}")))?;
     let mut bytes=Vec::new();
     File::open(&relative).and_then(|f|f.take(MAX_MODULE_BYTES as u64+1).read_to_end(&mut bytes))
         .map_err(|e|error(&shown,at(1),format!("cannot read source: {e}")))?;
     if bytes.len()>MAX_MODULE_BYTES { return Err(error(&shown,at(1),"module source too large")); }
-    let source=std::str::from_utf8(&bytes).map_err(|_|error(&shown,at(1),"invalid UTF-8"))?;
-    let source=source.strip_prefix('\u{feff}').unwrap_or(source);
+    let raw=String::from_utf8(bytes).map_err(|_|error(&shown,at(1),"invalid UTF-8"))?;
+    let source=raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     // The module metadata has a single canonical line convention. The original R2
     // lexer remains unchanged; this dialect accepts LF and CRLF source lines.
     if source.replace("\r\n", "").contains('\r') || source.chars().any(|c|matches!(c,'\u{b}'|'\u{c}'|'\u{1c}'..='\u{1e}'|'\u{85}'|'\u{2028}'|'\u{2029}')) {
@@ -96,8 +109,8 @@ fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, a
                 name=Some(n.to_owned());body.push('\n');
             }
             Some("import")=>{
-                let expected=if spl23{"expected import ALIAS PATH.s23"}else if dict_enabled{"expected import ALIAS PATH.s22"}else if compact_enabled{"expected import ALIAS PATH[.s21]"}else if float_vec_enabled{"expected import ALIAS PATH.s20"}else if float_enabled{"expected import ALIAS PATH.s19"}else if borrowed_calls_enabled{"expected import ALIAS PATH.s18"}else if fused_count_enabled{"expected import ALIAS PATH.s17"}else if text_fields_enabled{"expected import ALIAS PATH.s16"}else if vector_payload_enabled{"expected import ALIAS PATH.s15"}else if native_text_enabled{"expected import ALIAS PATH.s14"}else if host_enabled{"expected import ALIAS PATH.s11"}else if borrowed_enabled{"expected import ALIAS PATH.s10"}else if scoped_enabled{"expected import ALIAS PATH.s9"}else if optimized_enabled{"expected import ALIAS PATH.s8"}else if control_enabled{"expected import ALIAS PATH.s7"}else if vec_enabled{"expected import ALIAS PATH.s6"}else if text_enabled{"expected import ALIAS PATH.s5"}else if adt_enabled{"expected import ALIAS PATH.s4"}else if records_enabled{"expected import ALIAS PATH.s3"}else{"expected import ALIAS PATH.s2"};
-                let alias=words.next().filter(|n|plain_alias(n)).ok_or_else(||error(&shown,span,expected))?;
+                let expected=if compact_enabled{"expected import ALIAS PATH[.s21]".to_owned()}else{format!("expected import ALIAS PATH.{extension}")};
+                let alias=words.next().filter(|n|plain_alias(n)).ok_or_else(||error(&shown,span,&expected))?;
                 let path=words.next().ok_or_else(||error(&shown,span,expected))?;
                 if words.next().is_some(){return Err(error(&shown,span,"import paths must be unquoted project-relative names"))}
                 if (adt_enabled && matches!(alias,"opt"|"res"|"error"|"try")) || (text_enabled && alias=="text") || (vec_enabled && alias=="vec") || (control_enabled && alias=="loop") || (scoped_enabled && alias=="self") || (float_enabled && alias=="float") || (dict_enabled && alias=="dict"){return Err(error(&shown,span,if vec_enabled{"reserved intrinsic namespace"}else{"reserved structured-error namespace"}))}
@@ -135,17 +148,29 @@ fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, a
         }
     }
     let name=name.ok_or_else(||error(&shown,at(1),"missing module declaration"))?;
-    Ok((identity,Source{name,path:shown,body,lines:lines.max(1),imports,exports,raw_exports,records,public_records},bytes.len()))
+    Ok((identity,Source{raw,name,path:shown,body,lines:lines.max(1),imports,exports,raw_exports,records,public_records}))
 }
 
-struct Loader<'a>{root:&'a Root, units:Vec<Unit>, by_path:BTreeMap<PathBuf,usize>, names:BTreeMap<String,usize>, active:BTreeSet<PathBuf>, total:usize, records_enabled:bool, adt_enabled:bool, text_enabled:bool, vec_enabled:bool, control_enabled:bool, optimized_enabled:bool, scoped_enabled:bool, borrowed_enabled:bool, host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool,spl23:bool}
-impl Loader<'_>{
+struct Loader<'a> {
+    root: &'a Root,
+    version: u8,
+    units: Vec<Unit>,
+    by_path: BTreeMap<PathBuf,usize>,
+    names: BTreeMap<String,usize>,
+    active: BTreeSet<PathBuf>,
+    total: usize,
+}
+impl<'a> Loader<'a> {
+    fn new(root: &'a Root, version: u8) -> Self {
+        Self { root, version, units:Vec::new(), by_path:BTreeMap::new(), names:BTreeMap::new(), active:BTreeSet::new(), total:0 }
+    }
     fn visit(&mut self, path:&str)->Result<usize,ProjectError>{
         // Resolve and validate again through Root before reading; canonical path
         // identity handles duplicate spelling/case on the host filesystem.
         // The entry is always the first unit, so any later visit is an import.
         let imported=!self.units.is_empty();
-        let (identity,source,size)=read_source(self.root,path,imported,self.records_enabled,self.adt_enabled,self.text_enabled,self.vec_enabled,self.control_enabled,self.optimized_enabled,self.scoped_enabled,self.borrowed_enabled,self.host_enabled,self.native_text_enabled,self.vector_payload_enabled,self.text_fields_enabled,self.fused_count_enabled,self.borrowed_calls_enabled,self.float_enabled,self.float_vec_enabled,self.compact_enabled,self.dict_enabled,self.spl23)?;
+        let (identity,source)=read_source(self.root,path,imported,self.version)?;
+        let size=source.raw.len();
         if self.active.contains(&identity){return Err(error(&source.path,at(1),"import cycle"))}
         if let Some(&index)=self.by_path.get(&identity){return Ok(index)}
         if self.units.len()>=MAX_MODULES{return Err(error(&source.path,at(1),"too many project modules"))}
@@ -324,33 +349,55 @@ fn rename_all(e:&mut Expr,renamed:&BTreeMap<String,String>){
 fn shift_cols(e:&mut Expr,by:usize){ e.span.col=settle(e.span.col)+by; for c in children(e){shift_cols(c,by)} }
 fn settle_cols(e:&mut Expr){ e.span.col=settle(e.span.col); for c in children(e){settle_cols(c)} }
 
-pub fn load(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_records(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_adt(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_control(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_optimized(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_scoped(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_borrowed(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false,false)}
-pub fn load_host(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false,false)}
-pub fn load_native_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false,false)}
-pub fn load_vector_payload(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false,false)}
-pub fn load_text_fields(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false)}
-pub fn load_fused_count(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false,false)}
-pub fn load_borrowed_calls(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false,false)}
-pub fn load_float(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false)}
-pub fn load_float_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false)}
-pub fn load_compact(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false)}
-pub fn load_dict(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true)}
-/// SPL23: SPL22 plus `let` expressions, with `.s23` sources.
-pub fn load_spl23(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal_ext(root,entry,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true,true)}
-fn load_internal(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool)->Result<Project,ProjectError>{
-    load_internal_ext(root,entry,records_enabled,adt_enabled,text_enabled,vec_enabled,control_enabled,optimized_enabled,scoped_enabled,borrowed_enabled,host_enabled,native_text_enabled,vector_payload_enabled,text_fields_enabled,fused_count_enabled,borrowed_calls_enabled,float_enabled,float_vec_enabled,compact_enabled,dict_enabled,false)
-}
-fn load_internal_ext(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,dict_enabled:bool,spl23:bool)->Result<Project,ProjectError>{
-    let mut loader=Loader{root,units:Vec::new(),by_path:BTreeMap::new(),names:BTreeMap::new(),active:BTreeSet::new(),total:0,records_enabled,adt_enabled,text_enabled,vec_enabled,control_enabled,optimized_enabled,scoped_enabled,borrowed_enabled,host_enabled,native_text_enabled,vector_payload_enabled,text_fields_enabled,fused_count_enabled,borrowed_calls_enabled,float_enabled,float_vec_enabled,compact_enabled,dict_enabled,spl23};
+pub fn load(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,2)}
+pub fn load_records(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,3)}
+pub fn load_adt(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,4)}
+pub fn load_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,5)}
+pub fn load_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,6)}
+pub fn load_control(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,7)}
+pub fn load_optimized(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,8)}
+pub fn load_scoped(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,9)}
+pub fn load_borrowed(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,10)}
+pub fn load_host(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,11)}
+pub fn load_native_text(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,14)}
+pub fn load_vector_payload(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,15)}
+pub fn load_text_fields(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,16)}
+pub fn load_fused_count(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,17)}
+pub fn load_borrowed_calls(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,18)}
+pub fn load_float(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,19)}
+pub fn load_float_vec(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,20)}
+pub fn load_compact(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,21)}
+pub fn load_dict(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,22)}
+pub fn load_spl23(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,23)}
+
+fn load_internal(root:&Root,entry:&str,version:u8)->Result<Project,ProjectError>{
+    let mut loader = Loader::new(root, version);
     loader.visit(entry)?;
+    link(&mut loader)
+}
+
+pub(crate) fn format_sources(root:&Root,entry:&str,version:u8)->Result<Vec<(String,String)>,ProjectError>{
+    let mut loader = Loader::new(root, version);
+    loader.visit(entry)?;
+    // Prefix calls need the arities of imports, record operations and built-ins.
+    link(&mut loader)?;
+    Ok(loader.units.into_iter().map(|u| (u.source.path, u.source.raw)).collect())
+}
+
+fn link(loader: &mut Loader<'_>) -> Result<Project, ProjectError> {
+    let version = loader.version;
+    let records_enabled = version >= 3;
+    let adt_enabled = version >= 4;
+    let text_enabled = version >= 5;
+    let vec_enabled = version >= 6;
+    let control_enabled = version >= 7;
+    let scoped_enabled = version >= 9;
+    let native_text_enabled = version >= 14;
+    let vector_payload_enabled = version >= 15;
+    let float_enabled = version >= 19;
+    let float_vec_enabled = version >= 20;
+    let dict_enabled = version >= 22;
+    let spl23 = version == 23;
     let root_name=loader.units[0].source.name.clone();
     let mut records=Vec::new();let mut record_ids=vec![BTreeMap::<String,usize>::new();loader.units.len()];
     for (index,unit) in loader.units.iter().enumerate(){

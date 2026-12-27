@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{ErrorKind, Write as _};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -215,30 +215,8 @@ fn check_size(path: &Path, text: &str) -> R<()> {
     Ok(())
 }
 
-/// Replaces a file in one step: after a failure it is either old or new. The
-/// file keeps its permissions; no other file is touched.
 fn replace(path: &Path, bytes: &[u8]) -> R<()> {
-    let mut serial = 0;
-    let (temporary, mut file) = loop {
-        let mut name = path.file_name().unwrap_or_default().to_owned();
-        name.push(format!(".spm-{}-{serial}", std::process::id()));
-        let temporary = path.with_file_name(name);
-        match fs::OpenOptions::new().write(true).create_new(true).open(&temporary) {
-            Ok(file) => break (temporary, file),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists && serial < 100 => serial += 1,
-            Err(e) => return Err(io_fail("write", path, e)),
-        }
-    };
-    let kept = match fs::metadata(path) {
-        Ok(old) => fs::set_permissions(&temporary, old.permissions()),
-        Err(_) => Ok(()),
-    };
-    let written = kept.and_then(|()| file.write_all(bytes));
-    drop(file);
-    written.and_then(|()| fs::rename(&temporary, path)).map_err(|e| {
-        let _ = fs::remove_file(&temporary);
-        io_fail("write", path, e)
-    })
+    crate::paths::replace(path, bytes).map_err(|e| io_fail("write", path, e))
 }
 
 /// Like `exists`, for a project file: no directory on the way may be a link or,

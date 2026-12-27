@@ -69,6 +69,16 @@ root, src/main.s20 imports src/helper.s20 with import h src/helper.s20, never
 import h helper.s20. Project operations read the manifest dialect. Both
 V20 and optional V21 documentation fixture projects passed 1/1 native tests.
 
+### Formatting
+
+Run `spl fmt src/main.s23 src/helper.s23` to format named files in place
+(`.s2` through `.s23`, including compact SPL21). Run `spl fmt` from the project
+root to format the `spl.project` entry and its imports, skipping installed
+packages under `pkg/`. Imports must resolve from the current directory.
+`spl fmt --check [FILE...]` writes nothing and prints `would change PATH` for
+each file that needs formatting. It exits 1 for changes or syntax errors and
+0 when clean.
+
 ## Source build and verification
 
 With required local Windows GNU toolchain installed:

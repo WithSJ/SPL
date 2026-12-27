@@ -72,7 +72,7 @@ What is weak:
 - Compiling needs a Rust toolchain on the user's machine (0.44 s and 145 MB per
   compile). An interpreter mode (`spl run`) would give instant results with no
   Rust, and native builds would stay for speed.
-- No formatter, language server or REPL.
+- No language server or REPL.
 - CI covers Linux and Windows x86-64 only; macOS and ARM are untested.
 - SPM is offline with exact versions; packages are SPL20, so they cannot use
   generics, floats or nested lists yet.
@@ -100,7 +100,7 @@ What is weak:
 
 9. One spec: `SPEC.md` for SPL23 as "the language", older specs moved to
    `reference/`. The AI skill stays one short file plus references.
-10. **PC, in progress:** formatter (`spl fmt`), then a small language server.
+10. **Formatter done** (`spl fmt`, `spl fmt --check`). A small language server is next.
 11. **PC, in progress:** interpreter mode `spl run` (no Rust needed).
 12. Move SPM packages to SPL23 and merge type-specific copies into generic ones.
 
