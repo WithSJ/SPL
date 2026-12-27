@@ -6,6 +6,8 @@
   files, run programs and send HTTP requests, each only where `--allow` on the command
   line permits it. The functions stay pure, and `--input replies.txt` tests a program
   without side effects. See docs/JOBS.md.
+- Export signatures accept dictionaries of lists, such as `dict [i64]`, which already
+  worked inside a module.
 - Window programs: an SPL23 root module with `init`, `view` and `update` instead of
   `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
   builds the view, `--input events.txt` replays events without a window for project

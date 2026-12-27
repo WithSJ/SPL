@@ -260,7 +260,8 @@ impl Types {
             }
             Type::Dict(x)=>{
                 if !self.allow_dict{return Err(err(at,"dictionary type requires SPL22"))}
-                if !matches!(x.as_ref(),Type::I64|Type::Bool|Type::F64|Type::Text|Type::Record{..}){
+                let list=self.allow_nested&&matches!(x.as_ref(),Type::Seq(_)|Type::OwnedSeq(_));
+                if !list&&!matches!(x.as_ref(),Type::I64|Type::Bool|Type::F64|Type::Text|Type::Record{..}){
                     return Err(err(at,"dictionary value must be scalar, f64, text or nominal record"))
                 }
                 let value=self.declared_type(x,at)?;self.add(Shape::Dict(value))

@@ -80,9 +80,10 @@ impl<'a> Reader<'a,'_>{
         if self.float&&self.peek().is_some_and(|t|t.text=="f64"){self.next();return Ok(Type::F64)}
         if self.vec_payload&&self.peek().is_some_and(|t|t.text=="["){self.sequence_type()}else{self.flat_type()}
     }
-    /// The value type after `dict`; flat, so never the widened payload parser.
+    /// The value type after `dict`; flat, or a list in SPL23, never a sum.
     fn dict_value_type(&mut self)->Result<Type,Diagnostic>{
         if self.float_vec&&self.peek().is_some_and(|t|t.text=="f64"){self.next();return Ok(Type::F64)}
+        if self.nested>0&&self.peek().is_some_and(|t|t.text=="["){return self.sequence_type()}
         self.flat_type().map_err(|e|error(e.span,"dictionary value must be scalar, f64, text or visible nominal record"))
     }
     fn sequence_type(&mut self)->Result<Type,Diagnostic>{
