@@ -4,8 +4,11 @@
 use crate::{paths::Root,spl12_manifest::Case};
 use std::fs::{self,File};
 use std::io::{self,Read};
+use std::path::Path;
 use std::process::{Child,Command,ExitStatus,Stdio};
+use std::sync::atomic::{AtomicBool,AtomicUsize,Ordering};
 use std::sync::mpsc::{self,Sender,TryRecvError};
+use std::sync::OnceLock;
 use std::thread::{self,JoinHandle};
 use std::time::{Duration,Instant};
 
@@ -15,6 +18,8 @@ const STDERR_LIMIT:usize=INPUT_LIMIT;
 const EXPECTED_TOTAL_LIMIT:usize=16*INPUT_LIMIT;
 const CASE_LIMIT:usize=32;
 const TEST_TIMEOUT:Duration=Duration::from_secs(30);
+/// Cases are independent processes; a few at a time keep the machine usable.
+const WORKERS:usize=4;
 
 pub struct PreparedCase {
     name:String,
@@ -100,7 +105,7 @@ pub fn preflight_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result
     #[cfg(windows)]{
         use std::os::windows::ffi::OsStrExt;
         const LIMIT:usize=32767;
-        let path=root.fixture(executable)?;
+        let path=root.confined(executable)?;
         let path=fs::canonicalize(path).map_err(|e|format!("cannot resolve reserved executable: {}",e.kind()))?;
         // The executable token is always quoted; include terminal NUL.
         let base=path.as_os_str().encode_wide().count()+3;
@@ -120,34 +125,59 @@ pub fn preflight_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result
 /// supply a different executable or shell. Expected output comparisons are
 /// binary exact, and mismatches disclose sizes/offsets but not fixture content.
 pub fn run_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result<String,String>{
-    let path=root.fixture(executable)?;
+    let path=root.confined(executable)?;
     let executable=fs::canonicalize(path).map_err(|e|format!("cannot resolve built executable: {}",e.kind()))?;
     let cwd=std::env::current_dir().map_err(|e|format!("cannot resolve project directory: {}",e.kind()))?;
+    let results:Vec<OnceLock<Result<Vec<String>,String>>>=cases.iter().map(|_|OnceLock::new()).collect();
+    let next=AtomicUsize::new(0);
+    let stop=AtomicBool::new(false);
+    let workers=thread::available_parallelism().map_or(1,|n|n.get()).min(WORKERS).min(cases.len());
+    let work=||while !stop.load(Ordering::Relaxed){
+        let i=next.fetch_add(1,Ordering::Relaxed);
+        let Some(case)=cases.get(i) else{break};
+        let result=run_case(case,&executable,&cwd);
+        if result.is_err(){stop.store(true,Ordering::Relaxed)}
+        let _=results[i].set(result);
+    };
+    thread::scope(|scope|{
+        // This thread works too, so a helper that cannot start is no failure.
+        for _ in 1..workers{let _=thread::Builder::new().spawn_scoped(scope,work);}
+        work();
+    });
+    // Report in manifest order, up to the first case that could not be run.
     let mut report=String::new();
     let mut passed=0usize;
-    for c in cases{
-        let mut command=Command::new(&executable);
-        command.current_dir(&cwd);
-        if let Some(input)=&c.input{command.arg("--input").arg(input);}
-        command.arg("--").args(&c.args);
-        let captured=run_command(command,TEST_TIMEOUT,STDOUT_LIMIT.max(c.stdout.len()+1),STDERR_LIMIT.max(c.stderr.len()+1))
-            .map_err(|e|format!("{report}ERROR {}: {e}",c.name))?;
-        let mut diffs=Vec::new();
-        if captured.status.code()!=Some(i32::from(c.exit)){
-            let actual=captured.status.code().map(|n|n.to_string()).unwrap_or_else(||"no exit code".into());
-            diffs.push(format!("exit expected {}, actual {actual}",c.exit));
-        }
-        if let Some(diff)=difference("stdout",&c.stdout,&captured.stdout){diffs.push(diff)}
-        if let Some(diff)=difference("stderr",&c.stderr,&captured.stderr){diffs.push(diff)}
-        if diffs.is_empty(){
-            report.push_str(&format!("PASS {}\n",c.name));
-            passed+=1;
-        }else{
-            report.push_str(&format!("FAIL {}: {}\n",c.name,diffs.join("; ")));
+    for (c,result) in cases.iter().zip(results){
+        match result.into_inner(){
+            Some(Ok(diffs)) if diffs.is_empty()=>{
+                report.push_str(&format!("PASS {}\n",c.name));
+                passed+=1;
+            }
+            Some(Ok(diffs))=>report.push_str(&format!("FAIL {}: {}\n",c.name,diffs.join("; "))),
+            Some(Err(e))=>return Err(format!("{report}ERROR {}: {e}",c.name)),
+            // Cases are taken in order, so an earlier one has an error.
+            None=>return Err(format!("{report}ERROR {}: not run",c.name)),
         }
     }
     report.push_str(&format!("{passed}/{} cases passed\n",cases.len()));
     if passed==cases.len(){Ok(report)}else{Err(report)}
+}
+
+/// What differs from the expected result.
+fn run_case(c:&PreparedCase,executable:&Path,cwd:&Path)->Result<Vec<String>,String>{
+    let mut command=Command::new(executable);
+    command.current_dir(cwd);
+    if let Some(input)=&c.input{command.arg("--input").arg(input);}
+    command.arg("--").args(&c.args);
+    let captured=run_command(command,TEST_TIMEOUT,STDOUT_LIMIT.max(c.stdout.len()+1),STDERR_LIMIT.max(c.stderr.len()+1))?;
+    let mut diffs=Vec::new();
+    if captured.status.code()!=Some(i32::from(c.exit)){
+        let actual=captured.status.code().map(|n|n.to_string()).unwrap_or_else(||"no exit code".into());
+        diffs.push(format!("exit expected {}, actual {actual}",c.exit));
+    }
+    if let Some(diff)=difference("stdout",&c.stdout,&captured.stdout){diffs.push(diff)}
+    if let Some(diff)=difference("stderr",&c.stderr,&captured.stderr){diffs.push(diff)}
+    Ok(diffs)
 }
 
 fn difference(label:&str,expected:&[u8],actual:&[u8])->Option<String>{

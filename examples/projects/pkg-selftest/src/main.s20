@@ -16,7 +16,10 @@ img = text.join [p.header 2 1 text.from_i64 p.byte 5000 text.from_i64 p.byte -1 
 v = [5 -2 9 5 0 -2 7]
 nums xs = text.join map xs text.from_i64 it " "
 oi o = opt.match o f.text it "none"
-sorts = text.join [self.nums so.asc self.v self.nums so.desc self.v self.nums so.uniq self.v self.nums so.rev self.v text.from_bool so.is_asc self.v text.from_bool so.is_asc so.asc self.v self.nums so.insert [1 3 5] 4 text.from_i64 so.rank self.v 5 self.nums so.asc []] "\n"
+# The sorted copy is ascending and holds the same items.
+same xs = self.kept xs so.asc xs
+kept xs ys = and and so.is_asc ys == sum xs sum ys and == len xs len ys all xs == so.rank xs it so.rank ys it
+sorts = text.join [self.nums so.asc self.v self.nums so.desc self.v self.nums so.uniq self.v self.nums so.rev self.v text.from_bool so.is_asc self.v text.from_bool so.is_asc so.asc self.v self.nums so.insert [1 3 5] 4 text.from_i64 so.rank self.v 5 self.nums so.asc [] text.from_bool all vec.range 0 70 self.same r.ints 7 it -9 9 text.from_bool self.same r.ints 5 3000 -1000000 1000000] "\n"
 rands = text.join [text.from_i64 r.seed 0 text.from_i64 r.seed -1 text.from_i64 r.seed 2147483646 text.from_i64 r.next 1 text.from_i64 r.next r.next 1 self.nums r.states 1 3 self.nums r.ints 42 8 1 6 f.text r.unit 2147483646] "\n"
 strs = text.join [x.repeat "ab" 3 x.repeat "x" -1 x.pad_left "7" 3 "0" x.pad_right "ab" 4 "." x.pad_left "toolong" 3 " " x.replace "a-b-c" "-" "+" text.from_i64 x.find "hello" "l" text.from_i64 x.find "hello" "z" text.from_i64 x.count "banana" "an" x.upper "Hi, Zoë!" x.lower "ABC def" x.reverse "abc" text.join x.words "  two\twords\n " "|" text.join x.lines "a\r\nb\nc" "|" x.capitalize "spl"] "\n"
 jsons = text.join [j.str "say \"hi\"\n\\" j.obj ["a" j.num 1 "b\"q" j.bool true "c" j.null] j.strs ["x" "y"] j.nums [] j.arr [j.nums [1 2] j.obj []]] "\n"

@@ -1,0 +1,27 @@
+module stats
+#: Statistics of [i64]; averages are fixed-point; opt is none for empty input.
+import s pkg/sort/sort.s20
+import f pkg/fixed/fixed.s20
+#: sum
+export total [i64] -> i64
+#: minimum
+export low [i64] -> opt i64
+#: maximum
+export high [i64] -> opt i64
+#: average (fixed)
+export mean [i64] -> opt i64
+#: median (fixed)
+export median [i64] -> opt i64
+#: population variance (fixed)
+export variance [i64] -> opt i64
+#: population standard deviation (fixed)
+export stddev [i64] -> opt i64
+total v = sum v
+low v = if == len v 0 opt.none opt.some fold v at v 0 min acc it
+high v = if == len v 0 opt.none opt.some fold v at v 0 max acc it
+mean v = if == len v 0 opt.none opt.some f.frac sum v len v
+mid v = if == % len v 2 1 f.of at v / len v 2 / + f.of at v - / len v 2 1 f.of at v / len v 2 2
+median v = if == len v 0 opt.none opt.some self.mid s.asc v
+var v m = / sum map v f.mul - f.of it m - f.of it m len v
+variance v = opt.match self.mean v opt.some self.var v it opt.none
+stddev v = opt.match self.variance v opt.some f.sqrt it opt.none

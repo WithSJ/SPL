@@ -12,9 +12,11 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+use crate::paths::metadata_is_link;
 
 pub const VERSION: &str = "0.1.0";
 pub const DEPS_FILE: &str = "spl.deps";
@@ -200,9 +202,65 @@ fn read_text(path: &Path) -> R<String> {
     String::from_utf8(bytes).map_err(|_| Fail(1, format!("`{}` is not UTF-8", path.display())))
 }
 
+/// Writes a text file that `read_text` accepts again.
+fn write_text(path: &Path, text: &str) -> R<()> {
+    check_size(path, text)?;
+    replace(path, text.as_bytes())
+}
+
+fn check_size(path: &Path, text: &str) -> R<()> {
+    if text.len() as u64 > MAX_TEXT {
+        return rejected(format!("`{}` would be larger than {MAX_TEXT} bytes", path.display()));
+    }
+    Ok(())
+}
+
+/// Replaces a file in one step: after a failure it is either old or new. The
+/// file keeps its permissions; no other file is touched.
+fn replace(path: &Path, bytes: &[u8]) -> R<()> {
+    let mut serial = 0;
+    let (temporary, mut file) = loop {
+        let mut name = path.file_name().unwrap_or_default().to_owned();
+        name.push(format!(".spm-{}-{serial}", std::process::id()));
+        let temporary = path.with_file_name(name);
+        match fs::OpenOptions::new().write(true).create_new(true).open(&temporary) {
+            Ok(file) => break (temporary, file),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && serial < 100 => serial += 1,
+            Err(e) => return Err(io_fail("write", path, e)),
+        }
+    };
+    let kept = match fs::metadata(path) {
+        Ok(old) => fs::set_permissions(&temporary, old.permissions()),
+        Err(_) => Ok(()),
+    };
+    let written = kept.and_then(|()| file.write_all(bytes));
+    drop(file);
+    written.and_then(|()| fs::rename(&temporary, path)).map_err(|e| {
+        let _ = fs::remove_file(&temporary);
+        io_fail("write", path, e)
+    })
+}
+
+/// Like `exists`, for a project file: no directory on the way may be a link or,
+/// where the system ignores case, have another spelling. Imports need the exact one.
+fn installed(path: &Path) -> R<bool> {
+    let mut step = PathBuf::new();
+    for name in path {
+        step.push(name);
+        if !exists(&step)? {
+            return Ok(false);
+        }
+        let found = fs::canonicalize(&step).map_err(|e| io_fail("inspect", &step, e))?;
+        if let Some(found) = found.file_name().filter(|found| *found != name) {
+            return rejected(format!("`{}` is named `{}`; rename it", step.display(), found.to_string_lossy()));
+        }
+    }
+    Ok(true)
+}
+
 fn exists(path: &Path) -> R<bool> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
+        Ok(meta) if metadata_is_link(&meta) => {
             rejected(format!("`{}` is a link", path.display()))
         }
         Ok(_) => Ok(true),
@@ -240,8 +298,17 @@ fn load_package(registry: &Path, name: &str, version: Version) -> R<Package> {
     if !exists(&path)? {
         return rejected(format!("package {name} {version} is not in the registry"));
     }
-    let text = read_text(&path)?;
     let what = format!("{name}/{version}/{MANIFEST}");
+    let package = parse_package(&read_text(&path)?, &what, name, version, &dir)?;
+    for file in &package.files {
+        if !exists(&dir.join(file))? {
+            return rejected(format!("{what}: missing file `{file}`"));
+        }
+    }
+    Ok(package)
+}
+
+fn parse_package(text: &str, what: &str, name: &str, version: Version, dir: &Path) -> R<Package> {
     let mut package = Package {
         name: String::new(),
         version,
@@ -249,10 +316,10 @@ fn load_package(registry: &Path, name: &str, version: Version) -> R<Package> {
         summary: String::new(),
         files: Vec::new(),
         requires: Vec::new(),
-        dir: dir.clone(),
+        dir: dir.to_owned(),
     };
     let mut seen_version = false;
-    for (number, key, value) in parse_lines(&text, "spl-package 1", &what)? {
+    for (number, key, value) in parse_lines(text, "spl-package 1", what)? {
         let at = format!("{what}:{number}");
         match key {
             "name" if package.name.is_empty() => package.name = value.to_owned(),
@@ -290,9 +357,6 @@ fn load_package(registry: &Path, name: &str, version: Version) -> R<Package> {
         let ext = &file[file.len() - 3..];
         if ext != format!("s{}", &package.dialect[3..]) {
             return rejected(format!("{what}: `{file}` does not match dialect {}", package.dialect));
-        }
-        if !exists(&dir.join(file))? {
-            return rejected(format!("{what}: missing file `{file}`"));
         }
     }
     Ok(package)
@@ -500,7 +564,7 @@ fn render_lock(packages: &[LockedPackage]) -> String {
 
 /// Hash of a project file, or None when it is missing.
 fn file_hash(path: &Path) -> R<Option<String>> {
-    if !exists(path)? {
+    if !installed(path)? {
         return Ok(None);
     }
     let meta = fs::symlink_metadata(path).map_err(|e| io_fail("inspect", path, e))?;
@@ -782,7 +846,7 @@ fn add(flag: Option<PathBuf>, name: &str, version: Option<&str>, out: &mut Strin
         text.push('\n');
     }
     let _ = writeln!(text, "require {name} {version}");
-    fs::write(path, text).map_err(|e| io_fail("write", path, e))?;
+    write_text(path, &text)?;
     let _ = writeln!(out, "added {name} {version}; run spm install");
     Ok(())
 }
@@ -794,16 +858,6 @@ fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
     let registry = registry_from(flag, Some(&deps))?;
     let wanted = resolve(&registry, &deps.requires)?;
     let old = read_lock()?.unwrap_or_default();
-
-    // Refuse to touch packages whose installed files were edited by hand.
-    let problems: Vec<String> =
-        drift(&old)?.into_iter().filter(|p| p.starts_with("changed ")).collect();
-    if !problems.is_empty() {
-        return rejected(format!(
-            "installed files differ from {LOCK_FILE}; restore or remove them first: {}",
-            problems.join(", ")
-        ));
-    }
 
     // Build the new lock from registry contents, before writing anything.
     let mut lock = Vec::new();
@@ -821,22 +875,40 @@ fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
         }
         lock.push(LockedPackage { name: p.name.clone(), version: p.version, files });
     }
+    let text = render_lock(&lock);
+    check_size(Path::new(LOCK_FILE), &text)?;
 
-    // A file that exists but is not in the old lock is someone else's: keep it.
+    // Refuse to touch files that were edited by hand. A file that already holds
+    // the new contents is fine: an earlier install may have stopped half-way.
+    let new_files: BTreeMap<&str, &str> =
+        lock.iter().flat_map(|p| &p.files).map(|f| (f.path.as_str(), f.sha256.as_str())).collect();
+    let mut edited = Vec::new();
+    for f in old.iter().flat_map(|p| &p.files) {
+        let found = file_hash(Path::new(&f.path))?;
+        if found.is_some_and(|h| h != f.sha256 && new_files.get(f.path.as_str()) != Some(&h.as_str())) {
+            edited.push(format!("changed {}", f.path));
+        }
+    }
+    if !edited.is_empty() {
+        return rejected(format!(
+            "installed files differ from {LOCK_FILE}; restore or remove them first: {}",
+            edited.join(", ")
+        ));
+    }
+
+    // A file that exists but is not in the old lock is someone else's: keep it,
+    // unless it is exactly the file to install (say, spl.lock was lost).
     let old_paths: Vec<&str> =
         old.iter().flat_map(|p| p.files.iter().map(|f| f.path.as_str())).collect();
-    for (_, to) in &copies {
-        let to_str = to.to_string_lossy();
-        if exists(to)? && !old_paths.contains(&to_str.as_ref()) {
-            let new_hash = lock
-                .iter()
-                .flat_map(|p| &p.files)
-                .find(|f| f.path == to_str)
-                .map(|f| f.sha256.clone());
-            if file_hash(to)? != new_hash {
-                return rejected(format!("`{to_str}` exists and is not managed by spm"));
-            }
+    let mut adopted = Vec::new();
+    for (&path, &hash) in &new_files {
+        if old_paths.contains(&path) || !installed(Path::new(path))? {
+            continue;
         }
+        if file_hash(Path::new(path))?.as_deref() != Some(hash) {
+            return rejected(format!("`{path}` exists and is not managed by spm"));
+        }
+        adopted.push(path);
     }
     if exists(Path::new(PKG_DIR))? && !Path::new(PKG_DIR).is_dir() {
         return rejected(format!("`{PKG_DIR}` is not a directory"));
@@ -851,7 +923,7 @@ fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
         if let Some(parent) = to.parent() {
             fs::create_dir_all(parent).map_err(|e| io_fail("create", parent, e))?;
         }
-        fs::write(to, &bytes).map_err(|e| io_fail("write", to, e))?;
+        replace(to, &bytes)?;
         changed += 1;
     }
 
@@ -861,7 +933,7 @@ fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
     for p in &old {
         let mut removed_any = false;
         for f in &p.files {
-            if !new_paths.contains(&f.path) && exists(Path::new(&f.path))? {
+            if !new_paths.contains(&f.path) && installed(Path::new(&f.path))? {
                 fs::remove_file(&f.path).map_err(|e| io_fail("remove", Path::new(&f.path), e))?;
                 removed_any = true;
                 changed += 1;
@@ -873,10 +945,11 @@ fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
         }
     }
 
-    let text = render_lock(&lock);
-    let lock_path = Path::new(LOCK_FILE);
     if read_lock()?.as_deref() != Some(lock.as_slice()) {
-        fs::write(lock_path, text).map_err(|e| io_fail("write", lock_path, e))?;
+        write_text(Path::new(LOCK_FILE), &text)?;
+    }
+    for path in adopted {
+        let _ = writeln!(out, "now managed: {path} (it was already there, unchanged)");
     }
     for p in &lock {
         let _ = writeln!(out, "{} {}", p.name, p.version);
@@ -899,6 +972,25 @@ fn verify(out: &mut String) -> R<()> {
     let problems = drift(&lock)?;
     if !problems.is_empty() {
         return rejected(problems.join("\n"));
+    }
+    // The manifests are unchanged, so they say what a complete lock holds.
+    for p in &lock {
+        let dir = Path::new(PKG_DIR).join(&p.name);
+        let listed = |file: &str| p.files.iter().any(|f| f.path == format!("{PKG_DIR}/{}/{file}", p.name));
+        let incomplete = |what: String| rejected(format!("{LOCK_FILE} does not lock {what}; run spm install"));
+        if !listed(MANIFEST) {
+            return incomplete(format!("{PKG_DIR}/{}/{MANIFEST}", p.name));
+        }
+        let what = format!("{PKG_DIR}/{}/{MANIFEST}", p.name);
+        let package = parse_package(&read_text(&dir.join(MANIFEST))?, &what, &p.name, p.version, &dir)?;
+        if let Some(file) = package.files.iter().find(|f| !listed(f)) {
+            return incomplete(format!("{PKG_DIR}/{}/{file}", p.name));
+        }
+        for (name, version) in &package.requires {
+            if !lock.iter().any(|q| q.name == *name && q.version == *version) {
+                return incomplete(format!("{name} {version}, which {} requires", p.name));
+            }
+        }
     }
     let files: usize = lock.iter().map(|p| p.files.len()).sum();
     let _ = writeln!(out, "ok: {} packages, {files} files match {LOCK_FILE}", lock.len());
