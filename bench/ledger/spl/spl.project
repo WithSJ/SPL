@@ -1,0 +1,9 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/ledger.exe
+test sample
+input fixtures/sample.txt
+arg 5
+stdout fixtures/sample.expected
+end
