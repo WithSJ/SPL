@@ -1,3 +1,11 @@
 # Local Windows build target; MSVC Build Tools are not installed.
+# Plain `cargo build` / `cargo test` therefore build for Windows GNU on every
+# host. On Linux use the aliases below (or pass --target yourself):
+#   cargo build-linux --release      cargo test-linux
 [build]
 target = 'x86_64-pc-windows-gnu'
+
+[alias]
+build-linux = "build --locked --offline --target x86_64-unknown-linux-gnu"
+test-linux = "test --locked --offline --target x86_64-unknown-linux-gnu"
+run-linux = "run --locked --offline --target x86_64-unknown-linux-gnu"

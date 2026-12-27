@@ -6,10 +6,10 @@ pub type RecordId=usize;
 /// Type of one flat record field. `Text` is owned, so it is not `Copy` in
 /// generated code; the declaration parser admits it only in opt-in dialects.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum FieldType {I64,Bool,Text}
+pub enum FieldType {I64,Bool,Text,F64}
 impl FieldType {
     pub fn spelling(self)->&'static str{
-        match self{Self::I64=>"i64",Self::Bool=>"bool",Self::Text=>"text"}
+        match self{Self::I64=>"i64",Self::Bool=>"bool",Self::Text=>"text",Self::F64=>"f64"}
     }
 }
 impl From<Scalar> for FieldType {

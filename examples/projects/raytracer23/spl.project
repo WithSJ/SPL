@@ -1,0 +1,15 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/raytracer23.exe
+# Arguments: [WIDTH [HEIGHT]], default 160 120, clamped to 1..320 and 1..240.
+test tiny
+arg 8
+arg 6
+stdout fixtures/tiny.ppm
+end
+test wide
+arg 32
+arg 18
+stdout fixtures/wide.ppm
+end
