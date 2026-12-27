@@ -177,7 +177,7 @@ impl Types {
                 if let Some(s)=self.scalar(*t){Some(Type::Seq(s))}
                 else if self.allow_owned_seq{
                     let elem=self.flat_element(*t)?;
-                    if matches!(elem,Type::Text|Type::Record{..}|Type::F64|Type::Seq(_)|Type::OwnedSeq(_)){Some(Type::OwnedSeq(Box::new(elem)))}else{None}
+                    if matches!(elem,Type::Text|Type::Record{..}|Type::F64|Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)){Some(Type::OwnedSeq(Box::new(elem)))}else{None}
                 }else{None}
             }
             Shape::Tuple(xs)=>Some(Type::Tuple(xs.iter().map(|&x|self.scalar(x)).collect::<Option<Vec<_>>>()?)),
@@ -208,6 +208,8 @@ impl Types {
             Shape::F64 if self.allow_float_vec=>Some(Type::F64),
             // SPL23: a list of lists, up to MAX_NESTING levels deep.
             Shape::Seq(_) if self.allow_nested&&self.depth(n)<MAX_NESTING=>self.resolved(n),
+            // SPL23: a list of tuples, like `[{i64 i64}]` (benchmark 3, 3).
+            Shape::Tuple(_) if self.allow_nested=>self.resolved(n),
             _=>None,
         }
     }
@@ -630,7 +632,8 @@ impl Checker{
     fn field_tid(&mut self,t:FieldType)->Tid{
         use crate::spl3_record::ListElem as L;
         match t{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID,
-            FieldType::List(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Seq(elem))}}
+            FieldType::List(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Seq(elem))}
+            FieldType::Dict(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Dict(elem))}}
     }
     /// SPL19+ only: float_ops is nonempty only when the f64 arena slot exists.
     fn float_apply(&mut self,e:&Expr,op:FloatOp,args:&[Expr],env:&Env,next:&mut LocalId,calls:&mut BTreeSet<DefId>)->Result<TempExpr,Diagnostic>{

@@ -58,9 +58,10 @@ size q = float.sqrt +. *. P.x q P.x q *. P.y q P.y q
 ## 3. Types
 
 `i64` (overflow and division by zero trap), `bool`, `f64` (finite only),
-`text` (UTF-8), `[T]` (list, nests to `[[[T]]]`), `{i64 bool ...}` (tuple of 2
-to 8 scalars), records `P` (1 to 8 fields of i64, bool, text, f64 or a flat
-list), `opt T`, `res T`, `dict T` (text keys, insertion order). Types are
+`text` (UTF-8), `[T]` (list, nests to `[[[T]]]`; also `[{i64 i64}]`),
+`{i64 bool ...}` (tuple of 2 to 8 i64 or bool), records `P` (1 to 8 fields of
+i64, bool, text, f64, a flat list or `dict T`, as in `record W n i64 seen dict
+i64`), `opt T`, `res T`, `dict T` (text keys, insertion order). Types are
 inferred; one function can serve several types.
 
 ## 4. Expressions
@@ -69,6 +70,7 @@ inferred; one function can serve several types.
   skip the right side when the left decides, so `and < i len xs > at xs i 0`
   is safe. `if COND YES NO` runs only the taken branch.
 - `let NAME VALUE BODY` names a value inside BODY.
+- `'a'` is the code point 97 as i64 (escapes `'\n' '\t' '\r' '\\' '\''`).
 - Lists: `[1 2 3]`, `len xs`, `sum xs`, `at xs i` (traps out of range),
   `put xs i v`, `map xs EXPR`, `keep xs PRED`, `all`, `any`, `fold xs SEED EXPR`
   (`it` is the element, `acc` the state), `vec.push`, `vec.concat`,

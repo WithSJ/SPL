@@ -98,7 +98,9 @@ pub fn parse_record_with_float(
     use crate::spl3_record::ListElem;
     // List field types `[i64]` etc. become one identifier-shaped word for the lexer.
     let line = ["i64", "bool", "text", "f64"].iter().fold(line.to_owned(), |l, t| l.replace(&format!("[{t}]"), &format!("__list_{t}")));
-    parse_fields(&line, span, "i64, bool, text, f64 or a list of them like [i64]", |ty| match ty {
+    // A dictionary field `dict i64` becomes one word too.
+    let line = ["i64", "bool", "text", "f64"].iter().fold(line, |l, t| l.replace(&format!("dict {t}"), &format!("__dict_{t}")));
+    parse_fields(&line, span, "i64, bool, text, f64, a list of them like [i64] or a dictionary like dict i64", |ty| match ty {
         "i64" => Some(FieldType::I64),
         "bool" => Some(FieldType::Bool),
         "text" => Some(FieldType::Text),
@@ -107,6 +109,10 @@ pub fn parse_record_with_float(
         "__list_bool" => Some(FieldType::List(ListElem::Bool)),
         "__list_text" => Some(FieldType::List(ListElem::Text)),
         "__list_f64" => Some(FieldType::List(ListElem::F64)),
+        "__dict_i64" => Some(FieldType::Dict(ListElem::I64)),
+        "__dict_bool" => Some(FieldType::Dict(ListElem::Bool)),
+        "__dict_text" => Some(FieldType::Dict(ListElem::Text)),
+        "__dict_f64" => Some(FieldType::Dict(ListElem::F64)),
         _ => None,
     })
 }

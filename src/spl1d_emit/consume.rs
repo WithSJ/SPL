@@ -79,6 +79,12 @@ fn list_updates<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)-
     (!updates.is_empty()&&is_field(root,acc,field,record)&&updates.iter().all(|u|!matches!(u.kind,CheckedKind::TextApply{..}|CheckedKind::DictApply{..}|CheckedKind::RecordApply{..}))).then_some(updates)
 }
 
+/// The one `dict.set` (or `set_if_room`) of the accumulator's own dictionary
+/// field when `value` is `dict.set R.f acc k v`.
+fn dict_update<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)->Option<&'a CheckedExpr>{
+    matches!(&value.kind,CheckedKind::DictApply{op:DictOp::Set|DictOp::SetIfRoom,args} if is_field(&args[0],acc,field,record)).then_some(value)
+}
+
 impl Emit<'_>{
     pub(super) fn movable(&self,t:&Type)->bool{is_seq(t)||self.needs_owned_clone(t)}
 
@@ -97,7 +103,7 @@ impl Emit<'_>{
             ControlLoop{args,..}=>self.seeded(args,1,acc),
             RecordApply{op:RecordOp::New{..},args}=>args.iter().enumerate().any(|(i,x)|
                 x.ty==Type::Text&&(is_field(x,acc,i,&n.ty)||appended(x,acc,i,&n.ty).is_some())
-                ||list_updates(x,acc,i,&n.ty).is_some()),
+                ||list_updates(x,acc,i,&n.ty).is_some()||dict_update(x,acc,i,&n.ty).is_some()),
             _ if receiver(n).is_some()=>{
                 let (root,updates)=chain(n);
                 let later=|from:usize|updates[from..].iter().any(|u|rest(u).iter().any(|x|reads(x,acc)));
@@ -235,6 +241,14 @@ impl Emit<'_>{
                 let (b,a)=self.vec_update_parts(&updates,&format!("k{k}_"),&format!("out.f{field}"),false);
                 write!(before,"let mut k{k}_n=({start}).f{field}.len();{b}").expect("string formatting");
                 after.push_str(&a);
+            }else if let Some((u,acc))=acc.filter(|_|once).and_then(|acc|dict_update(value,acc,*field,record).map(|u|(u,acc))){
+                // A dictionary field set from its own old value: the key, the
+                // value and the room check run first, then the dictionary moves.
+                let CheckedKind::DictApply{op,args}=&u.kind else{unreachable!("dictionary update")};
+                let key=if reads(&args[1],acc){format!("({}).to_owned()",self.text_ref(&args[1]))}else{self.text_ref(&args[1]).to_string()};
+                write!(before,"let dk{k}={key};let dv{k}={};",self.expr(&args[2],false)).expect("string formatting");
+                if *op==DictOp::Set{write!(before,"if !({start}).f{field}.room(&dk{k}){{{};}}",self.trap(u,"limit")).expect("string formatting")}
+                write!(after,"out.f{field}.set(&dk{k},dv{k});").expect("string formatting");
             }else if let Some(texts)=acc.filter(|_|once).and_then(|acc|appended(value,acc,*field,record)){
                 for (j,p) in texts.iter().enumerate(){
                     write!(before,"let s{k}_{j}={};",self.expr(p,false)).expect("string formatting");
