@@ -1,0 +1,2 @@
+["level","info","msg","a \"b\" c=d","ok","true","dur","1.5ms","e",""]
+level=info msg="a \"b\" c=d" ok=true dur=1.5ms e=""

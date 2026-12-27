@@ -1,63 +1,79 @@
 # File formats in the SPL registry
 
-Target: libraries for the 50 most used file formats. Support levels:
-**full** = read and write the whole format; **write** / **read** = one
-direction; **subset** = the commonly used part, stated in the package;
-**header** = metadata only (size, type), no full decode.
+Support level of every format, one row each. `spm doc MODULE` shows the
+functions, for example `spm doc yaml`.
 
-Binary formats need byte input/output and bitwise operations, which SPL20
-does not have (input and output are UTF-8 text). They are planned for the next
-language version and marked "needs bytes" until then.
+- **full**: the whole format as normally used. **subset** / **basic**: the common
+  part; the limits column says what is missing. **header**: metadata only, no
+  pixel, sound or picture decoding. **-**: not supported.
+- Unsupported or malformed input returns an error or `none`; it is not guessed.
 
-| # | Format | Package | Level | Status |
-| --- | --- | --- | --- | --- |
-| 1 | CSV | csv | full (RFC 4180 quoting, quoted newlines) | done |
-| 2 | TSV | csv | full (delimiter `"\t"`) | done |
-| 3 | INI | ini | full (sections, `=`/`:`, `;`/`#` comments) | done |
-| 4 | Key/value lists | kv | full | done |
-| 5 | JSON | json | write | done; read planned |
-| 6 | PPM (P3) | ppm | write | done |
-| 7 | Plain text lines/words | strx | full | done |
-| 8 | JSON Lines | | full | planned |
-| 9 | XML | | write, simple read | planned |
-| 10 | HTML | | write, escape | planned |
-| 11 | YAML | | subset | planned |
-| 12 | TOML | | subset | planned |
-| 13 | .env | | full | planned |
-| 14 | Java properties | | full | planned |
-| 15 | Markdown | | subset to HTML | planned |
-| 16 | logfmt | | full | planned |
-| 17 | URL query / percent encoding | | full (ASCII) | planned |
-| 18 | Base64 | | full | planned |
-| 19 | Hex dump | | full | planned |
-| 20 | SVG | | write | planned |
-| 21 | PGM (P2) | | write | planned |
-| 22 | PBM (P1) | | write | planned |
-| 23 | iCalendar (ICS) | | subset | planned |
-| 24 | vCard (VCF) | | subset | planned |
-| 25 | SRT subtitles | | full | planned |
-| 26 | WebVTT | | subset | planned |
-| 27 | M3U playlist | | full | planned |
-| 28 | Graphviz DOT | | write | planned |
-| 29 | GeoJSON | | write | planned |
-| 30 | RSS / Atom | | write | planned |
-| 31 | Sitemap XML | | write | planned |
-| 32 | SQL inserts | | write (escaped) | planned |
-| 33 | LaTeX tables | | write | planned |
-| 34 | Wavefront OBJ | | subset | planned |
-| 35 | STL (ASCII) | | write | planned |
-| 36 | Email headers (RFC 5322) | | read | planned |
-| 37 | HTTP headers | | read, write | planned |
-| 38 | BMP | | full | needs bytes |
-| 39 | PNG | | write (stored), header read | needs bytes |
-| 40 | GIF | | header read | needs bytes |
-| 41 | JPEG | | header read | needs bytes |
-| 42 | TGA | | full | needs bytes |
-| 43 | ICO | | header read | needs bytes |
-| 44 | WAV | | full (PCM) | needs bytes |
-| 45 | MIDI | | write | needs bytes |
-| 46 | ZIP | | write (stored), list | needs bytes |
-| 47 | GZIP | | write (stored), header read | needs bytes |
-| 48 | TAR | | full | needs bytes |
-| 49 | PDF | | write (simple text pages) | needs bytes |
-| 50 | SQLite | | header read | needs bytes |
+| # | Format | Module | Read | Write | Limits | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Plain text | strx | full | full | lines, words, replace, case (ASCII) | done |
+| 2 | CSV | csv | full | full | RFC 4180 quoting, quoted newlines | done |
+| 3 | TSV | csv | full | full | delimiter `"\t"` | done |
+| 4 | INI | ini | full | full | sections, `=`/`:`, `;`/`#` comments | done |
+| 5 | JSON | json/json | full | full | strict; scalars keep their exact text | done |
+| 6 | JSON Lines | json/jsonl | full | full | find bad rows, read one column | done |
+| 7 | GeoJSON | json/geojson | basic | full | read gives positions and geometry types | done |
+| 8 | YAML | config/yaml | subset | full | no anchors, tags, multi-line quoted strings, multiple documents | done |
+| 9 | TOML | config/toml | subset | full | dates become strings; no `\U` escapes | done |
+| 10 | .env | config/env | full | full | one line per value | done |
+| 11 | Java properties | config/properties | full | full | continuations, `\uXXXX` | done |
+| 12 | logfmt | config/logfmt | full | full | one line at a time | done |
+| 13 | URL, query string | enc/url | full | full | percent encoding is UTF-8 | done |
+| 14 | Base64 | enc/base64 | full | full | standard and URL-safe; up to 49152 bytes | done |
+| 15 | Hex dump | enc/hexdump | full | full | layout of `hexdump -C` | done |
+| 16 | XML | markup/xml | basic | full | no DTD or namespace resolution | planned |
+| 17 | HTML | markup/html | basic | full | read: text, links, attributes of tags | planned |
+| 18 | Markdown | markup/md | subset | - | to HTML: headings, lists, code, quotes, links, emphasis | planned |
+| 19 | SVG | markup/svg | - | basic | shapes, path, text, group | planned |
+| 20 | RSS / Atom | markup/feed | basic | full | write RSS 2.0; read items of both | planned |
+| 21 | Sitemap XML | markup/feed | basic | full | URLs | planned |
+| 22 | Email (EML) | msg/eml | basic | basic | headers, encoded words, base64/quoted-printable, multipart | planned |
+| 23 | HTTP/1.1 message | msg/http | full | full | start line, headers, chunked body | planned |
+| 24 | iCalendar (ICS) | msg/ics | basic | basic | events; no recurrence expansion | planned |
+| 25 | vCard (VCF) | msg/vcf | basic | basic | one value per line kept as text | planned |
+| 26 | SRT subtitles | subs/srt | full | full | times in milliseconds | planned |
+| 27 | WebVTT | subs/vtt | basic | full | cue text and times; settings dropped | planned |
+| 28 | M3U playlist | subs/m3u | full | full | with EXTINF | planned |
+| 29 | SQL dump | out/sql | - | basic | INSERT and CREATE TABLE with escaping | planned |
+| 30 | Graphviz DOT | out/dot | - | full | nodes, edges, attributes | planned |
+| 31 | LaTeX table | out/latex | - | full | escaping, tabular | planned |
+| 32 | Wavefront OBJ | mesh/obj | basic | basic | vertices and faces | planned |
+| 33 | STL (ASCII) | mesh/stl | basic | full | triangles; normals written as 0 0 0 | planned |
+| 34 | PPM / PGM / PBM | image/pnm | full | full | plain-text P1 P2 P3 | planned |
+| 35 | BMP | image/bmp | basic | full | 24/32-bit uncompressed | planned |
+| 36 | PNG | image/png | full | full | all colour types and bit depths, no interlace; written uncompressed | planned |
+| 37 | GIF | image/gif | header | - | size, frames, comments | planned |
+| 38 | JPEG | image/jpeg | header | - | size, components, segments | planned |
+| 39 | WebP | image/webp | header | - | size, kind | planned |
+| 40 | TGA | image/tga | basic | full | uncompressed and RLE true-colour | planned |
+| 41 | ICO | image/ico | basic | full | directory and embedded images | planned |
+| 42 | WAV | audio/wav | full | full | PCM 8/16/24/32-bit | planned |
+| 43 | MIDI | audio/midi | basic | basic | notes and tempo | planned |
+| 44 | MP3 | audio/mp3 | header | - | ID3v1/v2 tags, frame header, duration estimate | planned |
+| 45 | FLAC | audio/flac | header | - | stream info, tags | planned |
+| 46 | OGG | audio/ogg | header | - | pages, codec, duration | planned |
+| 47 | MP4 / MOV / M4A | video/mp4 | header | - | box tree, duration, tracks, codecs, size | planned |
+| 48 | AVI | video/avi | header | - | size, frames, fps, codecs | planned |
+| 49 | ZIP | archive/zip | full | full | stored and deflate read; written stored; no ZIP64 or encryption | planned |
+| 50 | GZIP | archive/gzip | full | full | written uncompressed | planned |
+| 51 | TAR | archive/tar | full | full | ustar; no long-name extensions | planned |
+| 52 | DOCX | office/docx | basic | - | paragraph text, headings, tables as text | planned |
+| 53 | XLSX | office/xlsx | basic | - | sheet names, cell values; no formulas or dates | planned |
+| 54 | PPTX | office/pptx | basic | - | text per slide | planned |
+| 55 | EPUB | office/epub | basic | - | title, author, chapter text | planned |
+| 56 | PDF | office/pdf | basic | basic | read: pages, info, text of simple fonts; write: text pages | planned |
+| 57 | SQLite | office/sqlite | basic | - | header, tables, rows of small databases | planned |
+
+## Limits shared by all modules
+
+- An SPL vector holds at most 65,536 items, so byte modules handle data up to
+  64 KiB (after decompression too) and text parsers up to 65,536 characters.
+- SPL programs read and write UTF-8 text only. Byte modules therefore work on
+  `[i64]` byte vectors; `bytes.from_hex` and `bytes.to_hex` move them in and out
+  as text (`xxd -p FILE` / `xxd -r -p`) until SPL has byte input and output.
+- `uni.chr` has no CJK ideographs or Hangul. They pass through text formats
+  unchanged, but become U+FFFD when decoded from bytes or `\u` escapes.
