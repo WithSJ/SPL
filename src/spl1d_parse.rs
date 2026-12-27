@@ -294,6 +294,43 @@ fn lex_text(rest: &str, open: Span) -> Result<(usize, String), Diagnostic> {
     fail(open, "unclosed text literal")
 }
 
+/// The length in bytes of the character literal at the start of `rest`.
+fn char_len(rest: &str) -> Option<usize> {
+    let mut chars = rest.char_indices().skip(1);
+    let (_, c) = chars.next()?;
+    if c == '\\' {
+        let (_, e) = chars.next()?;
+        if !matches!(e, 'n' | 't' | 'r' | '\\' | '\'' | '"') {
+            return None;
+        }
+    } else if c == '\'' || c.is_control() {
+        return None;
+    }
+    let (at, close) = chars.next()?;
+    (close == '\'').then_some(at + 1)
+}
+/// The code point that a character literal spells.
+fn char_value(text: &str) -> Option<i64> {
+    let inner = text.strip_prefix('\'')?.strip_suffix('\'')?;
+    let c = match inner {
+        "\\n" => '\n',
+        "\\t" => '\t',
+        "\\r" => '\r',
+        "\\\\" => '\\',
+        "\\'" => '\'',
+        "\\\"" => '"',
+        _ => {
+            let mut cs = inner.chars();
+            let c = cs.next()?;
+            if cs.next().is_some() {
+                return None;
+            }
+            c
+        }
+    };
+    Some(i64::from(u32::from(c)))
+}
+
 /// Quotes start a text literal only if `text_literals` is set; otherwise they
 /// are invalid characters. The remaining slice is empty or starts at the comment.
 pub(crate) fn lex(
@@ -324,6 +361,17 @@ pub(crate) fn lex(
                 literal: Some(value),
                 span,
             });
+            rest = tail;
+            col += text.chars().count();
+            continue;
+        }
+        // SPL20+: a character literal `'a'` is its code point as i64.
+        if floats && c == '\'' {
+            let Some(len) = char_len(rest) else {
+                return fail(span, "invalid character literal; write one character in quotes like 'a', or '\\n' '\\t' '\\r' '\\\\' '\\''");
+            };
+            let (text, tail) = rest.split_at(len);
+            tokens.push(Token { text, literal: None, span });
             rest = tail;
             col += text.chars().count();
             continue;
@@ -548,6 +596,10 @@ impl BodyParser<'_> {
             _ if self.allow_let && is_float(text) => match text.parse::<f64>() {
                 Ok(value) if value.is_finite() => ExprKind::Float(value.to_bits()),
                 _ => return fail(span, "float literal outside finite f64"),
+            },
+            _ if text.starts_with('\'') => match char_value(text) {
+                Some(code) => ExprKind::Int(code),
+                None => return fail(span, "invalid character literal"),
             },
             _ if is_integer(text) => match text.parse() {
                 Ok(value) => ExprKind::Int(value),
