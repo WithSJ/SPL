@@ -6,6 +6,17 @@ rustc 1.100.1, with the round 3 programs from [BENCHMARK_V3.md](BENCHMARK_V3.md)
 
 ## The result in short
 
+**Update, same day (design from Sandeep): one SPL language, two backends.**
+Normal projects use **SPL-on-Rust** (the default: Rust's libraries and the
+safety check that rustc gives the generated code). Projects that need the
+fastest run time, the least memory, direct system access, or that are written
+entirely in SPL use the **SPL native compiler**. The backend is a line in
+`spl.project`, the compiler suggests `native` when it would help, and both
+backends must give byte-identical outputs and traps. **Memory safety is the
+first item of the native plan**, ahead of speed: section 9 has the design and
+section 7 the reordered roadmap.
+
+
 1. **A new backend alone will not make SPL faster than Rust.** Today SPL is
    turned into Rust and built by rustc, which uses LLVM. Any backend that
    replaces it (our own, Cranelift, QBE) produces code that is at best as fast
@@ -398,13 +409,17 @@ cores, peak memory, build time, binary size, and outputs against the oracles.
 A stage may not slow down any workload by more than 3% or change any output
 or trap.
 
+Order after the dual-backend decision (section 9): memory safety comes before
+any native code, so stage 1 below builds the safety model into SIR from its
+first line, and no native binary runs before stage 4's checks pass.
+
 | Stage | What | WU | Target to measure |
 | --- | --- | --- | --- |
 | 0 | Cheap wins on today's path: `-O3 -Ccodegen-units=1` for release builds, `-Ctarget-cpu` only as an opt-in (a portable binary must run on any x86-64) | 1-2 | life about 10% faster (section 2); calc unchanged |
-| 1 | SIR: lower checked SPL23 to SIR; Rust backend from SIR producing the same results; SIR interpreter for `spl run` | 10-15 | all tests and benchmarks identical; no speed change |
+| 1 | SIR with the memory safety model built in (section 9.4): every access checked or carrying a proof, ownership states, a separate SIR verifier; SIR interpreter as the reference; `backend` line in `spl.project` (`rust` default) and `spl project test --backends` | 12-18 | verifier accepts every test program; all tests identical on interpreter and Rust backend |
 | 2 | SIR passes for speed: in-place reuse and last-use moves everywhere, fusion, byte-level text views (FUTURE_PLAN.md 1.1, 1.3, 1.6), range-based check removal, narrow types | 15-25 | calc from 6.4x to under 2x Rust on 1 core; memory under 2x Rust; life on 1 core at or below Rust |
 | 3 | Parallel and SIMD: size-aware parallel `map` (FUTURE_PLAN.md 1.2), SIMD loops over narrow arrays | 8-12 | life and graph on all cores faster than Rust; no 1-core regression |
-| 4 | Cranelift backend from SIR: object files, linked with the system linker; Linux and Windows x86-64 | 15-20 | build under 0.3 s; run time within 1.5x of the Rust backend; differential tests on every program |
+| 4 | Native backend v1 (Cranelift) from verified SIR: object files, system linker, Linux and Windows x86-64; checked mode that keeps every check | 15-20 | identical outputs and traps on every test on both systems; build under 0.3 s; run time within 1.5x of the Rust backend |
 | 5 | Own runtime layer: Linux raw system calls and no libc for programs without GUI; Windows kernel32 only, no C runtime | 8-12 | binary size and start-up time; no run-time loss |
 | 6 | LLVM backend from SIR (textual IR to a bundled LLVM, or the LLVM C API) for release builds; the Rust backend remains as reference | 15-25 | run time equal to or better than the Rust backend; no rustc needed at all |
 | 7 | Hardening: random SPL program generator (fuzzer), three-way differential testing, ARM64 Linux | 10-15 | zero mismatches over a large generated corpus |
@@ -431,6 +446,132 @@ everyday builds no longer need rustc but release builds still use it.
 - **Benchmark honesty:** the round 3 graph win came partly from a better
   algorithm in the SPL program. Future rounds should give both languages the
   same algorithm before claiming a language win.
+
+## 9. Two backends from one SPL (design)
+
+### 9.1 What the user asked for
+
+One SPL source, two ways to build it:
+
+| | SPL-on-Rust (`backend rust`) | SPL native (`backend native`) |
+| --- | --- | --- |
+| For | normal projects, anything that needs a Rust library | fastest run time and memory, direct system access, projects written fully in SPL |
+| Builds through | SIR, then Rust, then rustc (LLVM) | SIR, then Cranelift (later LLVM), then the system linker |
+| Libraries | SPL packages plus Rust-backed host packages | SPL packages plus the native `sys` layer |
+| Memory safety | SPL's rules, double-checked by rustc on the generated code | SPL's rules, enforced by the SIR verifier and a small audited runtime (9.4) |
+| Needs on the user's machine | a Rust toolchain | nothing beyond a linker (later: nothing) |
+
+### 9.2 How the backend is chosen
+
+- **In the manifest:** `backend rust`, `backend native` or `backend auto` in
+  `spl.project`. Missing means `rust`, so every existing project keeps
+  building exactly as today. `auto` becomes allowed only once native has
+  passed stage 4.
+- **Hard rules, checked by the compiler:** `native` is refused, with one line
+  that names the reason, when the project uses a package marked `needs rust`
+  (9.3). `auto` picks `rust` in that case.
+- **Suggestion, from `spl project check`:** one line when native is possible
+  and likely to help, for example "backend native: possible (no Rust-only
+  packages); likely faster: 3 list pipelines, 0 host calls". The reasons come
+  from SIR: list-heavy loops, narrow data, no host calls.
+- **Measurement settles it:** `spl project bench --backends` builds both, runs
+  the project's tests as workloads and prints time and memory side by side,
+  with a recommendation. A suggestion never changes the manifest; the AI (or
+  the user) writes the line.
+- **AI guidance:** three lines in SPL.md: use `rust` when you need a Rust-only
+  package, the GUI or HTTP today; use `native` for compute and data work, the
+  smallest memory, fast start-up or a program that is all SPL; when unsure,
+  run `spl project bench --backends`.
+
+### 9.3 One language, identical results
+
+- **One meaning, defined once.** Both backends compile from the same verified
+  SIR, and the SIR interpreter is the reference. A backend may differ only in
+  speed, memory and binary size: never in output bytes, exit code, trap kind
+  or trap position.
+- **No behaviour borrowed from the host language.** Integer overflow traps,
+  division traps, the limits, f64 rules (`float.to_text`, `float.fixed`),
+  text formatting, dictionary insertion order and sort stability are written
+  once in the SPL runtime and used by both backends, instead of relying on
+  Rust's formatter on one side and our own on the other.
+- **Parallel results are deterministic:** parallel `map` keeps order, and
+  parallel `fold` is allowed only for operations whose result does not depend
+  on grouping (integer sum, min, max), as today.
+- **Libraries.** SPM gets a field `needs rust` for packages that wrap Rust
+  crates or Rust-only runtime code (today: GUI, OpenGL, HTTP through curl,
+  some format packages if they use host code). Pure SPL packages work on both
+  backends unchanged. Native gets the `sys` layer instead: files, processes,
+  time, threads, sockets, memory maps; on Linux by direct system calls, on
+  Windows through kernel32/ntdll (section 4). Later, a C-ABI call layer lets
+  reviewed packages call system libraries (GTK, user32) from native code. No
+  arbitrary Rust crate can be used from native code.
+
+### 9.4 Memory safety on the native backend (first priority)
+
+Without rustc in the loop, safety must come from SPL itself. The plan keeps
+the trusted part small and checks everything else mechanically.
+
+1. **Safe language, no escape hatch.** SPL has no pointers, no null, no manual
+   free and no mutation of shared values, and AI-written SPL gets no `unsafe`.
+   So memory safety reduces to the compiler and runtime being correct.
+2. **Every access is checked unless proven.** In SIR each index, slice,
+   length, add and multiply that can fail is an explicit checked instruction.
+   An optimisation may remove a check only by attaching a proof (for example
+   "i ranges over 0..len xs"). A separate, small **SIR verifier** re-checks
+   every proof and the types after every pass; a pass that cannot justify its
+   change is a compiler bug caught before code is generated.
+3. **Ownership in SIR.** Every heap value is owned, borrowed or shared.
+   In-place reuse (5.4) happens only on a value proven owned and not used
+   again; otherwise the value is copied or reference counted (Perceus-style,
+   no garbage collector, frees at last use). The verifier checks that nothing
+   is used after its free and nothing is freed twice. SPL needs no Rust-style
+   lifetimes for this because user code never mutates shared values.
+4. **No data races by construction.** Threads exist only inside parallel
+   `map`/`fold` over values that are immutable during the loop; each worker
+   writes only its own output slots. The verifier checks this shape.
+5. **Bounded resources.** The existing `limit` lines (list, data, loop, depth)
+   stay on both backends, so allocation and recursion are bounded and a limit
+   is a trap with a position, not a crash. Native adds a guard page under
+   every thread's stack.
+6. **Small audited runtime.** The allocator, thread start, system calls and
+   start-up code are the only hand-written low-level code: a few hundred
+   lines, with `unsafe` confined to them, reviewed, tested under Miri where it
+   is Rust, and fuzzed.
+7. **Checked mode.** `spl project test --backends native --checked` builds
+   with every check kept and adds canaries around allocations; CI runs it on
+   Linux and Windows on every PR.
+8. **Differential testing, always.** Every test, example and benchmark runs
+   on the interpreter, the Rust backend and the native backend, and outputs
+   and traps must match byte for byte; a random SPL program generator adds
+   thousands of generated programs (stage 7). The Rust backend stays as the
+   independent check that rustc's borrow checker still gives us.
+
+### 9.5 What the native backend really buys
+
+The PC session measured that checks cost 2-14% and that data layout and
+fusion are the big win: the life step went from 430 ms to 7.6 ms with
+one-byte cells processed row by row (its measurement, not repeated here).
+Section 2 found the same direction. Those wins come from SIR passes, and SIR
+feeds **both** backends, so the Rust backend gets them too. What native adds
+on top: much faster builds, no Rust toolchain on the user's machine, small
+binaries and fast start-up, direct system calls, and full control over the
+allocator and memory layout (arenas, huge pages). On raw speed, native with
+Cranelift will be somewhat slower than the Rust backend until the LLVM tier
+(stage 6) exists, and then about equal. So `auto` should choose native by
+measurement, and the speed promise of "faster than Rust" rests on SIR's
+optimisations, available on both backends.
+
+### 9.6 First development steps
+
+1. Merge this document (PR 66 and this update).
+2. SIR types and lowering for a first subset (i64, bool, let, if, calls,
+   flat lists, `map`, `fold`, `keep`), with checked instructions and the
+   verifier; the SIR interpreter; a differential test against the existing
+   interpreter on every SPL23 test.
+3. The `backend` line in `spl.project` (`rust` default; `native` refused with
+   "not built yet" until stage 4), `needs rust` in SPM metadata, and
+   `spl project test --backends`.
+4. Grow SIR to all of SPL23, then the safety passes, then Cranelift.
 
 ## Sources
 
