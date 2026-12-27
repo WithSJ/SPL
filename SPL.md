@@ -69,6 +69,8 @@ inferred; one function can serve several types.
   skip the right side when the left decides, so `and < i len xs > at xs i 0`
   is safe. `if COND YES NO` runs only the taken branch.
 - `let NAME VALUE BODY` names a value inside BODY.
+- Numbers: `-1` is a literal; `- 0 x` negates. `[]` is an empty list when its
+  use fixes the type (`vec.push [] "a"`, a fold seed), else `vec.repeat 0 0`.
 - Lists: `[1 2 3]`, `len xs`, `sum xs`, `at xs i` (traps out of range),
   `put xs i v`, `map xs EXPR`, `keep xs PRED`, `all`, `any`, `fold xs SEED EXPR`
   (`it` is the element, `acc` the state), `vec.push`, `vec.concat`,
@@ -168,11 +170,11 @@ A root module with `init`, `view state` and `update state id value` instead of
 | Limit | Default | Up to | Set with |
 |---|---|---|---|
 | input and output bytes | 1 MiB | 64 MiB | `limit data N` |
-| list length, dictionary size | 65,536 | 16,777,216 | `limit list N` |
+| list length, dictionary size | 1,048,576 | 16,777,216 | `limit list N` |
 | `loop.while` fuel | 1,000,000 | 1,000,000,000 | `limit loop N` |
 | recursion depth | 10,000 | 100,000 | `limit depth N` |
 
-Command line: `--limit data=N` before the command. Fixed: list literals 4,096
+A 1 MiB input needs no `limit` line. Command line: `--limit data=N` before the command. Fixed: list literals 4,096
 items, 16 parameters, 128 functions per module, 32 modules.
 
 ## 14. Packages
