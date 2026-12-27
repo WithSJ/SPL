@@ -1,0 +1,22 @@
+module json
+# Build JSON text: escaped strings, numbers, booleans, arrays and objects.
+# Objects take [key value key value ...] with values already rendered.
+import x pkg/strx/strx.s20
+export str text -> text
+export num i64 -> text
+export bool bool -> text
+export null -> text
+export arr [text] -> text
+export obj [text] -> text
+export strs [text] -> text
+export nums [i64] -> text
+esc s = x.replace x.replace x.replace x.replace x.replace s "\\" "\\\\" "\"" "\\\"" "\n" "\\n" "\r" "\\r" "\t" "\\t"
+str s = text.concat "\"" text.concat self.esc s "\""
+num n = text.from_i64 n
+bool b = text.from_bool b
+null = "null"
+arr items = text.concat "[" text.concat text.join items "," "]"
+pair kv i = text.concat self.str at kv * 2 i text.concat ":" at kv + 1 * 2 i
+obj kv = text.concat "{" text.concat text.join map vec.range 0 / len kv 2 self.pair kv it "," "}"
+strs items = self.arr map items self.str it
+nums items = self.arr map items text.from_i64 it

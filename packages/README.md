@@ -8,6 +8,11 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | fixed | 0.1.0 | Fixed-point decimals, raw `i64` = value x 10000: `mul div sqrt lerp floor clamp text`. `mul` traps (checked) when the exact product exceeds about 9.2e10, e.g. 300000 x 300000. |
 | vec3 | 0.1.0 | Record `V` of three fixed-point numbers: `add sub mul scale neg dot cross norm unit lerp reflect text`. |
 | ppm | 0.1.0 | Plain-text PPM (P3) images from fixed-point colours in 0..1: `header pixel byte gamma image`. |
+| sort | 0.1.0 | Sort and search `[i64]`: `asc desc uniq rev is_asc insert rank`. Insertion based, for up to a few thousand elements. |
+| rand | 0.1.0 | Deterministic random numbers (Park-Miller): `seed next int unit states ints`. The state is the number; not for secrets. |
+| strx | 0.1.0 | Text helpers: `repeat pad_left pad_right replace find count upper lower reverse words lines capitalize` (case changes ASCII only). |
+| json | 0.1.0 | Build JSON text: `str num bool null arr obj strs nums`; `obj` takes `[key value ...]` with plain keys and rendered values. |
+| stats | 0.1.0 | Statistics of `[i64]` with fixed-point results: `total low high mean median variance stddev` (population variance; `opt` when empty). |
 
 Why fixed point: SPL20 `f64` has no literals, cannot be a record field and every
 operation returns `res f64`, so a vector type over `f64` is not expressible and
