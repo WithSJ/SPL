@@ -212,12 +212,112 @@ impl Project{
     pub fn diagnostic(&self,e:Diagnostic)->ProjectError{
         // Virtual lines are strictly increasing disjoint module ranges.
         let (start,file)=self.source_map.iter().rev().find(|(start,_)|*start<=e.span.line).unwrap_or(&self.source_map[0]);
-        error(file,Span{line:e.span.line.saturating_sub(*start)+1,col:e.span.col},e.message)
+        error(file,Span{line:e.span.line.saturating_sub(*start)+1,col:settle(e.span.col)},e.message)
+    }
+    /// SPL23 generic functions. When checking fails at a call of a project
+    /// function `f`, the call may just use `f` at a second type. This gives
+    /// that call its own copy of `f` and returns true, so the caller checks
+    /// again. Copies keep their source lines; their columns move by
+    /// [`COPY_COL_STEP`] per copy so that every call stays unique, and
+    /// [`Project::settle_copies`] removes the offsets once checking passes.
+    pub fn specialize(&mut self,at:Span,copies:usize)->bool{
+        let names:BTreeSet<String>=self.ast.funcs.iter().map(|f|f.name.clone()).collect();
+        let mut target=None;
+        for f in &mut self.ast.funcs{
+            if let Some(name)=find_call(&mut f.body,at,&names){target=Some(name);break}
+        }
+        let Some((callee,slot))=target else{return false};
+        if callee=="main"{return false}
+        // Copy the callee and everything it calls, so the copy shares no
+        // types with the original. There is no recursion, so this ends.
+        let names_all:BTreeSet<String>=self.ast.funcs.iter().map(|f|f.name.clone()).collect();
+        let mut group=vec![callee.clone()];let mut i=0;
+        while i<group.len(){
+            let Some(f)=self.ast.funcs.iter().find(|f|f.name==group[i]) else{return false};
+            let mut out=Vec::new();collect_calls(&f.body,&names_all,&mut out);
+            for n in out{ if n!="main"&&!group.contains(&n){group.push(n)} }
+            i+=1;
+        }
+        if self.ast.funcs.len()+group.len()>MAX_GENERIC_FUNCS{return false}
+        let renamed:BTreeMap<String,String>=group.iter().map(|n|(n.clone(),format!("{n}__g{copies}"))).collect();
+        for name in &group{
+            let mut f=self.ast.funcs.iter().find(|f|&f.name==name).cloned().expect("function in group");
+            f.name=renamed[name].clone();
+            shift_cols(&mut f.body,copies*COPY_COL_STEP);f.span.col=settle(f.span.col)+copies*COPY_COL_STEP;
+            rename_all(&mut f.body,&renamed);
+            if let Some(shown)=self.display_names.get(name).cloned(){self.display_names.insert(f.name.clone(),shown);}
+            self.ast.funcs.push(f);
+        }
+        let copy=renamed[&callee].clone();
+        // Rename only the one failing call.
+        for f in &mut self.ast.funcs{ if rename_call(&mut f.body,at,&slot,&copy){break} }
+        self.callees_first();
+        true
+    }
+    /// Orders functions so each comes after every function it calls. The
+    /// checker infers bodies in list order, so a function's type is settled
+    /// before any caller uses it and a clash shows up at the call.
+    pub fn callees_first(&mut self){
+        let names:BTreeSet<String>=self.ast.funcs.iter().map(|f|f.name.clone()).collect();
+        let index:BTreeMap<String,usize>=self.ast.funcs.iter().enumerate().map(|(i,f)|(f.name.clone(),i)).collect();
+        let calls:Vec<Vec<usize>>=self.ast.funcs.iter().map(|f|{let mut out=Vec::new();collect_calls(&f.body,&names,&mut out);out.iter().filter_map(|n|index.get(n).copied()).collect()}).collect();
+        fn visit(i:usize,calls:&[Vec<usize>],state:&mut [u8],order:&mut Vec<usize>){
+            if state[i]!=0{return}
+            state[i]=1;
+            for &j in &calls[i]{visit(j,calls,state,order)}
+            state[i]=2;order.push(i);
+        }
+        let mut state=vec![0u8;calls.len()];let mut order=Vec::with_capacity(calls.len());
+        for i in 0..calls.len(){visit(i,&calls,&mut state,&mut order)}
+        let mut old:Vec<Option<_>>=std::mem::take(&mut self.ast.funcs).into_iter().map(Some).collect();
+        self.ast.funcs=order.into_iter().map(|i|old[i].take().expect("each function once")).collect();
+    }
+    /// Drops the column offsets of copies so diagnostics and traps show the
+    /// original positions.
+    pub fn settle_copies(&mut self){
+        for f in &mut self.ast.funcs{ settle_cols(&mut f.body); f.span.col=settle(f.span.col); }
     }
     pub fn signature_line(&self,checked:&CheckedModule)->String{
         checked.funcs.iter().map(|f|format!("{}: ({}) -> {}",self.display_names.get(&f.name).unwrap_or(&f.name),f.params.iter().map(|p|p.ty.spelling()).collect::<Vec<_>>().join(", "),f.ret.spelling())).collect::<Vec<_>>().join("; ")
     }
 }
+
+/// Column offset per generic copy; real columns stay far below it.
+pub const COPY_COL_STEP:usize=10_000_000;
+/// Upper bound on project functions once generic copies are added.
+const MAX_GENERIC_FUNCS:usize=1024;
+pub fn settle(col:usize)->usize{col%COPY_COL_STEP}
+fn children(e:&mut Expr)->Vec<&mut Expr>{
+    match &mut e.kind{
+        ExprKind::Seq(xs)|ExprKind::Tuple(xs)|ExprKind::Apply{args:xs,..}=>xs.iter_mut().collect(),
+        ExprKind::Let{value,body,..}=>vec![value.as_mut(),body.as_mut()],
+        _=>Vec::new(),
+    }
+}
+fn find_call(e:&mut Expr,at:Span,names:&BTreeSet<String>)->Option<(String,String)>{
+    if e.span==at{ if let ExprKind::Apply{name,..}=&e.kind{ if names.contains(name){return Some((name.clone(),name.clone()))} } }
+    for c in children(e){ if let Some(found)=find_call(c,at,names){return Some(found)} }
+    None
+}
+fn rename_call(e:&mut Expr,at:Span,from:&str,to:&str)->bool{
+    if e.span==at{ if let ExprKind::Apply{name,..}=&mut e.kind{ if name==from{*name=to.to_owned();return true} } }
+    children(e).into_iter().any(|c|rename_call(c,at,from,to))
+}
+fn collect_calls(e:&Expr,names:&BTreeSet<String>,out:&mut Vec<String>){
+    match &e.kind{
+        ExprKind::Apply{name,args}=>{ if names.contains(name){out.push(name.clone())} for a in args{collect_calls(a,names,out)} }
+        ExprKind::Seq(xs)|ExprKind::Tuple(xs)=>for x in xs{collect_calls(x,names,out)},
+        ExprKind::Let{value,body,..}=>{collect_calls(value,names,out);collect_calls(body,names,out)}
+        _=>{}
+    }
+}
+fn rename_all(e:&mut Expr,renamed:&BTreeMap<String,String>){
+    if let ExprKind::Apply{name,..}=&mut e.kind{ if let Some(to)=renamed.get(name){*name=to.clone()} }
+    for c in children(e){rename_all(c,renamed)}
+}
+// Each copy gets its own offset, even a copy of a copy, so no two calls share a position.
+fn shift_cols(e:&mut Expr,by:usize){ e.span.col=settle(e.span.col)+by; for c in children(e){shift_cols(c,by)} }
+fn settle_cols(e:&mut Expr){ e.span.col=settle(e.span.col); for c in children(e){settle_cols(c)} }
 
 pub fn load(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}
 pub fn load_records(root:&Root,entry:&str)->Result<Project,ProjectError>{load_internal(root,entry,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false)}

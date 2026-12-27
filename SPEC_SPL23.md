@@ -107,3 +107,20 @@ Code points, UTF-8 bytes and ordering. Code points and bytes are `i64`.
 low a b = if < text.cmp a b 0 a b
 main = text.from_codes [72 105 9731]
 ```
+
+## Generic functions
+
+A function can be used at more than one type. Write it once; each call that
+needs another type gets its own checked copy (with copies of the functions it
+calls). There is nothing to declare.
+
+```text
+first xs = at xs 0
+main = text.concat text.from_i64 first [3 4] first ["a" "b"]
+```
+
+`check` lists each copy with its types
+(`app.first: ([i64]) -> i64; app.first: ([text]) -> text; ...`). Exported
+signatures stay exactly as declared. A project may make at most 64 copies. A
+real type error is reported at the place it first appears, and traps in copies
+show the original line and column.
