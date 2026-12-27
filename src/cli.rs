@@ -380,7 +380,7 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
         }),
         (_,chosen)=>{
             let out=match chosen{Some(out)=>out,None=>output(&format!("build/{}.exe",project.root_name))?};
-            write(&out,|temp|rustc::compile(&rust,temp))
+            write(&out,|temp|if spl23{rustc::compile_cached(&rust,temp)}else{rustc::compile(&rust,temp)})
         }
     }
 }

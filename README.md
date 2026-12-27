@@ -15,6 +15,22 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 **The language in one file: [SPL.md](SPL.md)** describes SPL23, which includes
 SPL20 and SPL22. Read it first; the per-dialect `SPEC_SPL*.md` files are reference.
 
+## Known limitation: AI models do not know SPL yet
+
+Python and Rust are in every model's training data; SPL is new, so today an AI
+must read the spec before it writes SPL. In benchmark round 2
+([docs/BENCHMARK_V2.md](docs/BENCHMARK_V2.md)) a fresh AI read 2,784 tokens of
+docs (SKILL.md and SPL.md) first. Its program itself was the smallest of the
+three (1,004 tokens, against 1,101 for Python and 1,428 for Rust), but with the
+docs a single program cost 3.4x the tokens of the Python one.
+
+The docs are a one-time cost per session: at 97 tokens saved per program, they
+pay for themselves after about 29 programs, and sooner with prompt caching, so
+for a large project the cost is small. It goes away as more people use SPL and
+public SPL code grows, because future models will learn SPL from their training
+data and need little or no documentation. Until then, keep SPL.md short and
+complete, so an AI needs only that one page.
+
 ## What is new in v0.3.0
 
 - SPL23 dialect (`--dialect spl23`, `.s23`): `let NAME VALUE BODY` and plain f64
