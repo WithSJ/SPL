@@ -11,7 +11,7 @@
 //! Windows conventions let a function change, so the runtime can call into it.
 
 use super::x64::{self, at, item, Asm, Cond, Label, Target, RAX, RBP, RCX, RDX, RSP, R8, R9};
-use crate::sir::{Arith, Block, Each, Func, Guard, Inst, Module, Pure, Site, Trap, Ty, Var};
+use crate::sir::{Arith, Block, Each, Func, Guard, Inst, Module, Proof, Pure, Site, Trap, Ty, Var};
 use std::collections::HashMap;
 
 /// The machine code of one program.
@@ -33,7 +33,7 @@ const BASE_STACK: i64 = 64 << 20;
 const DEPTH: Target = Target::Data(0);
 
 pub fn generate(module: &Module, files: &[(usize, String)], s: Settings) -> Code {
-    let mut g = Gen { a: Asm::default(), s, files, rodata: Vec::new(), traps: HashMap::new(), stubs: Vec::new(), funcs: Vec::new(), hidden: 0, nvars: 0 };
+    let mut g = Gen { a: Asm::default(), s, files, rodata: Vec::new(), traps: HashMap::new(), stubs: Vec::new(), funcs: Vec::new(), hidden: 0, nvars: 0, fused: Default::default(), ranges: HashMap::new() };
     g.funcs = module.funcs.iter().map(|_| g.a.label()).collect();
     let mut max_frame = 0i64;
     for (i, f) in module.funcs.iter().enumerate() {
@@ -73,6 +73,10 @@ struct Gen<'a> {
     /// Hidden slots of the function being generated (loop counters and the like).
     hidden: i32,
     nvars: i32,
+    /// Ranges used only as the list of loops: never built, the loops count.
+    fused: std::collections::HashSet<Var>,
+    /// For a fused range: slots holding its start and its length.
+    ranges: HashMap<Var, (x64::Mem, x64::Mem)>,
 }
 
 impl Gen<'_> {
@@ -126,6 +130,8 @@ impl Gen<'_> {
         // Generate the body first into a separate assembler would need relocation merging;
         // instead count hidden slots with a dry run.
         let hidden = count_hidden(&f.body);
+        self.fused = fusable(&f.body);
+        self.ranges.clear();
         let frame = ((8 * (self.nvars + hidden) + 15) / 16 * 16).max(16);
         let lf = self.funcs[index];
         self.a.bind(lf);
@@ -161,6 +167,52 @@ impl Gen<'_> {
         i64::from(frame)
     }
 
+    /// rax = n / d or n % d for a constant d (not 0, not -1), by multiplying
+    /// with a magic number instead of dividing (Hacker's Delight, 10-4).
+    fn const_div(&mut self, n: x64::Mem, d: i64, rem: bool) {
+        if d == 1 {
+            if rem { self.a.imm(RAX, 0); } else { self.a.load(RAX, n); }
+            return;
+        }
+        let (m, shift) = magic(d);
+        self.a.imm(RAX, m);
+        self.a.imul_wide_m(n);
+        if d > 0 && m < 0 { self.a.add_m(RDX, n); }
+        if d < 0 && m > 0 { self.a.sub_m(RDX, n); }
+        if shift > 0 { self.a.sar_i(RDX, shift); }
+        self.a.mov(RAX, RDX);
+        self.a.shr_i(RAX, 63);
+        self.a.add(RDX, RAX);
+        if rem {
+            // n - q * d: |q * d| <= |n|, so this cannot overflow.
+            self.a.imm(RCX, d);
+            self.a.imul(RDX, RCX);
+            self.a.load(RAX, n);
+            self.a.sub(RAX, RDX);
+        } else {
+            self.a.mov(RAX, RDX);
+        }
+    }
+
+    /// Loop head: leaves for `done` after the last item, else stores item `i` in `si`.
+    fn next_item(&mut self, range: Option<(x64::Mem, x64::Mem)>, list: x64::Mem, i: x64::Mem, si: x64::Mem, done: Label) {
+        self.a.load(RAX, i);
+        match range {
+            Some((start, n)) => {
+                self.a.cmp_m(RAX, n);
+                self.a.jcc(Cond::Ge, done);
+                self.a.add_m(RAX, start);
+            }
+            None => {
+                self.a.load(RCX, list);
+                self.a.cmp_m(RAX, at(RCX, 0));
+                self.a.jcc(Cond::Ge, done);
+                self.a.load(RAX, item(RCX, RAX, 8));
+            }
+        }
+        self.a.store(si, RAX);
+    }
+
     fn block(&mut self, f: &Func, b: &Block) {
         for inst in &b.insts { self.inst(f, inst); }
     }
@@ -175,8 +227,13 @@ impl Gen<'_> {
         match inst {
             Inst::Int { value, .. } => { self.a.imm(RAX, *value); self.a.store(dst, RAX); }
             Inst::Bool { value, .. } => { self.a.imm(RAX, i64::from(*value)); self.a.store(dst, RAX); }
+            Inst::Arith { op: op @ (Arith::Div | Arith::Rem), a, guard: Guard::Proven(Proof::ConstantDivisor { value }), .. } => {
+                let sa = self.slot(*a);
+                self.const_div(sa, *value, *op == Arith::Rem);
+                self.a.store(dst, RAX);
+            }
             Inst::Arith { op, a, b, guard, .. } => {
-                let Guard::Check(site) = *guard else { unreachable!("verified: arithmetic keeps its check") };
+                let Guard::Check(site) = *guard else { unreachable!("verified: only a constant divisor drops its checks") };
                 let (sa, sb) = (self.slot(*a), self.slot(*b));
                 match op {
                     Arith::Add | Arith::Sub | Arith::Mul => {
@@ -273,9 +330,10 @@ impl Gen<'_> {
                 self.a.load(RAX, item(RCX, RAX, 8));
                 self.a.store(dst, RAX);
             }
-            Inst::Range { a, b, site, .. } => {
+            Inst::Range { a, b, site, dst: d } => {
                 let limit = self.trap(Trap::Limit, *site);
                 let (n, i) = (self.hidden_slot(), self.hidden_slot());
+                let fused = self.fused.contains(d);
                 let (sa, sb) = (self.slot(*a), self.slot(*b));
                 let (empty, sized, top, done) = (self.a.label(), self.a.label(), self.a.label(), self.a.label());
                 self.a.load(RAX, sb);
@@ -292,6 +350,13 @@ impl Gen<'_> {
                 self.a.imm(RAX, 0);
                 self.a.bind(sized);
                 self.a.store(n, RAX);
+                if fused {
+                    // Same check as a built range; the loops count from the start instead.
+                    self.a.load(RAX, sa);
+                    self.a.store(i, RAX);
+                    self.ranges.insert(*d, (i, n));
+                    return;
+                }
                 self.new_list();
                 self.a.store(dst, RAX);
                 self.a.imm(RAX, 0);
@@ -340,10 +405,10 @@ impl Gen<'_> {
                 let sl = self.slot(*list);
                 let si = self.slot(*it);
                 let (top, next, done, decided) = (self.a.label(), self.a.label(), self.a.label(), self.a.label());
+                let range = self.ranges.get(list).copied();
                 match op {
                     Each::Map | Each::Keep => {
-                        self.a.load(RCX, sl);
-                        self.a.load(RAX, at(RCX, 0));
+                        match range { Some((_, n)) => self.a.load(RAX, n), None => { self.a.load(RCX, sl); self.a.load(RAX, at(RCX, 0)); } }
                         self.new_list();
                         self.a.store(dst, RAX);
                     }
@@ -353,12 +418,7 @@ impl Gen<'_> {
                 self.a.store(i, RAX);
                 self.a.store(k, RAX);
                 self.a.bind(top);
-                self.a.load(RAX, i);
-                self.a.load(RCX, sl);
-                self.a.cmp_m(RAX, at(RCX, 0));
-                self.a.jcc(Cond::Ge, done);
-                self.a.load(RAX, item(RCX, RAX, 8));
-                self.a.store(si, RAX);
+                self.next_item(range, sl, i, si, done);
                 self.block(f, body);
                 let sr = self.slot(body.result);
                 match op {
@@ -407,13 +467,9 @@ impl Gen<'_> {
                 self.copy(*acc, *seed);
                 self.a.imm(RAX, 0);
                 self.a.store(i, RAX);
+                let range = self.ranges.get(list).copied();
                 self.a.bind(top);
-                self.a.load(RAX, i);
-                self.a.load(RCX, sl);
-                self.a.cmp_m(RAX, at(RCX, 0));
-                self.a.jcc(Cond::Ge, done);
-                self.a.load(RAX, item(RCX, RAX, 8));
-                self.a.store(si, RAX);
+                self.next_item(range, sl, i, si, done);
                 self.block(f, body);
                 self.copy(*acc, body.result);
                 self.a.load(RAX, i);
@@ -437,4 +493,75 @@ fn count_hidden(b: &Block) -> i32 {
         Inst::If { then, other, .. } => count_hidden(then) + count_hidden(other),
         _ => 0,
     }).sum()
+}
+
+/// Ranges read only as the list of `map`, `keep`, `all`, `any` or `fold`.
+fn fusable(body: &Block) -> std::collections::HashSet<Var> {
+    fn walk(b: &Block, ranges: &mut Vec<Var>, loops: &mut HashMap<Var, usize>) {
+        for inst in &b.insts {
+            match inst {
+                Inst::Range { dst, .. } => ranges.push(*dst),
+                Inst::Each { list, .. } | Inst::Fold { list, .. } => *loops.entry(*list).or_default() += 1,
+                _ => {}
+            }
+            for inner in inst.blocks() { walk(inner, ranges, loops); }
+        }
+    }
+    let (mut ranges, mut loops) = (Vec::new(), HashMap::new());
+    walk(body, &mut ranges, &mut loops);
+    let mut reads = HashMap::new();
+    crate::sir::read_counts(body, &mut reads);
+    ranges.into_iter().filter(|r| loops.get(r).is_some_and(|n| reads.get(r) == Some(n))).collect()
+}
+
+/// The magic multiplier and shift for signed 64-bit division by `d`, |d| >= 2
+/// (Hacker's Delight, figure 10-1).
+pub fn magic(d: i64) -> (i64, u8) {
+    let two63: u64 = 1 << 63;
+    let ad = d.unsigned_abs();
+    let t = two63 + ((d as u64) >> 63);
+    let anc = t - 1 - t % ad;
+    let mut p = 63u32;
+    let (mut q1, mut r1) = (two63 / anc, two63 - (two63 / anc) * anc);
+    let (mut q2, mut r2) = (two63 / ad, two63 - (two63 / ad) * ad);
+    loop {
+        p += 1;
+        q1 = q1.wrapping_mul(2); r1 = r1.wrapping_mul(2);
+        if r1 >= anc { q1 = q1.wrapping_add(1); r1 = r1.wrapping_sub(anc); }
+        q2 = q2.wrapping_mul(2); r2 = r2.wrapping_mul(2);
+        if r2 >= ad { q2 = q2.wrapping_add(1); r2 = r2.wrapping_sub(ad); }
+        let delta = ad - r2;
+        if !(q1 < delta || (q1 == delta && r1 == 0)) { break; }
+    }
+    let m = q2.wrapping_add(1) as i64;
+    (if d < 0 { m.wrapping_neg() } else { m }, (p - 64) as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::magic;
+    /// The same steps as the emitted code, in Rust.
+    fn divide(n: i64, d: i64) -> i64 {
+        if d == 1 { return n; }
+        let (m, s) = magic(d);
+        let mut q = ((i128::from(m) * i128::from(n)) >> 64) as i64;
+        if d > 0 && m < 0 { q = q.wrapping_add(n); }
+        if d < 0 && m > 0 { q = q.wrapping_sub(n); }
+        q >>= s;
+        q + ((q as u64) >> 63) as i64
+    }
+    #[test]
+    fn magic_division_matches_division() {
+        let mut ds: Vec<i64> = (-300..=300).filter(|d| *d != 0 && *d != -1).collect();
+        ds.extend([1_000_000_007, 2_147_483_647, 4_294_967_296, 16_777_619, i64::MAX, i64::MIN, i64::MIN + 1, -1_000_000_007, 1 << 62, -(1 << 62), 3 << 40]);
+        let mut ns: Vec<i64> = (-1000..=1000).collect();
+        ns.extend([i64::MAX, i64::MIN, i64::MIN + 1, i64::MAX - 1, 1 << 62, -(1 << 62), 999_999_999_999, -999_999_999_999]);
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        for _ in 0..2000 { x ^= x << 13; x ^= x >> 7; x ^= x << 17; ns.push(x as i64); }
+        for &d in &ds {
+            for &n in &ns {
+                assert_eq!(divide(n, d), n / d, "{n} / {d}");
+            }
+        }
+    }
 }

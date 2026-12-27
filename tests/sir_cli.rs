@@ -71,6 +71,10 @@ fn values_loops_and_traps(){
         ("main = map vec.range 0 3 > it 1","[false, false, true]\n"),
         ("f n = if <= n 0 0 + 1 f - n 1\nmain = f 9999","9999\n"),
         ("main = [fold [] 5 + acc it len keep [1 2] false sum map vec.range 3 1 it]","[5, 0, 0]\n"),
+        // Inlined helpers keep their own trap positions.
+        ("h x = / 10 x\nmain = h 0",""),
+        ("h xs i = at xs i\nmain = sum map [0 1 5] h [7 8] it",""),
+        ("h x = fold vec.range 0 x 0 + acc % it 7\nmain = [h 10 h 100 / -9223372036854775807 7 % -9223372036854775808 3 / 9223372036854775807 -2]","[24, 295, -1317624576693539401, -2, -4611686018427387903]\n"),
     ];
     for (source,stdout) in cases{
         let ran=agree(&dir,source);
@@ -119,7 +123,7 @@ impl Gen{
             8=>format!("len {}",self.list(d)),
             9=>format!("sum {}",self.list(d)),
             10=>format!("fold {} {} {}",self.list(d),self.int(d,item,acc),self.int(d,true,true)),
-            11=>format!("f {}",self.int(d,item,acc)),
+            11=>if self.next(2)==0{format!("f {}",self.int(d,item,acc))}else{format!("g {} {}",self.int(d,item,acc),self.int(d,item,acc))},
             _=>format!("max {} {}",self.int(d,item,acc),self.int(d,item,acc)),
         }
     }
@@ -146,7 +150,8 @@ impl Gen{
     }
     /// A program: a recursive helper `f` and a `main` of type i64 or [i64].
     fn program(&mut self)->String{
-        let f="f n = if <= n 0 7 + 1 f - n 3";
+        // f is recursive; g is small, so SIR inlines it.
+        let f="f n = if <= n 0 7 + 1 f - n 3\ng a b = + / a -7 % fold [1 2] b + acc * it a 1000000007";
         let main=if self.next(3)==0{self.list(4)}else{self.int(4,false,false)};
         format!("{f}\nmain = {main}")
     }

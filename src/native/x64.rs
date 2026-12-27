@@ -114,6 +114,12 @@ impl Asm {
     pub fn xor_i(&mut self, r: u8, v: i32) { self.rex(0, 0, r); self.b(&[0x81, 0xF0 | (r & 7)]); self.d32(v); }
     /// `or qword [rsp], 0`: touches a stack page.
     pub fn touch_rsp(&mut self) { self.b(&[0x48, 0x83, 0x0C, 0x24, 0x00]); }
+    /// `rdx:rax = rax * m` (signed, one operand).
+    pub fn imul_wide_m(&mut self, m: Mem) { self.rm(&[0xF7], 5, m); }
+    /// `dst = dst * src`.
+    pub fn imul(&mut self, dst: u8, src: u8) { self.rex(dst, 0, src); self.b(&[0x0F, 0xAF, 0xC0 | (dst & 7) << 3 | (src & 7)]); }
+    pub fn sar_i(&mut self, r: u8, n: u8) { self.rex(0, 0, r); self.b(&[0xC1, 0xF8 | (r & 7), n]); }
+    pub fn shr_i(&mut self, r: u8, n: u8) { self.rex(0, 0, r); self.b(&[0xC1, 0xE8 | (r & 7), n]); }
     pub fn cqo(&mut self) { self.b(&[0x48, 0x99]); }
     pub fn idiv(&mut self, r: u8) { self.rex(0, 0, r); self.b(&[0xF7, 0xF8 | (r & 7)]); }
     /// `cmovcc dst, src`.
