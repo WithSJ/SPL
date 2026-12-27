@@ -103,7 +103,7 @@ fn read_source(root: &Root, path: &str, imported: bool, records_enabled: bool, a
             Some("record") if records_enabled=>{
                 let normalized=if compact_enabled{Some(crate::spl21_compact::canonical_record(line,span).map_err(|e|error(&shown,e.span,e.message))?)}else{None};
                 let record_line=normalized.as_deref().unwrap_or(line);
-                let (record_name,fields)=if text_fields_enabled{crate::spl3_record_parse::parse_record_with_text(record_line,span)}else{parse_record(line,span).map(|(name,fields)|(name,fields.into_iter().map(|(f,t)|(f,t.into())).collect()))}.map_err(|e|error(&shown,e.span,e.message))?;
+                let (record_name,fields)=if spl23{crate::spl3_record_parse::parse_record_with_float(record_line,span)}else if text_fields_enabled{crate::spl3_record_parse::parse_record_with_text(record_line,span)}else{parse_record(line,span).map(|(name,fields)|(name,fields.into_iter().map(|(f,t)|(f,t.into())).collect()))}.map_err(|e|error(&shown,e.span,e.message))?;
                 if (adt_enabled && matches!(record_name.as_str(),"opt"|"res"|"error"|"try")) || (text_enabled && record_name=="text") || (vec_enabled && record_name=="vec") || (control_enabled && record_name=="loop") || (scoped_enabled && record_name=="self") || (float_enabled && matches!(record_name.as_str(),"float"|"f64")) || (compact_enabled && record_name=="int") || (dict_enabled && record_name=="dict"){return Err(error(&shown,span,if vec_enabled{"reserved intrinsic namespace"}else{"reserved structured-error namespace"}))}
                 if records.iter().any(|(r,_):&(RecordSchema,Span)|r.name==record_name){return Err(error(&shown,span,"duplicate record name"))}
                 if pub_record&&!public_records.insert(record_name.clone()){return Err(error(&shown,span,"duplicate record export"))}
@@ -331,7 +331,7 @@ fn load_internal_ext(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool
             }
         }
         if float_enabled{
-            for (name,op) in if float_vec_enabled{crate::spl19_float::builtins_v20()}else{float_builtins()}{
+            for (name,op) in if spl23{crate::spl19_float::builtins_v23()}else if float_vec_enabled{crate::spl19_float::builtins_v20()}else{float_builtins()}{
                 if arities.insert(name.to_owned(),op.arity()).is_some(){return Err(error(&unit.source.path,at(1),"duplicate float operation"))}
                 external_names.insert(name.to_owned(),op.symbol().to_owned());float_ops.insert(op.symbol().to_owned(),op);
             }

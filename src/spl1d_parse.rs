@@ -73,6 +73,8 @@ pub enum ExprKind {
     Apply { name: String, args: Vec<Expr> },
     /// SPL23 only: `let NAME VALUE BODY` binds `NAME` to `VALUE` inside `BODY`.
     Let { name: String, value: Box<Expr>, body: Box<Expr> },
+    /// SPL23 only: a finite float literal, stored as its IEEE-754 bits.
+    Float(u64),
 }
 
 struct Token<'a> {
@@ -148,6 +150,19 @@ fn is_qualified(text: &str) -> bool {
         .is_some_and(|(alias, name)| is_declarable(alias) && is_declarable(name))
 }
 
+/// SPL23 float literal: `-?DIGITS.DIGITS([eE][+-]?DIGITS)?`.
+fn is_float(text: &str) -> bool {
+    let body = text.strip_prefix('-').unwrap_or(text);
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(i) => (&body[..i], Some(&body[i + 1..])),
+        None => (body, None),
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mantissa_ok = mantissa.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b));
+    let exponent_ok = exponent.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)));
+    mantissa_ok && exponent_ok
+}
+
 fn is_integer(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
     digits.bytes().next().is_some_and(|b| b.is_ascii_digit())
@@ -186,7 +201,7 @@ fn split_lines(source: &str) -> Vec<&str> {
 /// Tokens are pure ASCII, so this is both a byte and a character count.
 /// Only with `qualified` set is `alias.name` one token; any other period is
 /// left over and starts no token.
-fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
+fn token_len(bytes: &[u8], qualified: bool, floats: bool) -> Option<usize> {
     let run = |from: usize, accept: fn(u8) -> bool| {
         let tail = &bytes[from..];
         from + tail.iter().take_while(|&&b| accept(b)).count()
@@ -194,8 +209,22 @@ fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
     let is_digit = |b: u8| b.is_ascii_digit();
     let first = *bytes.first()?;
     let second = bytes.get(1).copied();
+    // SPL23 float literal: digits, '.', digits, optional exponent.
+    let float_tail = |end: usize| -> usize {
+        if !floats || bytes.get(end) != Some(&b'.') || !bytes.get(end + 1).copied().is_some_and(is_digit) {
+            return end;
+        }
+        let mut end = run(end + 1, is_digit);
+        if matches!(bytes.get(end), Some(b'e' | b'E')) {
+            let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+            if bytes.get(end + 1 + sign).copied().is_some_and(is_digit) {
+                end = run(end + 1 + sign, is_digit);
+            }
+        }
+        end
+    };
     if is_digit(first) {
-        let end = run(0, is_digit);
+        let end = float_tail(run(0, is_digit));
         // Take `12ab` as one token so that it can be rejected as a whole.
         return Some(match bytes.get(end) {
             Some(&b) if is_name_start(b) => run(end, is_name_byte),
@@ -203,7 +232,7 @@ fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
         });
     }
     if first == b'-' && second.is_some_and(is_digit) {
-        return Some(run(1, is_digit));
+        return Some(float_tail(run(1, is_digit)));
     }
     if is_name_start(first) {
         let end = run(0, is_name_byte);
@@ -212,8 +241,13 @@ fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
             _ => end,
         });
     }
+    // SPL23 float operators append '.' to an arithmetic or comparison operator.
+    let dotted = |len: usize| if floats && bytes.get(len) == Some(&b'.') { len + 1 } else { len };
     if matches!(first, b'<' | b'>' | b'=' | b'!') && second == Some(b'=') {
-        return Some(2);
+        return Some(dotted(2));
+    }
+    if floats && b"+-*/<>".contains(&first) {
+        return Some(dotted(1));
     }
     b"=+-*/%<>[]{}".contains(&first).then_some(1)
 }
@@ -261,6 +295,7 @@ fn lex(
     row: usize,
     qualified: bool,
     text_literals: bool,
+    floats: bool,
 ) -> Result<Vec<Token<'_>>, Diagnostic> {
     let mut tokens = Vec::new();
     let mut rest = line;
@@ -287,14 +322,14 @@ fn lex(
             col += text.chars().count();
             continue;
         }
-        let Some(len) = token_len(rest.as_bytes(), qualified) else {
+        let Some(len) = token_len(rest.as_bytes(), qualified, floats) else {
             return fail(span, "invalid character");
         };
         let (text, tail) = rest.split_at(len);
         if len > MAX_TOKEN_LEN {
             return fail(span, "token too long");
         }
-        if c.is_ascii_digit() && !text.bytes().all(|b| b.is_ascii_digit()) {
+        if c.is_ascii_digit() && !text.bytes().all(|b| b.is_ascii_digit()) && !(floats && is_float(text)) {
             return fail(span, "invalid numeric literal");
         }
         tokens.push(Token {
@@ -313,10 +348,11 @@ fn definitions(
     source: &str,
     qualified: bool,
     text_literals: bool,
+    floats: bool,
 ) -> Result<Vec<Definition<'_>>, Diagnostic> {
     let mut defs: Vec<Definition<'_>> = Vec::new();
     for (index, line) in split_lines(source).into_iter().enumerate() {
-        let mut head = lex(line, index + 1, qualified, text_literals)?;
+        let mut head = lex(line, index + 1, qualified, text_literals, floats)?;
         let Some(first) = head.first() else {
             continue;
         };
@@ -444,6 +480,10 @@ impl BodyParser<'_> {
             }
             _ if self.lets.iter().any(|l| l == text) => ExprKind::Var(text.to_owned()),
             _ if self.def.params.contains(&text) => ExprKind::Var(text.to_owned()),
+            _ if self.allow_let && is_float(text) => match text.parse::<f64>() {
+                Ok(value) if value.is_finite() => ExprKind::Float(value.to_bits()),
+                _ => return fail(span, "float literal outside finite f64"),
+            },
             _ if is_integer(text) => match text.parse() {
                 Ok(value) => ExprKind::Int(value),
                 Err(_) => return fail(span, "integer outside i64"),
@@ -579,7 +619,9 @@ pub fn parse_with_spl23_imports(
     source: &str,
     externs: &HashMap<String, usize>,
 ) -> Result<Module, Diagnostic> {
-    let reserved = ["try.at", "text.len", "text.at", "float.sum", "dict.get", "dict.len"];
+    let mut reserved = vec!["try.at", "text.len", "text.at", "float.sum", "dict.get", "dict.len"];
+    reserved.extend(crate::spl19_float::V23_OPERATORS);
+    reserved.extend(["float.min", "float.max"]);
     parse_module_full(source, Some(externs), &reserved, true, true, true)
 }
 
@@ -628,7 +670,7 @@ fn parse_module_full(
     if source.len() > MAX_SOURCE_BYTES {
         return fail(Span { line: 1, col: 1 }, "source too large");
     }
-    let defs = definitions(source, externs.is_some(), text_literals)?;
+    let defs = definitions(source, externs.is_some(), text_literals, allow_let)?;
     if allow_let {
         for def in &defs {
             if def.name == "let" || def.params.contains(&"let") {
@@ -682,6 +724,7 @@ mod tests {
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
             ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
+            ExprKind::Float(bits) => format!("{:?}", f64::from_bits(*bits)),
         }
     }
 
@@ -1133,6 +1176,7 @@ mod spl9_scope_tests {
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
             ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
+            ExprKind::Float(bits) => format!("{:?}", f64::from_bits(*bits)),
         }
     }
 

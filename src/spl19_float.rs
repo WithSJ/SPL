@@ -26,6 +26,21 @@ pub enum FloatOp {
     Ge,
     Neg,
     Sum,
+    // SPL23: operators and functions that trap instead of returning `res`.
+    AddT,
+    SubT,
+    MulT,
+    DivT,
+    Ne,
+    Sqrt,
+    Floor,
+    Ceil,
+    Round,
+    Abs,
+    Min,
+    Max,
+    Pow,
+    Int,
 }
 
 /// Resolved source name to operation.
@@ -40,7 +55,13 @@ impl FloatOp {
             | FloatOp::ToI64
             | FloatOp::ToText
             | FloatOp::Neg
-            | FloatOp::Sum => 1,
+            | FloatOp::Sum
+            | FloatOp::Sqrt
+            | FloatOp::Floor
+            | FloatOp::Ceil
+            | FloatOp::Round
+            | FloatOp::Abs
+            | FloatOp::Int => 1,
             FloatOp::Add
             | FloatOp::Sub
             | FloatOp::Mul
@@ -49,7 +70,15 @@ impl FloatOp {
             | FloatOp::Lt
             | FloatOp::Le
             | FloatOp::Gt
-            | FloatOp::Ge => 2,
+            | FloatOp::Ge
+            | FloatOp::AddT
+            | FloatOp::SubT
+            | FloatOp::MulT
+            | FloatOp::DivT
+            | FloatOp::Ne
+            | FloatOp::Min
+            | FloatOp::Max
+            | FloatOp::Pow => 2,
         }
     }
 
@@ -71,6 +100,20 @@ impl FloatOp {
             FloatOp::Ge => "floatop_ge",
             FloatOp::Neg => "floatop_neg",
             FloatOp::Sum => "floatop_sum",
+            FloatOp::AddT => "floatop_add_trap",
+            FloatOp::SubT => "floatop_sub_trap",
+            FloatOp::MulT => "floatop_mul_trap",
+            FloatOp::DivT => "floatop_div_trap",
+            FloatOp::Ne => "floatop_ne",
+            FloatOp::Sqrt => "floatop_sqrt",
+            FloatOp::Floor => "floatop_floor",
+            FloatOp::Ceil => "floatop_ceil",
+            FloatOp::Round => "floatop_round",
+            FloatOp::Abs => "floatop_abs",
+            FloatOp::Min => "floatop_min",
+            FloatOp::Max => "floatop_max",
+            FloatOp::Pow => "floatop_pow",
+            FloatOp::Int => "floatop_int",
         }
     }
 }
@@ -94,6 +137,38 @@ pub fn builtins() -> Vec<(&'static str, FloatOp)> {
         ("float.neg", FloatOp::Neg),
     ]
 }
+
+/// SPL23 builtin names: the SPL20 table, the trapping operators and the
+/// math functions. Comparison operators reuse the SPL19 comparisons.
+pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
+    let mut table = builtins_v20();
+    table.extend([
+        ("+.", FloatOp::AddT),
+        ("-.", FloatOp::SubT),
+        ("*.", FloatOp::MulT),
+        ("/.", FloatOp::DivT),
+        ("==.", FloatOp::Eq),
+        ("!=.", FloatOp::Ne),
+        ("<.", FloatOp::Lt),
+        ("<=.", FloatOp::Le),
+        (">.", FloatOp::Gt),
+        (">=.", FloatOp::Ge),
+        ("float.sqrt", FloatOp::Sqrt),
+        ("float.floor", FloatOp::Floor),
+        ("float.ceil", FloatOp::Ceil),
+        ("float.round", FloatOp::Round),
+        ("float.abs", FloatOp::Abs),
+        ("float.min", FloatOp::Min),
+        ("float.max", FloatOp::Max),
+        ("float.pow", FloatOp::Pow),
+        ("float.int", FloatOp::Int),
+    ]);
+    table
+}
+
+/// Names in [`builtins_v23`] that are not `alias.name` and must be allowed by
+/// the parser explicitly.
+pub const V23_OPERATORS: [&str; 10] = ["+.", "-.", "*.", "/.", "==.", "!=.", "<.", "<=.", ">.", ">=."];
 
 /// SPL20 builtin names: the SPL19 table followed by the vector sum.
 pub fn builtins_v20() -> Vec<(&'static str, FloatOp)> {
