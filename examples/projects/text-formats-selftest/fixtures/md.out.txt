@@ -1,0 +1,27 @@
+<h1>Title <em>x</em></h1>
+<p>First para with <strong>bold</strong>, <em>it</em>, <code>a*b*&lt;c&gt;</code> and
+a <a href="http://x.org/?a=1&amp;b=2">link</a> <img src="i.png" alt="img">.</p>
+<ul>
+<li>one</li>
+<li>two <strong>b</strong></li>
+</ul>
+<ol>
+<li>first</li>
+<li>second</li>
+</ol>
+<blockquote>
+<p>quoted
+text</p>
+</blockquote>
+<pre><code># not a heading &lt;x&gt;
+ls *
+</code></pre>
+<h2>Table</h2>
+<table>
+<tr><th>a</th><th>b</th></tr>
+<tr><td>1</td><td><code>2</code></td></tr>
+</table>
+<hr>
+<p>2 * 3 = 6 &lt;script&gt; [bad](javascript:x) [open</p>
+1 Title *x*
+2 Table

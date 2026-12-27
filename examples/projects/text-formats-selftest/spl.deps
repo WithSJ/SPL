@@ -1,0 +1,7 @@
+spm-deps 1
+registry ../../../packages
+require markup 0.1.0
+require msg 0.1.0
+require subs 0.1.0
+require out 0.1.0
+require mesh 0.1.0

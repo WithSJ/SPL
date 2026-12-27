@@ -1,0 +1,35 @@
+module cut
+#: Slice text without traps: missing parts give "".
+#: up to n scalars from index i, clipped to s
+export sub text i64 i64 -> text
+#: scalars from index i to the end
+export drop text i64 -> text
+#: part before the first d, all of s if absent
+export before text text -> text
+#: part after the first d, "" if absent
+export after text text -> text
+#: part before the last d, "" if absent
+export before_last text text -> text
+#: part after the last d, all of s if absent
+export after_last text text -> text
+#: part between the first a and the next b
+export between text text text -> text
+#: s without prefix p
+export strip text text -> text
+#: s without one pair of matching " or ' around it
+export unquote text -> text
+#: true if s is not empty and all its scalars occur in set
+export only text text -> bool
+subn s i n size = if or >= i size <= n 0 "" res.match text.slice s i min n - size i it ""
+sub s i n = self.subn s max 0 i n text.len s
+drop s i = self.sub s i text.len s
+before s d = if text.eq s "" "" at text.split s d 0
+after s d = self.drop s + text.len self.before s d text.len d
+lastp v = at v - len v 1
+after_last s d = if text.eq s "" "" self.lastp text.split s d
+before_last s d = self.sub s 0 - - text.len s text.len self.after_last s d text.len d
+between s a b = self.before self.after s a b
+strip s p = if text.starts s p self.drop s text.len p s
+wrapped s q = and >= text.len s 2 and text.starts s q text.ends s q
+unquote s = if or self.wrapped s "\"" self.wrapped s "'" self.sub s 1 - text.len s 2 s
+only s set = and not text.eq s "" all text.split s "" text.contains set it

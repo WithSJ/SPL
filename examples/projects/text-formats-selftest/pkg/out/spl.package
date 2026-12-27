@@ -1,0 +1,9 @@
+spl-package 1
+name out
+version 0.1.0
+dialect spl20
+summary Write-only formats: SQL statements, Graphviz DOT, LaTeX tables.
+file sql.s20
+file dot.s20
+file latex.s20
+require strx 0.1.0

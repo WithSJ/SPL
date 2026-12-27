@@ -25,24 +25,24 @@ functions, for example `spm doc yaml`.
 | 13 | URL, query string | enc/url | full | full | percent encoding is UTF-8 | done |
 | 14 | Base64 | enc/base64 | full | full | standard and URL-safe; up to 49152 bytes | done |
 | 15 | Hex dump | enc/hexdump | full | full | layout of `hexdump -C` | done |
-| 16 | XML | markup/xml | basic | full | no DTD or namespace resolution | planned |
-| 17 | HTML | markup/html | basic | full | read: text, links, attributes of tags | planned |
-| 18 | Markdown | markup/md | subset | - | to HTML: headings, lists, code, quotes, links, emphasis | planned |
-| 19 | SVG | markup/svg | - | basic | shapes, path, text, group | planned |
-| 20 | RSS / Atom | markup/feed | basic | full | write RSS 2.0; read items of both | planned |
-| 21 | Sitemap XML | markup/feed | basic | full | URLs | planned |
-| 22 | Email (EML) | msg/eml | basic | basic | headers, encoded words, base64/quoted-printable, multipart | planned |
-| 23 | HTTP/1.1 message | msg/http | full | full | start line, headers, chunked body | planned |
-| 24 | iCalendar (ICS) | msg/ics | basic | basic | events; no recurrence expansion | planned |
-| 25 | vCard (VCF) | msg/vcf | basic | basic | one value per line kept as text | planned |
-| 26 | SRT subtitles | subs/srt | full | full | times in milliseconds | planned |
-| 27 | WebVTT | subs/vtt | basic | full | cue text and times; settings dropped | planned |
-| 28 | M3U playlist | subs/m3u | full | full | with EXTINF | planned |
-| 29 | SQL dump | out/sql | - | basic | INSERT and CREATE TABLE with escaping | planned |
-| 30 | Graphviz DOT | out/dot | - | full | nodes, edges, attributes | planned |
-| 31 | LaTeX table | out/latex | - | full | escaping, tabular | planned |
-| 32 | Wavefront OBJ | mesh/obj | basic | basic | vertices and faces | planned |
-| 33 | STL (ASCII) | mesh/stl | basic | full | triangles; normals written as 0 0 0 | planned |
+| 16 | XML | markup/xml | basic | full | no DTD or namespace resolution | done |
+| 17 | HTML | markup/html | basic | full | read: text, links, attributes of tags | done |
+| 18 | Markdown | markup/md | subset | - | to HTML: headings, lists, code, quotes, links, emphasis | done |
+| 19 | SVG | markup/svg | - | basic | shapes, path, text, group | done |
+| 20 | RSS / Atom | markup/feed | basic | full | write RSS 2.0; read items of both | done |
+| 21 | Sitemap XML | markup/feed | basic | full | URLs | done |
+| 22 | Email (EML) | msg/eml | basic | basic | headers, encoded words, base64/quoted-printable, multipart | done |
+| 23 | HTTP/1.1 message | msg/http | full | full | start line, headers, chunked body | done |
+| 24 | iCalendar (ICS) | msg/ics | basic | basic | events; no recurrence expansion, time zone names dropped | done |
+| 25 | vCard (VCF) | msg/vcf | basic | basic | one value per line kept as text | done |
+| 26 | SRT subtitles | subs/srt | full | full | times in milliseconds | done |
+| 27 | WebVTT | subs/vtt | basic | full | cue text and times; settings dropped | done |
+| 28 | M3U playlist | subs/m3u | full | full | with EXTINF | done |
+| 29 | SQL dump | out/sql | - | basic | INSERT and CREATE TABLE with escaping | done |
+| 30 | Graphviz DOT | out/dot | - | full | nodes, edges, attributes | done |
+| 31 | LaTeX table | out/latex | - | full | escaping, tabular | done |
+| 32 | Wavefront OBJ | mesh/obj | basic | basic | vertices and faces | done |
+| 33 | STL (ASCII) | mesh/stl | basic | full | triangles; normals written as 0 0 0 | done |
 | 34 | PPM / PGM / PBM | image/pnm | full | full | plain-text P1 P2 P3 | planned |
 | 35 | BMP | image/bmp | basic | full | 24/32-bit uncompressed | planned |
 | 36 | PNG | image/png | full | full | all colour types and bit depths, no interlace; written uncompressed | planned |

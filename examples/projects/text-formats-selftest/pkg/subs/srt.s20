@@ -1,0 +1,52 @@
+module srt
+#: SubRip subtitles. A Cue has a start and stop in milliseconds and text; vtt uses the same Cue.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+record Cue start i64 stop i64 text text
+export record Cue
+#: cue from start ms, stop ms, text
+export cue i64 i64 text -> Cue
+#: start in ms
+export start Cue -> i64
+#: stop in ms
+export stop Cue -> i64
+#: cue text, lines joined by LF
+export body Cue -> text
+#: cues; invalid_text if a block has no valid time line
+export read text -> res [Cue]
+#: SRT text, cues numbered from 1
+export build [Cue] -> text
+#: all cues moved by ms, never before 0
+export shift [Cue] i64 -> [Cue]
+#: cue text shown at ms, "" if none
+export shown [Cue] i64 -> text
+#: ms as HH:MM:SS plus mark and three digits
+export clock i64 text -> text
+#: ms of [HH:]MM:SS,mmm or .mmm, -1 if malformed
+export ms text -> i64
+#: cue of one block of lines, stop -1 if malformed
+export block text -> Cue
+cue a b t = Cue.new a b t
+start q = Cue.start q
+stop q = Cue.stop q
+body q = Cue.text q
+num t = if and c.only t "0123456789" < text.len t 9 res.match text.parse_i64 t it -1 -1
+hms v = if any v < it 0 -1 fold v 0 + * acc 60 it
+ms_v v f = if or < self.hms v 0 or < self.num f 0 != text.len f 3 -1 + * 1000 self.hms v self.num f
+ms t = if or < len text.split t ":" 2 > len text.split t ":" 3 -1 self.ms_v map text.split c.before x.replace t "," "." "." ":" self.num it c.after x.replace t "," "." "."
+two n = x.pad_left text.from_i64 n 2 "0"
+clock n mark = text.join [self.two / n 3600000 ":" self.two % / n 60000 60 ":" self.two % / n 1000 60 mark x.pad_left text.from_i64 % n 1000 3 "0"] ""
+timed l t = self.checked self.ms text.trim_ascii c.before l "-->" self.ms c.before text.trim_ascii c.after l "-->" " " t
+checked a b t = Cue.new a if < a 0 -1 b t
+rest v i = text.join res.match vec.slice v + i 1 - - len v i 1 it [] "\n"
+arrow v i = if >= i len v Cue.new 0 -1 "" self.timed at v i self.rest v i
+block s = self.arrow text.split s "\n" if text.contains c.before s "\n" "-->" 0 1
+squash s = loop.while 40 s text.contains acc "\n\n\n" x.replace acc "\n\n\n" "\n\n"
+lf s = self.squash x.replace c.strip s "﻿" "\r\n" "\n"
+trim s = c.strip c.sub s 0 loop.while 65536 text.len s and > acc 0 text.eq c.sub s - acc 1 1 "\n" - acc 1 "\n"
+cues v = if any v < Cue.stop it 0 res.err error.invalid_text res.ok v
+read s = self.cues map keep text.split self.trim self.lf s "\n\n" not text.is_blank_ascii it self.block it
+item v i = text.join [text.from_i64 + i 1 "\n" self.clock Cue.start at v i "," " --> " self.clock Cue.stop at v i "," "\n" Cue.text at v i "\n"] ""
+build v = text.join map vec.range 0 len v self.item v it "\n"
+shift v n = map v Cue.new max 0 + Cue.start it n max 0 + Cue.stop it n Cue.text it
+shown v n = opt.match vec.find v and <= Cue.start it n > Cue.stop it n Cue.text it ""

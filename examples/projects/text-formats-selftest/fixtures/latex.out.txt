@@ -1,0 +1,15 @@
+\begin{tabular}{lr}
+\hline
+Item & Cost \\
+\hline
+a\_b \& c & \$5 \\
+50\% & \textbackslash{}\textasciitilde{}\textasciicircum{}\{\}\# \\
+\hline
+\end{tabular}
+\documentclass{article}
+\title{T\&C}
+\begin{document}
+\maketitle
+Hi
+\end{document}
+

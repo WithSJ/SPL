@@ -1,0 +1,18 @@
+Grüße – नमस्ते
+--
+Zoë <z@example.org>
+--
+
+--
+2
+--
+Héllo = plain
+line two
+
+--
+<p>Hé</p>
+
+--
+none
+--
+r e.bin

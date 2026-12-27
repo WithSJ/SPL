@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>T &lt;1&gt;</title></head>
+<body>
+<a href="/a?x=1&amp;y=2">go &gt;</a>
+</body></html>
+
+<ul><li>a</li><li><br></li></ul>
+<table><tr><th>n</th><th>v</th></tr><tr><td>a</td><td>1</td></tr>
+<tr><td>b</td><td>&lt;2&gt;</td></tr></table>
+<img src="x.png">
+<p></p>

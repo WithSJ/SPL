@@ -1,0 +1,19 @@
+module messages
+import e pkg/msg/eml.s20
+import h pkg/msg/http.s20
+import i pkg/msg/ics.s20
+import v pkg/msg/vcf.s20
+export emls text -> text
+export emlw -> text
+export https text -> text
+export httpw -> text
+export icss text -> text
+export vcfs text -> text
+o t = opt.match t it "none"
+emls s = text.join [e.header s "SUBJECT" e.header s "from" e.header s "x-none" text.from_i64 len e.parts s self.o e.find s "text/plain" self.o e.find s "text/html" self.o e.find s "application/x" text.join e.files s "|"] "\n--\n"
+emlw = e.build ["From" "a@example.org" "Subject" "नमस्ते दुनिया"] "Hi,\nयह एक लंबी पंक्ति है जो base64 में एक से ज़्यादा पंक्ति लेगी।"
+st s = res.match h.start s text.join it "|" "ERR"
+https s = text.join [self.st s h.header s "content-type" h.body s self.st "GET /a?b=1 HTTP/1.1\r\nHost: x\r\n\r\n" self.st "GET /a" self.st "HTTP/1.1 404 Not Found\nX: 1\n\nno" self.st "GET / HTTP/1.1\r\nbad header\r\n\r\n"] "\n"
+httpw = text.concat h.request "POST" "/x" ["Host" "example.org"] "é=1" h.response 204 "No Content" [] ""
+icss s = text.join [text.join i.read s "|" text.join i.column s "RRULE" "|" i.pretty "20260131T090000Z" i.pretty "20260131" i.build i.read s "20260101T000000Z" text.from_bool text.eq text.join i.read s "|" text.join i.read i.build i.read s "20260101T000000Z" "|"] "\n"
+vcfs s = text.join [text.join v.read s "|" text.join v.values s 0 "TEL" " " text.from_i64 len v.values s 9 "TEL" v.build v.read s] "\n"

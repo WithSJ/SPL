@@ -18,6 +18,11 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | bytes | 0.1.0 | `bytes` (hex, integers, search on `[i64]` bytes), `bits` (and/or/xor/shifts, CRC-32, Adler-32). |
 | config | 0.1.0 | `env properties logfmt toml yaml`. |
 | enc | 0.1.0 | `base64 url hexdump`. |
+| markup | 0.1.0 | `xml html md svg feed` (RSS, Atom, sitemap). |
+| msg | 0.1.0 | `eml http ics vcf`, plus shared `head vobj`. |
+| subs | 0.1.0 | `srt vtt m3u`. |
+| out | 0.1.0 | Write only: `sql dot latex`. |
+| mesh | 0.1.0 | `obj stl`. |
 
 Every package in one line each: `llms.txt`. Support level of every file format: `FORMATS.md`.
 
