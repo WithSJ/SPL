@@ -28,7 +28,7 @@ const MAX_FILES: usize = 32;
 const USAGE: &str = "usage: spm [--registry DIR] COMMAND
 commands:
   index                one line per package: the entry point for an AI
-  doc NAME[.FN]        a package's API, or one function with its source line
+  doc NAME[/MODULE][.FN]  a library's modules, a module's API, or one function
   guide                how an AI should use SPM, in a few lines
   search [WORD]        list registry packages (newest version of each)
   info NAME [VERSION]  show a package's manifest and exported signatures
@@ -531,9 +531,10 @@ fn drift(lock: &[LockedPackage]) -> R<Vec<String>> {
 /// Printed by `spm guide`: the whole protocol an AI needs, kept tiny.
 pub const GUIDE: &str = "SPM: SPL libraries for AI. Load only what the task needs:
 1. spm index            one line per package
-2. spm doc NAME         its functions: name params -> result: description
-3. spm doc NAME.FN      one function with its source line
-Use: spm add NAME; spm install; then import ALIAS pkg/NAME/NAME.sNN and call ALIAS.FN.
+2. spm doc NAME         its functions: name params -> result: description; a library lists its modules
+3. spm doc NAME/MODULE  the functions of one module
+4. spm doc NAME.FN or NAME/MODULE.FN  one function with its source line
+Use: spm add NAME; spm install; then import ALIAS as doc shows and call ALIAS.FN.
 ";
 
 /// One exported item of a package source, from `#:` doc lines before `export`.
@@ -583,20 +584,31 @@ pub fn api(text: &str) -> (String, Vec<ApiItem>) {
     (package_doc, items)
 }
 
-fn package_api(p: &Package) -> R<(String, Vec<ApiItem>)> {
-    let mut doc = String::new();
-    let mut items = Vec::new();
+/// One source file of a package: `png` for `png.s20`.
+struct Module {
+    name: String,
+    file: String,
+    doc: String,
+    items: Vec<ApiItem>,
+}
+
+fn modules(p: &Package) -> R<Vec<Module>> {
+    let mut found = Vec::new();
     for file in &p.files {
-        let (d, mut i) = api(&read_text(&p.dir.join(file))?);
-        if doc.is_empty() {
-            doc = d;
-        }
-        items.append(&mut i);
+        let (doc, items) = api(&read_text(&p.dir.join(file))?);
+        let name = file.split('.').next().unwrap_or(file).to_owned();
+        found.push(Module { name, file: file.clone(), doc, items });
     }
-    if doc.is_empty() {
-        doc = p.summary.clone();
+    Ok(found)
+}
+
+/// A library with several modules is described by its manifest summary, a
+/// single-module package by the `#:` line of its source.
+fn describe<'a>(p: &'a Package, modules: &'a [Module]) -> &'a str {
+    match modules {
+        [only] if !only.doc.is_empty() => &only.doc,
+        _ => &p.summary,
     }
-    Ok((doc, items))
 }
 
 fn index(registry: &Path, out: &mut String) -> R<()> {
@@ -604,52 +616,95 @@ fn index(registry: &Path, out: &mut String) -> R<()> {
     for name in names(registry)? {
         let Ok(version) = newest(registry, &name) else { continue };
         let p = load_package(registry, &name, version)?;
-        let (doc, _) = package_api(&p)?;
-        let _ = writeln!(out, "{name}: {doc}");
+        let _ = writeln!(out, "{name}: {}", describe(&p, &modules(&p)?));
     }
     Ok(())
 }
 
+/// The library that has a module called `name`, for `spm doc MODULE`.
+fn library_of(registry: &Path, name: &str) -> R<Option<String>> {
+    for library in names(registry)? {
+        let Ok(version) = newest(registry, &library) else { continue };
+        let p = load_package(registry, &library, version)?;
+        if p.files.iter().any(|f| f.split('.').next() == Some(name)) {
+            return Ok(Some(library));
+        }
+    }
+    Ok(None)
+}
+
+fn write_items(items: &[ApiItem], out: &mut String) {
+    for item in items {
+        if item.doc.is_empty() {
+            let _ = writeln!(out, "{}", item.sig);
+        } else {
+            let _ = writeln!(out, "{}: {}", item.sig, item.doc);
+        }
+    }
+}
+
 fn doc(registry: &Path, target: &str, out: &mut String) -> R<()> {
-    let (name, function) = match target.split_once('.') {
+    let (path, function) = match target.split_once('.') {
         Some((n, f)) => (n, Some(f)),
         None => (target, None),
     };
-    if !valid_name(name) {
+    let (mut name, mut module) = match path.split_once('/') {
+        Some((n, m)) => (n.to_owned(), Some(m.to_owned())),
+        None => (path.to_owned(), None),
+    };
+    if !valid_name(&name) {
         return rejected(format!("invalid package name `{name}`"));
     }
-    let p = load_package(registry, name, newest(registry, name)?)?;
-    let (pdoc, items) = package_api(&p)?;
-    match function {
-        None => {
-            let _ = writeln!(out, "{} {}: {pdoc}", p.name, p.version);
-            let files: Vec<String> = p.files.iter().map(|f| format!("pkg/{}/{f}", p.name)).collect();
-            let _ = writeln!(out, "import ALIAS {}", files.join(" | "));
-            if !p.requires.is_empty() {
-                let deps: Vec<&str> = p.requires.iter().map(|(n, _)| n.as_str()).collect();
-                let _ = writeln!(out, "needs {}", deps.join(" "));
-            }
-            for item in &items {
-                if item.doc.is_empty() {
-                    let _ = writeln!(out, "{}", item.sig);
-                } else {
-                    let _ = writeln!(out, "{}: {}", item.sig, item.doc);
-                }
-            }
-        }
-        Some(f) => {
-            let Some(item) = items.iter().find(|i| i.name == f) else {
-                return rejected(format!("{name} has no exported `{f}`; run spm doc {name}"));
-            };
-            let _ = writeln!(out, "{name}.{}", item.sig);
-            if !item.doc.is_empty() {
-                let _ = writeln!(out, "{}", item.doc);
-            }
-            if !item.source.is_empty() {
-                let _ = writeln!(out, "{}", item.source);
-            }
+    if module.is_none() && !exists(&registry.join(&name))? {
+        if let Some(library) = library_of(registry, &name)? {
+            module = Some(std::mem::replace(&mut name, library));
         }
     }
+    let p = load_package(registry, &name, newest(registry, &name)?)?;
+    let mut all = modules(&p)?;
+    let title = describe(&p, &all).to_owned();
+    let single = all.len() == 1;
+    let mut shown = name.clone();
+    if let Some(m) = &module {
+        all.retain(|x| x.name == *m);
+        if all.is_empty() {
+            return rejected(format!("{name} has no module `{m}`; run spm doc {name}"));
+        }
+        shown = format!("{name}/{m}");
+    }
+    if let Some(f) = function {
+        let Some(item) = all.iter().flat_map(|m| &m.items).find(|i| i.name == f) else {
+            return rejected(format!("{shown} has no exported `{f}`; run spm doc {shown}"));
+        };
+        let _ = writeln!(out, "{shown}.{}", item.sig);
+        if !item.doc.is_empty() {
+            let _ = writeln!(out, "{}", item.doc);
+        }
+        if !item.source.is_empty() {
+            let _ = writeln!(out, "{}", item.source);
+        }
+        return Ok(());
+    }
+    if module.is_none() {
+        let _ = writeln!(out, "{} {}: {title}", p.name, p.version);
+        if !single {
+            // Library level: one line per module, functions one level down.
+            let _ = writeln!(out, "import ALIAS pkg/{name}/MODULE.s{}", &p.dialect[3..]);
+            let _ = writeln!(out, "modules, see spm doc {name}/MODULE:");
+            for m in &all {
+                let _ = writeln!(out, "{}: {}", m.name, m.doc);
+            }
+            return Ok(());
+        }
+    } else {
+        let _ = writeln!(out, "{shown} {}: {}", p.version, all[0].doc);
+    }
+    let _ = writeln!(out, "import ALIAS pkg/{name}/{}", all[0].file);
+    if single && !p.requires.is_empty() {
+        let deps: Vec<&str> = p.requires.iter().map(|(n, _)| n.as_str()).collect();
+        let _ = writeln!(out, "needs {}", deps.join(" "));
+    }
+    write_items(&all[0].items, out);
     Ok(())
 }
 

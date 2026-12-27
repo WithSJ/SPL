@@ -215,6 +215,59 @@ fn ai_docs_index_doc_and_function() {
     assert!(spm(&dir, &["guide"]).stdout.starts_with("SPM: SPL libraries for AI."));
 }
 
+/// A library with several modules: index > library > module > function.
+#[test]
+fn ai_docs_library_modules() {
+    let dir = fresh_dir("spm-ai-docs-modules");
+    write(&dir.join("reg/img/1.0.0/spl.package"), "spl-package 1\nname img\nversion 1.0.0\ndialect spl20\nsummary Images: aa bb.\nfile aa.s20\nfile bb.s20\n");
+    write(&dir.join("reg/img/1.0.0/aa.s20"), "module aa\n#: Format AA.\n#: one\nexport f i64 -> i64\nf n = n\n");
+    write(&dir.join("reg/img/1.0.0/bb.s20"), "module bb\n#: Format BB.\n#: two\nexport g i64 -> i64\ng n = + n 1\n");
+    let doc = |target: &str| spm(&dir, &["--registry", "reg", "doc", target]);
+    assert!(spm(&dir, &["--registry", "reg", "index"]).stdout.ends_with("\nimg: Images: aa bb.\n"));
+    assert_eq!(
+        doc("img"),
+        Ran::new(0, "img 1.0.0: Images: aa bb.\nimport ALIAS pkg/img/MODULE.s20\nmodules, see spm doc img/MODULE:\naa: Format AA.\nbb: Format BB.\n", "")
+    );
+    let module = Ran::new(0, "img/bb 1.0.0: Format BB.\nimport ALIAS pkg/img/bb.s20\ng i64 -> i64: two\n", "");
+    assert_eq!(doc("img/bb"), module);
+    assert_eq!(doc("bb"), module);
+    assert_eq!(doc("img/bb.g"), Ran::new(0, "img/bb.g i64 -> i64\ntwo\ng n = + n 1\n", ""));
+    assert_eq!(doc("img/cc"), Ran::new(1, "", "spm: img has no module `cc`; run spm doc img\n"));
+}
+
+/// Every module of the registry has a `#:` line and one for every export, and type-checks.
+#[test]
+fn repository_packages_are_documented_and_check() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages");
+    let dir = fresh_dir("spm-packages-check");
+    let mut modules = Vec::new();
+    for package in fs::read_dir(&root).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()) {
+        let mut versions: Vec<_> = fs::read_dir(&package).unwrap().map(|e| e.unwrap().path()).collect();
+        versions.sort();
+        let name = package.file_name().unwrap().to_str().unwrap().to_owned();
+        for file in fs::read_dir(versions.last().unwrap()).unwrap().map(|e| e.unwrap().path()) {
+            if file.extension().is_none_or(|e| e != "s20") {
+                continue;
+            }
+            let text = fs::read_to_string(&file).unwrap();
+            let (doc, items) = spl::spm::api(&text);
+            assert!(!doc.is_empty(), "{}: no module line", file.display());
+            for item in items.iter().filter(|i| !i.sig.starts_with("record ")) {
+                assert!(!item.doc.is_empty(), "{}: {} is undocumented", file.display(), item.name);
+            }
+            let relative = format!("pkg/{name}/{}", file.file_name().unwrap().to_str().unwrap());
+            write(&dir.join(&relative), &text);
+            modules.push(relative);
+        }
+    }
+    for module in modules {
+        let ran = run(Command::new(env!("CARGO_BIN_EXE_spl"))
+            .current_dir(&dir)
+            .args(["--refine", "--dialect", "spl20", "check", &module]));
+        assert_eq!(ran.status, Some(0), "{module}: {ran:?}");
+    }
+}
+
 /// packages/llms.txt is the generated guide plus index.
 #[test]
 fn repository_llms_txt_is_current() {
