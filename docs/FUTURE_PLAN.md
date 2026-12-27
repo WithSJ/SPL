@@ -55,29 +55,32 @@ Each library follows the SPM rule: built for AI, with short, layered docs.
 5. **Browser control:** opening pages and filling forms from a program, with
    clear limits on what it may do.
 
-## 3. Networking, written in SPL
+## 3. Networking
 
-The runtime keeps only the smallest primitives that SPL cannot express
-(opening, reading, writing and closing a socket, and a DNS lookup); everything
-above them is SPL, in SPM packages with short, layered docs.
+An AI calls everything through a short SPL API, so a program takes few tokens
+and runs fast. Underneath, the runtime uses vetted Rust code where that is
+faster or safer (sockets, DNS, TLS); the protocol libraries above it are SPL
+packages in SPM with short, layered docs.
 
 1. **Low level:** TCP client and server, UDP, DNS lookup, timeouts and byte
    buffers, all bounded like the rest of SPL.
-2. **Protocols on top, in this order:** HTTP/1.1 client and server, URL and
-   query parsing, TLS 1.3 (on the crypto packages below), HTTPS, WebSocket,
-   SMTP, DNS messages, MQTT, FTP, HTTP/2.
+2. **Protocols, in this order:** HTTP/1.1 client and server, URL and query
+   parsing, HTTPS (TLS from a vetted Rust crate), WebSocket, SMTP, DNS
+   messages, MQTT, FTP, HTTP/2.
 
-## 4. Cryptography, written in SPL
+## 4. Cryptography
 
-Every algorithm is checked against the official test vectors (NIST, RFC),
-written to run in constant time where SPL allows it, and marked in its docs as
-unaudited and experimental.
+The same rule: a short SPL API, backed in the runtime by audited Rust crypto
+crates, checked in SPL tests against the official test vectors (NIST, RFC).
 
 1. **Hashes and MACs:** SHA-256, SHA-512, SHA-1 (legacy), SHA-3, BLAKE2,
-   HMAC, HKDF, PBKDF2.
-2. **Ciphers:** AES (GCM, CTR), ChaCha20-Poly1305.
-3. **Public key:** X25519, Ed25519, RSA (verify and encrypt), ECDSA P-256.
-4. **Secure random:** from the operating system, through one runtime primitive.
+   HMAC, HKDF, PBKDF2, Argon2.
+2. **Ciphers:** AES-GCM, ChaCha20-Poly1305.
+3. **Public key:** X25519, Ed25519, RSA, ECDSA P-256.
+4. **Secure random** from the operating system.
+
+Generated programs are built with `rustc` alone today, so using crates means
+building them with their dependencies; the build cache keeps rebuilds fast.
 
 ## 5. Housekeeping
 
