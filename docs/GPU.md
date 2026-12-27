@@ -24,7 +24,8 @@ main = let xs [0.0 0.0 9.0 0.0 0.0] res.match gl.map code len xs xs it slow xs
 - Error code 5 means no driver with OpenGL 4.3, as on macOS: compute with `map`.
 - A mistake in CODE prints the driver's message, with line numbers of CODE, and traps
   `gl`. Negative `n` traps `domain`; more numbers than the list limit trap `limit`.
-- Give loops in CODE a bound. A system resets a card that is busy for seconds.
+- Give loops in CODE a bound: a system resets a card that is busy for seconds, which traps
+  `gl`. Reading outside `x` is no error; most drivers give 0.
 
 On Windows and Linux; Linux also without a desktop, through `libEGL.so.1`.
 

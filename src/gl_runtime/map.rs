@@ -102,12 +102,13 @@ impl Worker {
                 let start = std::time::Instant::now();
                 (gl.glDispatchCompute)(u32::try_from(now).expect("at most 65535"), 1, 1);
                 (gl.glFinish)();
+                if start.elapsed().as_millis() > 1000 && (gl.glGetError)() == 0x507 { return Err("the graphics card was reset: `f` took too long".into()); }
                 first += now * GROUP;
                 match start.elapsed().as_millis() { 0..20 => groups = (groups * 4).min(65535), 100.. => groups = (groups / 4).max(1), _ => {} }
             }
             (gl.glMemoryBarrier)(0x200); // GL_BUFFER_UPDATE_BARRIER_BIT
             (gl.glGetBufferSubData)(STORAGE, 0, bytes(out.len()), out.as_mut_ptr().cast());
-            match (gl.glGetError)() { 0 => Ok(out), e => Err(format!("OpenGL error {e:#x}")) }
+            match (gl.glGetError)() { 0 => Ok(out), 0x507 => Err("the graphics card was reset: `f` took too long".into()), e => Err(format!("OpenGL error {e:#x}")) }
         }
     }
 
@@ -177,11 +178,19 @@ fn start() -> Result<Gl, String> {
         let ready = window != 0 && (gdi.SetPixelFormat)(dc, (gdi.ChoosePixelFormat)(dc, &wish), &wish) != 0;
         let context = if ready { (wgl.wglCreateContext)(dc) } else { 0 };
         if context == 0 || (wgl.wglMakeCurrent)(dc, context) == 0 { return Err("no OpenGL".into()); }
-        Gl::find(&|name| {
+        let find = |name: &str| {
             let found = (wgl.wglGetProcAddress)(CString::new(name).expect("plain name").as_ptr());
             // Drivers also say 1, 2, 3 or -1 for no.
             if matches!(found as isize, -1..=3) { symbol(open(&["opengl32.dll"])?, name) } else { Ok(found) }
-        })
+        };
+        // Better a context that checks indexes and survives a reset of the card:
+        // version 4.3, robust access, core profile, lose the context on a reset.
+        if let Ok(create) = find("wglCreateContextAttribsARB") {
+            let create = std::mem::transmute::<*mut c_void, unsafe extern "system" fn(isize, isize, *const i32) -> isize>(create);
+            let safe = (create)(dc, 0, [0x2091, 4, 0x2092, 3, 0x2094, 4, 0x9126, 1, 0x8256, 0x8252, 0].as_ptr());
+            if safe != 0 && (wgl.wglMakeCurrent)(dc, safe) == 0 { (wgl.wglMakeCurrent)(dc, context); }
+        }
+        Gl::find(&find)
     }
 }
 
@@ -228,8 +237,10 @@ fn start() -> Result<Gl, String> {
             let (mut config, mut count) = (null_mut(), 0);
             (egl.eglChooseConfig)(display, [0x3033, 1, 0x3040, 8, 0x3038].as_ptr(), &mut config, 1, &mut count);
             if count == 0 { config = null_mut(); }
-            // Version 4.3, core profile
-            let context = (egl.eglCreateContext)(display, config, null_mut(), [0x3098, 4, 0x30fb, 3, 0x30fd, 1, 0x3038].as_ptr());
+            // Version 4.3, core profile; better one that checks indexes and survives
+            // a reset of the card: robust access, lose the context on a reset.
+            let mut context = (egl.eglCreateContext)(display, config, null_mut(), [0x3098, 4, 0x30fb, 3, 0x30fd, 1, 0x31b2, 1, 0x31bd, 0x31bf, 0x3038].as_ptr());
+            if context.is_null() { context = (egl.eglCreateContext)(display, config, null_mut(), [0x3098, 4, 0x30fb, 3, 0x30fd, 1, 0x3038].as_ptr()); }
             if context.is_null() || (egl.eglMakeCurrent)(display, null_mut(), null_mut(), context) == 0 { continue; }
             if let Ok(gl) = Gl::find(&find) { return Ok(gl); }
         }
