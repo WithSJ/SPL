@@ -300,7 +300,7 @@ const SPL20_USAGE:&str="usage: spl --dialect spl20 check|deps|expand|compile ENT
 
 const SPL21_USAGE:&str="usage: spl --dialect spl21 check|deps|expand|compile ENTRY.s21 [-o OUT.exe|OUT.rs]\n       spl --dialect spl21 --version | --help\n";
 
-const SPL23_USAGE:&str="usage: spl [--refine] --dialect spl23 [--limit data|list|loop=N]... check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl --dialect spl23 --version | --help\n";
+const SPL23_USAGE:&str="usage: spl [--refine] --dialect spl23 [--limit data|list|loop|depth=N]... check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl --dialect spl23 --version | --help\n";
 
 const SPL22_USAGE:&str="usage: spl [--refine] --dialect spl22 check|deps|expand|compile ENTRY.s22 [-o OUT.exe|OUT.rs]\n       spl --dialect spl22 --version | --help\n";
 

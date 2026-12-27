@@ -173,15 +173,30 @@ main = [sortby < [3 1 2] sortby desc [3 1 2]]
 
 ## Limits
 
-Defaults stay small. A project may raise three caps, never past the maxima:
+Defaults stay small. A project may raise four caps, never past the maxima:
 
 | Name | Default | Maximum | Covers |
 |---|---|---|---|
 | `data` | 1,048,576 | 67,108,864 (64 MiB) | bytes of `--input` and of output |
 | `list` | 65,536 | 16,777,216 | elements a list may grow to (`vec.range`, `vec.repeat`, `vec.push`, split, concat) |
 | `loop` | 1,000,000 | 1,000,000,000 | `loop.while` fuel |
+| `depth` | 10,000 | 100,000 | nested calls of recursive functions |
 
 In `spl.project` (before the tests): `limit data 67108864`. On the command
 line: `spl --dialect spl23 --limit data=67108864 compile app.s23`. Project tests
 then also accept fixtures up to the data limit. List literals (4,096) and
 dictionaries (65,536) keep their caps.
+
+## Recursion
+
+Functions may call themselves, directly or through each other. Each nested
+call of a recursive function counts against a depth budget of 10,000; going
+past it traps `limit`. A project may raise it to 100,000 with `limit depth N`
+(or `--limit depth=N`). Programs with recursion run on a thread with a large
+stack, so the budget, not the machine stack, is the limit.
+
+```text
+fact n = if < n 2 1 * n fact - n 1
+even n = if == n 0 true odd - n 1
+odd n = if == n 0 false even - n 1
+```

@@ -9,11 +9,12 @@ pub struct Cap {
 }
 
 /// `data`: bytes of --input and of output; `list`: elements a list may grow
-/// to; `loop`: `loop.while` fuel.
-pub const CAPS: [Cap; 3] = [
+/// to; `loop`: `loop.while` fuel; `depth`: nested calls of recursive functions.
+pub const CAPS: [Cap; 4] = [
     Cap { name: "data", default: 1_048_576, max: 67_108_864 },
     Cap { name: "list", default: 65_536, max: 16_777_216 },
     Cap { name: "loop", default: 1_000_000, max: 1_000_000_000 },
+    Cap { name: "depth", default: 10_000, max: 100_000 },
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,11 +22,12 @@ pub struct Limits {
     pub data: u64,
     pub list: u64,
     pub fuel: u64,
+    pub depth: u64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { data: CAPS[0].default, list: CAPS[1].default, fuel: CAPS[2].default }
+        Limits { data: CAPS[0].default, list: CAPS[1].default, fuel: CAPS[2].default, depth: CAPS[3].default }
     }
 }
 
@@ -38,7 +40,7 @@ impl Limits {
         let cap = CAPS
             .iter()
             .find(|c| c.name == name)
-            .ok_or_else(|| format!("unknown limit `{name}`; expected data, list or loop"))?;
+            .ok_or_else(|| format!("unknown limit `{name}`; expected data, list, loop or depth"))?;
         let value: u64 = value
             .parse()
             .ok()
@@ -50,7 +52,8 @@ impl Limits {
         match name {
             "data" => self.data = value,
             "list" => self.list = value,
-            _ => self.fuel = value,
+            "loop" => self.fuel = value,
+            _ => self.depth = value,
         }
         Ok(())
     }
@@ -63,6 +66,7 @@ impl Limits {
         }
         rust.replacen("const SPL_VEC_LIMIT:usize=65536;", &format!("const SPL_VEC_LIMIT:usize={};", self.list), 1)
             .replacen("const SPL_LOOP_LIMIT:i64=1000000;", &format!("const SPL_LOOP_LIMIT:i64={};", self.fuel), 1)
+            .replacen("const SPL_DEPTH_LIMIT:u32=10000;", &format!("const SPL_DEPTH_LIMIT:u32={};", self.depth), 1)
             .replacen(
                 "const SPL_HOST_MAX_DATA_BYTES: usize = 1_048_576;",
                 &format!("const SPL_HOST_MAX_DATA_BYTES: usize = {};", self.data),
@@ -80,7 +84,7 @@ mod tests {
         l.set("data=67108864").unwrap();
         l.set("list=100000").unwrap();
         l.set("loop=5000000").unwrap();
-        assert_eq!(l, Limits { data: 67_108_864, list: 100_000, fuel: 5_000_000 });
+        assert_eq!(l, Limits { data: 67_108_864, list: 100_000, fuel: 5_000_000, depth: 10_000 });
         for bad in ["data=67108865", "list=10", "loop=0", "size=5", "data", "data=1e9", "data=+5"] {
             assert!(Limits::default().set(bad).is_err(), "{bad}");
         }
