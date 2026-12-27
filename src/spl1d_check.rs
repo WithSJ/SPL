@@ -116,17 +116,19 @@ enum Shape { Unknown, Link(Tid), I64, Bool, Seq(Tid), Tuple(Vec<Tid>), Record(Re
 /// Arena slot of f64. It exists only when allow_float is set; in every other
 /// mode this index belongs to an ordinary inference variable.
 const F64_TID:Tid=4;
+/// SPL23: deepest list nesting, `[[[i64]]]` is 3.
+const MAX_NESTING:usize=3;
 /// allow_float_vec (SPL20) implies allow_float and is off unless the caller
 /// opts in after construction. allow_dict (SPL22) likewise implies
 /// allow_float_vec and is off by default.
-struct Types { entries:Vec<Shape>, records:Vec<RecordSchema>, allow_owned_seq:bool, allow_vec_payload:bool, allow_float:bool, allow_float_vec:bool, allow_dict:bool }
+struct Types { entries:Vec<Shape>, records:Vec<RecordSchema>, allow_owned_seq:bool, allow_vec_payload:bool, allow_float:bool, allow_float_vec:bool, allow_dict:bool, allow_nested:bool }
 fn loc(s:&Span)->Span { Span {line:s.line,col:s.col} }
 fn err(s:&Span,msg:impl Into<String>)->Diagnostic { Diagnostic{span:loc(s),message:msg.into()} }
 impl Types {
     fn new(records:&[RecordSchema],allow_owned_seq:bool,allow_vec_payload:bool,allow_float:bool)->Self {
         let mut entries=vec![Shape::I64,Shape::Bool,Shape::Error,Shape::Text];
         if allow_float{entries.push(Shape::F64)}
-        Self{entries,records:records.to_vec(),allow_owned_seq,allow_vec_payload,allow_float,allow_float_vec:false,allow_dict:false}
+        Self{entries,records:records.to_vec(),allow_owned_seq,allow_vec_payload,allow_float,allow_float_vec:false,allow_dict:false,allow_nested:false}
     }
     fn add(&mut self,s:Shape)->Tid {let n=self.entries.len();self.entries.push(s);n}
     fn fresh(&mut self)->Tid {self.add(Shape::Unknown)}
@@ -149,7 +151,7 @@ impl Types {
                 if let Some(s)=self.scalar(*t){Some(Type::Seq(s))}
                 else if self.allow_owned_seq{
                     let elem=self.flat_element(*t)?;
-                    if matches!(elem,Type::Text|Type::Record{..}|Type::F64){Some(Type::OwnedSeq(Box::new(elem)))}else{None}
+                    if matches!(elem,Type::Text|Type::Record{..}|Type::F64|Type::Seq(_)|Type::OwnedSeq(_)){Some(Type::OwnedSeq(Box::new(elem)))}else{None}
                 }else{None}
             }
             Shape::Tuple(xs)=>Some(Type::Tuple(xs.iter().map(|&x|self.scalar(x)).collect::<Option<Vec<_>>>()?)),
@@ -178,8 +180,13 @@ impl Types {
         match &self.entries[self.root(n)]{
             Shape::I64|Shape::Bool|Shape::Record(_)|Shape::Text=>self.resolved(n),
             Shape::F64 if self.allow_float_vec=>Some(Type::F64),
+            // SPL23: a list of lists, up to MAX_NESTING levels deep.
+            Shape::Seq(_) if self.allow_nested&&self.depth(n)<MAX_NESTING=>self.resolved(n),
             _=>None,
         }
+    }
+    fn depth(&self,n:Tid)->usize{
+        match &self.entries[self.root(n)]{Shape::Seq(t)=>1+self.depth(*t),_=>0}
     }
     fn payload(&self,n:Tid)->Option<Type>{
         if self.allow_vec_payload && matches!(self.entries[self.root(n)],Shape::Seq(_)){
@@ -842,6 +849,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),dict_ops:dict_ops.clone(),dict_values:Vec::new(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),payloads:Vec::new()};
     c.types.allow_float_vec=allow_float_vec;
     c.types.allow_dict=allow_dict;
+    c.types.allow_nested=spl23;
     if module.funcs.is_empty(){return Err(Diagnostic{span:Span{line:1,col:1},message:"empty module".into()})}
     if module.funcs.len()>4096{return Err(err(&module.funcs[4096].span,"too many functions"))}
     for f in &module.funcs{
