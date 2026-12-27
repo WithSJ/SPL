@@ -32,6 +32,8 @@ ERROR: error.custom N (N >= 100, else trap domain) for res.err; error.code
 returns N. `res.err error.custom 101`.
 NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
 opt/res/dict payloads; `cell g x y = at at g y x`; exports too: [[i64]] -> i64.
-STILL NOT: recursion, vectors inside records/tuples. Use fold/loop.while and
+RECORD LISTS: fields may be [i64]/[bool]/[text]/[f64]: `record Img w i64 px
+[i64]`, `Img.px m`, `Img.with_px m xs`.
+STILL NOT: recursion, records inside records, lists inside tuples. Use fold/loop.while and
 records of scalars.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).

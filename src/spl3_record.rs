@@ -6,11 +6,24 @@ pub type RecordId=usize;
 /// Type of one flat record field. `Text` is owned, so it is not `Copy` in
 /// generated code; the declaration parser admits it only in opt-in dialects.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum FieldType {I64,Bool,Text,F64}
+pub enum FieldType {I64,Bool,Text,F64,
+    /// SPL23: a flat list field, `[i64]`, `[bool]`, `[text]` or `[f64]`.
+    List(ListElem)}
+/// Element of an SPL23 list field.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum ListElem {I64,Bool,Text,F64}
 impl FieldType {
     pub fn spelling(self)->&'static str{
-        match self{Self::I64=>"i64",Self::Bool=>"bool",Self::Text=>"text",Self::F64=>"f64"}
+        match self{Self::I64=>"i64",Self::Bool=>"bool",Self::Text=>"text",Self::F64=>"f64",
+            Self::List(ListElem::I64)=>"[i64]",Self::List(ListElem::Bool)=>"[bool]",Self::List(ListElem::Text)=>"[text]",Self::List(ListElem::F64)=>"[f64]"}
     }
+    /// Rust type of the field in generated code.
+    pub fn rust(self)->&'static str{
+        match self{Self::I64=>"i64",Self::Bool=>"bool",Self::Text=>"String",Self::F64=>"f64",
+            Self::List(ListElem::I64)=>"Vec<i64>",Self::List(ListElem::Bool)=>"Vec<bool>",Self::List(ListElem::Text)=>"Vec<String>",Self::List(ListElem::F64)=>"Vec<f64>"}
+    }
+    /// True for fields that own heap data (text or a list), which makes the record Clone only.
+    pub fn owned(self)->bool{matches!(self,Self::Text|Self::List(_))}
 }
 impl From<Scalar> for FieldType {
     fn from(scalar:Scalar)->Self{
@@ -28,7 +41,7 @@ pub struct RecordSchema {
 impl RecordSchema {
     /// True iff no field owns text.
     pub fn is_copy(&self)->bool{
-        self.fields.iter().all(|(_,ty)|*ty!=FieldType::Text)
+        self.fields.iter().all(|(_,ty)|!ty.owned())
     }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
