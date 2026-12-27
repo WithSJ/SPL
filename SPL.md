@@ -5,6 +5,9 @@ prefix code to safe Rust and a native program. Values are immutable,
 arithmetic is checked, and files stay inside the project folder. Older
 dialects (spl0 to spl22) still compile; `SPEC_SPL*.md` describe them.
 
+SPL23 is SPL 1: a program that builds today keeps building and keeps its
+results (docs/COMPATIBILITY.md).
+
 ## 1. Running
 
 ```text
