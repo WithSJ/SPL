@@ -1,6 +1,7 @@
 # SPL, the language (SPL23)
 
-This is the one document to read to write SPL. It describes SPL23, which
+This is the one document to read to write SPL: read it whole and nothing
+else unless a task needs a package (section 13). It describes SPL23, which
 includes everything from SPL20 and SPL22. Older dialects (spl0 to spl22) still
 compile unchanged; their specs (`SPEC_SPL*.md`) are kept for reference only.
 
@@ -31,7 +32,7 @@ arg 8                      # one literal argument per line
 input fixtures/in.txt      # optional
 stdout fixtures/out.txt
 exit 0                     # optional
-end
+end                        # closes this test; a project without tests needs none
 ```
 
 ## 2. Modules and definitions
@@ -48,10 +49,14 @@ size q = float.sqrt +. *. P.x q P.x q *. P.y q P.y q
 - One definition per line: `name params = EXPR`. `#` starts a comment.
 - Calls are prefix with fixed arity: `+ * 2 3 4` is `(2*3)+4`. No infix, no
   parentheses, no commas.
-- `alias.f` calls an imported export; `self.f` calls the current module.
+- Call a function of this module by its bare name (`size q`). `alias.f` calls
+  an imported export. `self.f` is needed only when a parameter or `let` has
+  the same name as the function.
 - Imports may be `.s20`, `.s22` or `.s23` files, so SPM packages work.
-- Reserved words include `let`, `it`, `acc`, `true`, `false` and the operator
-  names (`len`, `get`, `sum`, `min`, `max`, ...). Pick other names.
+- Reserved words, never names: `not len sum and or min max at get map keep
+  any all if fold put let it acc true false module import export record`.
+  Built-in prefixes cannot be aliases: `opt res error try text vec loop self
+  float bit dict debug`.
 
 ## 3. Types
 
