@@ -345,6 +345,7 @@ impl Emit<'_>{
             return v
         }
         if borrow{
+            if let Some(field)=self.list_field_ref(n){return field}
             if let Some(element)=self.element_ref(n){return format!("&({element})[..]")}
             return format!("&({})[..]",self.expr(n,false))
         }
@@ -425,6 +426,18 @@ impl Emit<'_>{
     /// local is either an existing &R (parameter/item) or a trap-free owned
     /// binding. A computed expression is evaluated exactly once to an owned
     /// temporary that lives through the call. No reference escapes the call.
+    /// SPL23: a read of a record's list field lends the field in place
+    /// instead of cloning it (benchmark 4.1). Only a local record or a
+    /// borrowed element qualifies, so nothing is evaluated twice.
+    fn list_field_ref(&self,n:&CheckedExpr)->Option<String>{
+        let CheckedKind::RecordApply{op:RecordOp::Get{field,..},args}=&n.kind else{return None};
+        if !is_seq(&n.ty){return None}
+        let base=match args[0].kind{
+            CheckedKind::Local(id)=>local(id),
+            _=>self.element_ref(&args[0])?,
+        };
+        Some(format!("&({base}).f{field}[..]"))
+    }
     fn record_ref(&self,n:&CheckedExpr)->String{
         debug_assert!(noncopy_record(self.module,&n.ty));
         if let CheckedKind::Local(id)=n.kind{
