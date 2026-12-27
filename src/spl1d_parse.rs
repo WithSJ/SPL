@@ -683,7 +683,7 @@ pub fn parse_with_spl23_imports(
 ) -> Result<Module, Diagnostic> {
     let mut reserved = vec!["try.at", "text.len", "text.at", "float.sum", "dict.get", "dict.len"];
     reserved.extend(crate::spl19_float::V23_OPERATORS);
-    reserved.extend(["float.min", "float.max", "bit.and", "bit.or", "bit.not"]);
+    reserved.extend(["float.min", "float.max", "bit.and", "bit.or", "bit.not", "gl.map"]);
     parse_module_full(source, Some(externs), &reserved, true, true, true)
 }
 

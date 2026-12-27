@@ -59,6 +59,8 @@ pub enum FloatOp {
     TextCmp,
     // SPL23: a program's own error code, 100 or more.
     ErrorCustom,
+    // SPL23: a GLSL function for every index, on the graphics card.
+    GlMap,
 }
 
 /// Resolved source name to operation.
@@ -111,6 +113,7 @@ impl FloatOp {
             | FloatOp::Shr
             | FloatOp::Ushr
             | FloatOp::TextCmp => 2,
+            FloatOp::GlMap => 3,
         }
     }
 
@@ -160,6 +163,7 @@ impl FloatOp {
             FloatOp::TextFromBytes => "textop23_from_bytes",
             FloatOp::TextCmp => "textop23_cmp",
             FloatOp::ErrorCustom => "errorop23_custom",
+            FloatOp::GlMap => "glop23_map",
         }
     }
 }
@@ -222,6 +226,7 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("text.from_bytes", FloatOp::TextFromBytes),
         ("text.cmp", FloatOp::TextCmp),
         ("error.custom", FloatOp::ErrorCustom),
+        ("gl.map", FloatOp::GlMap),
     ]);
     table
 }

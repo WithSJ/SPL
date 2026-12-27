@@ -104,6 +104,11 @@ pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSch
 impl CheckedModule {
     pub fn has_main(&self)->bool { self.funcs.iter().any(|f|f.name=="main") }
     /// The `init`, `view` and `update` of an SPL23 window program.
+    /// Whether the program calls `gl.map`.
+    pub fn uses_gl(&self)->bool{
+        fn calls(n:&CheckedExpr)->bool{matches!(n.kind,CheckedKind::FloatApply{op:FloatOp::GlMap,..})||crate::spl8_opt::operands(n).iter().any(calls)}
+        self.funcs.iter().any(|f|calls(&f.body))
+    }
     pub fn window(&self)->Option<[usize;3]>{if self.spl23{window_functions(self.funcs.iter().map(|f|f.name.as_str()))}else{None}}
     pub fn signature_line(&self)->String {
         self.funcs.iter().map(|f|format!("{}: ({}) -> {}",f.name,
@@ -600,8 +605,10 @@ impl Checker{
         let ints=self.types.add(Shape::Seq(0));
         let operand=match op{F::Parse|F::TextCodes|F::TextToBytes|F::TextCmp=>3,F::TextFromCodes|F::TextFromBytes=>ints,F::FromI64|F::BitAnd|F::BitOr|F::BitXor|F::BitNot|F::Shl|F::Shr|F::Ushr|F::TextFromCode|F::ErrorCustom=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
         // float.pow takes an f64 base and an f64 exponent; all SPL23 ops take f64.
+        let mut operands=vec![operand;args.len()];
+        if op==F::GlMap{operands=vec![3,0,self.types.add(Shape::Seq(F64_TID))]}
         let mut out=Vec::with_capacity(args.len());
-        for arg in args{
+        for (arg,operand) in args.iter().zip(operands){
             let a=self.infer(arg,env,next,calls)?;self.types.unify(a.ty,operand,s)?;out.push(a);
         }
         let ty=match op{
@@ -612,6 +619,7 @@ impl Checker{
             F::ErrorCustom=>2,
             F::TextCodes|F::TextToBytes=>self.types.add(Shape::Seq(0)),
             F::TextFromBytes=>self.types.add(Shape::Result(3)),
+            F::GlMap=>{let list=self.types.add(Shape::Seq(F64_TID));self.types.add(Shape::Result(list))}
             F::Ne=>1,
             F::ToI64=>self.types.add(Shape::Result(0)),
             F::ToText=>3,

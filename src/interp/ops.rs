@@ -140,7 +140,15 @@ pub(super) fn text(op:TextOp,[a,b,c]:[Value;3])->Value{
     }
 }
 
-pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
+#[allow(unsafe_code,dead_code)]
+mod spl_gl{
+    #[macro_use]
+    mod dl{include!("../gui_runtime/dl.rs");}
+    include!("../gl_runtime/map.rs");
+}
+include!("../gl_runtime/entry.rs");
+
+pub(super) fn float(op:FloatOp,[a,b,c]:[Value;3],site:Site)->Value{
     use FloatOp::*;
     let finite=|x|Value::res(spl_f64_finite(x).map(Float));
     let checked=|x|Float(spl_f64_finite(x).unwrap_or_else(|_|site.trap("overflow")));
@@ -181,6 +189,12 @@ pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
             let (x,n)=(a.int(),b.int());
             if !(0..64).contains(&n){site.trap("domain")}
             Value::Int(if op==Shl{x<<n}else if op==Shr{x>>n}else{((x as u64)>>n) as i64})
+        }
+        GlMap=>{
+            let List::Values(xs)=c.list() else{unreachable!()};
+            let xs:Vec<f64>=xs.iter().map(Value::float).collect();
+            let ys=spl_gl_map(a.string(),b.int(),&xs,site.program.list_limit()).unwrap_or_else(|kind|site.trap(kind));
+            Value::res(ys.map(|ys|Value::List(Rc::new(List::Values(ys.into_iter().map(Float).collect())))))
         }
         TextFromCode=>Value::text(code(a.int()).to_string()),
         TextFromCodes=>Value::text(a.slice().iter().copied().map(code).collect()),
