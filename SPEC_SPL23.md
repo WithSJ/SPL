@@ -61,3 +61,18 @@ record V x f64 y f64 z f64
 dot a b = +. +. *. V.x a V.x b *. V.y a V.y b *. V.z a V.z b
 unit a = let n float.sqrt dot a a if ==. n 0.0 a V.new /. V.x a n /. V.y a n /. V.z a n
 ```
+
+## Bits
+
+Bit operations on `i64`, for binary formats, hashes and checksums. All take and
+return `i64`.
+
+- `bit.and a b`, `bit.or a b`, `bit.xor a b`, `bit.not a` (two's complement).
+- `bit.shl a n`, `bit.shr a n` (arithmetic, keeps the sign), `bit.ushr a n`
+  (logical, fills with zeros). `n` must be 0 to 63, otherwise the program traps
+  `domain`. Bits shifted out are dropped; shifts never trap `overflow`.
+
+```text
+byte w i = bit.and bit.ushr w * 8 i 255
+pack bs = fold bs 0 bit.or bit.shl acc 8 it
+```

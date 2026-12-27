@@ -571,7 +571,7 @@ impl Checker{
         let s=&e.span;
         if args.len()!=op.arity(){return Err(err(s,"wrong float operation argument count"))}
         if op==F::Sum&&!self.types.allow_float_vec{return Err(err(s,"float vector sum requires SPL20"))}
-        let operand=match op{F::Parse=>3,F::FromI64=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
+        let operand=match op{F::Parse=>3,F::FromI64|F::BitAnd|F::BitOr|F::BitXor|F::BitNot|F::Shl|F::Shr|F::Ushr=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
         // float.pow takes an f64 base and an f64 exponent; all SPL23 ops take f64.
         let mut out=Vec::with_capacity(args.len());
         for arg in args{
@@ -580,7 +580,7 @@ impl Checker{
         let ty=match op{
             F::Parse|F::Add|F::Sub|F::Mul|F::Div|F::Sum=>self.types.add(Shape::Result(F64_TID)),
             F::FromI64|F::Neg|F::AddT|F::SubT|F::MulT|F::DivT|F::Sqrt|F::Floor|F::Ceil|F::Round|F::Abs|F::Min|F::Max|F::Pow=>F64_TID,
-            F::Int=>0,
+            F::Int|F::BitAnd|F::BitOr|F::BitXor|F::BitNot|F::Shl|F::Shr|F::Ushr=>0,
             F::Ne=>1,
             F::ToI64=>self.types.add(Shape::Result(0)),
             F::ToText=>3,
