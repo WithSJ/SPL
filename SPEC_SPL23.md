@@ -3,6 +3,13 @@
 SPL23 is an explicitly selected dialect (`--dialect spl23`, manifest `dialect
 spl23`, sources `.s23`). It is SPL22 plus `let` and usable floats. SPL20, SPL21 and SPL22 are unchanged.
 
+## Imports
+
+An SPL23 project may import `.s20` and `.s22` modules as well as `.s23`, so SPM
+packages (written in SPL20) work in SPL23 projects. The entry file stays `.s23`.
+An imported older module is read with SPL23 rules; the only difference that can
+matter is that `let` is a reserved word.
+
 ## let
 
 ```text
@@ -107,3 +114,20 @@ Code points, UTF-8 bytes and ordering. Code points and bytes are `i64`.
 low a b = if < text.cmp a b 0 a b
 main = text.from_codes [72 105 9731]
 ```
+
+## Generic functions
+
+A function can be used at more than one type. Write it once; each call that
+needs another type gets its own checked copy (with copies of the functions it
+calls). There is nothing to declare.
+
+```text
+first xs = at xs 0
+main = text.concat text.from_i64 first [3 4] first ["a" "b"]
+```
+
+`check` lists each copy with its types
+(`app.first: ([i64]) -> i64; app.first: ([text]) -> text; ...`). Exported
+signatures stay exactly as declared. A project may make at most 64 copies. A
+real type error is reported at the place it first appears, and traps in copies
+show the original line and column.
