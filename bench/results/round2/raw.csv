@@ -1,0 +1,190 @@
+workload,lang,run,wall_ms,cpu_ms,maxrss_kb
+"startup (sample, N=1)",SPL,1,3.16,1.33,2224
+"startup (sample, N=1)",SPL,2,3.12,1.42,2256
+"startup (sample, N=1)",SPL,3,3.09,1.45,2252
+"startup (sample, N=1)",SPL,4,3.11,1.46,2364
+"startup (sample, N=1)",SPL,5,2.93,1.38,2364
+"startup (sample, N=1)",SPL,6,3.39,1.38,2256
+"startup (sample, N=1)",SPL,7,3.38,1.32,2380
+"startup (sample, N=1)",SPL tuned,1,2.93,1.43,2380
+"startup (sample, N=1)",SPL tuned,2,2.89,1.38,2256
+"startup (sample, N=1)",SPL tuned,3,3.64,1.96,2256
+"startup (sample, N=1)",SPL tuned,4,3.07,1.35,2240
+"startup (sample, N=1)",SPL tuned,5,3.04,1.39,2256
+"startup (sample, N=1)",SPL tuned,6,3.1,1.42,2256
+"startup (sample, N=1)",SPL tuned,7,2.96,1.44,2372
+"startup (sample, N=1)",SPL (AI),1,3.02,1.44,2276
+"startup (sample, N=1)",SPL (AI),2,3.63,1.99,2400
+"startup (sample, N=1)",SPL (AI),3,2.96,1.32,2400
+"startup (sample, N=1)",SPL (AI),4,2.88,1.38,2316
+"startup (sample, N=1)",SPL (AI),5,2.89,1.33,2400
+"startup (sample, N=1)",SPL (AI),6,3.13,1.38,2400
+"startup (sample, N=1)",SPL (AI),7,2.89,1.35,2236
+"startup (sample, N=1)",Rust,1,2.63,1.17,2256
+"startup (sample, N=1)",Rust,2,2.78,1.17,2168
+"startup (sample, N=1)",Rust,3,2.81,1.16,2184
+"startup (sample, N=1)",Rust,4,2.74,1.09,2244
+"startup (sample, N=1)",Rust,5,2.71,1.15,2152
+"startup (sample, N=1)",Rust,6,2.59,1.08,2232
+"startup (sample, N=1)",Rust,7,2.66,1.1,2232
+"startup (sample, N=1)",Rust (AI),1,2.61,1.13,2280
+"startup (sample, N=1)",Rust (AI),2,2.67,1.07,2236
+"startup (sample, N=1)",Rust (AI),3,2.59,1.14,2280
+"startup (sample, N=1)",Rust (AI),4,2.62,1.12,2280
+"startup (sample, N=1)",Rust (AI),5,2.51,1.06,2236
+"startup (sample, N=1)",Rust (AI),6,2.66,1.11,2236
+"startup (sample, N=1)",Rust (AI),7,2.77,1.13,2264
+"startup (sample, N=1)",Python,1,23.58,21.77,10952
+"startup (sample, N=1)",Python,2,22.66,20.85,10996
+"startup (sample, N=1)",Python,3,23.23,21.36,10932
+"startup (sample, N=1)",Python,4,23.58,21.8,11000
+"startup (sample, N=1)",Python,5,22.76,20.99,11112
+"startup (sample, N=1)",Python,6,23.0,21.18,10932
+"startup (sample, N=1)",Python,7,32.54,30.56,10988
+"startup (sample, N=1)",Python (AI),1,26.14,24.21,10932
+"startup (sample, N=1)",Python (AI),2,23.86,22.05,10824
+"startup (sample, N=1)",Python (AI),3,22.76,21.02,10928
+"startup (sample, N=1)",Python (AI),4,22.53,20.56,10796
+"startup (sample, N=1)",Python (AI),5,27.26,25.42,10972
+"startup (sample, N=1)",Python (AI),6,23.49,21.7,10824
+"startup (sample, N=1)",Python (AI),7,23.73,21.73,10920
+ledger N=250,SPL,1,19.44,17.73,9388
+ledger N=250,SPL,2,19.67,17.81,9480
+ledger N=250,SPL,3,19.57,17.69,9476
+ledger N=250,SPL,4,20.68,18.16,9472
+ledger N=250,SPL,5,21.06,19.2,9480
+ledger N=250,SPL,6,20.19,18.43,9480
+ledger N=250,SPL,7,20.39,18.66,9480
+ledger N=250,SPL tuned,1,20.45,18.64,9420
+ledger N=250,SPL tuned,2,20.96,19.16,9432
+ledger N=250,SPL tuned,3,20.8,19.0,9476
+ledger N=250,SPL tuned,4,28.17,26.26,9480
+ledger N=250,SPL tuned,5,21.07,18.91,9416
+ledger N=250,SPL tuned,6,21.17,19.24,9480
+ledger N=250,SPL tuned,7,19.89,18.12,9480
+ledger N=250,SPL (AI),1,21.23,27.37,9828
+ledger N=250,SPL (AI),2,21.38,28.19,9828
+ledger N=250,SPL (AI),3,22.0,28.55,9960
+ledger N=250,SPL (AI),4,21.31,27.93,9944
+ledger N=250,SPL (AI),5,21.18,27.99,9888
+ledger N=250,SPL (AI),6,21.81,27.9,9820
+ledger N=250,SPL (AI),7,22.04,28.44,9816
+ledger N=250,Rust,1,9.35,7.29,2968
+ledger N=250,Rust,2,9.75,7.55,2964
+ledger N=250,Rust,3,9.28,7.56,3064
+ledger N=250,Rust,4,9.41,7.73,2872
+ledger N=250,Rust,5,9.43,7.72,2984
+ledger N=250,Rust,6,9.4,7.5,3064
+ledger N=250,Rust,7,9.66,7.67,2952
+ledger N=250,Rust (AI),1,9.85,7.8,3004
+ledger N=250,Rust (AI),2,9.48,7.6,3004
+ledger N=250,Rust (AI),3,9.93,8.21,3004
+ledger N=250,Rust (AI),4,11.67,9.98,3004
+ledger N=250,Rust (AI),5,9.6,7.81,3052
+ledger N=250,Rust (AI),6,9.72,7.8,3004
+ledger N=250,Rust (AI),7,9.24,7.53,3004
+ledger N=250,Python,1,90.79,88.41,14364
+ledger N=250,Python,2,94.01,91.63,14468
+ledger N=250,Python,3,89.21,87.18,14568
+ledger N=250,Python,4,89.91,87.63,14364
+ledger N=250,Python,5,88.81,86.7,14564
+ledger N=250,Python,6,88.2,86.08,14320
+ledger N=250,Python,7,87.44,85.3,14360
+ledger N=250,Python (AI),1,81.09,78.76,14420
+ledger N=250,Python (AI),2,84.17,82.12,14388
+ledger N=250,Python (AI),3,81.52,79.59,14372
+ledger N=250,Python (AI),4,81.59,79.52,14376
+ledger N=250,Python (AI),5,81.03,79.03,14436
+ledger N=250,Python (AI),6,84.95,83.02,14380
+ledger N=250,Python (AI),7,82.34,80.13,14436
+ledger N=2000,SPL,1,43.41,41.63,9432
+ledger N=2000,SPL,2,43.99,42.05,9476
+ledger N=2000,SPL,3,42.42,40.63,9480
+ledger N=2000,SPL,4,41.51,39.49,9476
+ledger N=2000,SPL,5,43.01,40.59,9480
+ledger N=2000,SPL,6,42.17,40.27,9432
+ledger N=2000,SPL,7,44.57,42.22,9480
+ledger N=2000,SPL tuned,1,62.87,60.71,9476
+ledger N=2000,SPL tuned,2,61.65,59.73,9432
+ledger N=2000,SPL tuned,3,62.52,60.06,9536
+ledger N=2000,SPL tuned,4,61.81,59.92,9432
+ledger N=2000,SPL tuned,5,63.42,61.6,9516
+ledger N=2000,SPL tuned,6,61.97,60.06,9480
+ledger N=2000,SPL tuned,7,61.16,59.23,9476
+ledger N=2000,SPL (AI),1,44.41,50.59,9944
+ledger N=2000,SPL (AI),2,45.33,51.97,9944
+ledger N=2000,SPL (AI),3,44.56,51.83,9880
+ledger N=2000,SPL (AI),4,45.05,51.35,9888
+ledger N=2000,SPL (AI),5,43.91,49.83,9944
+ledger N=2000,SPL (AI),6,44.61,51.18,9888
+ledger N=2000,SPL (AI),7,42.86,49.16,9944
+ledger N=2000,Rust,1,29.73,27.91,2968
+ledger N=2000,Rust,2,30.5,28.39,2968
+ledger N=2000,Rust,3,29.44,27.62,2968
+ledger N=2000,Rust,4,29.39,27.53,2968
+ledger N=2000,Rust,5,29.13,27.34,3064
+ledger N=2000,Rust,6,28.92,27.09,2968
+ledger N=2000,Rust,7,29.02,27.31,2984
+ledger N=2000,Rust (AI),1,30.68,28.84,3000
+ledger N=2000,Rust (AI),2,29.72,27.95,3004
+ledger N=2000,Rust (AI),3,29.42,27.66,3008
+ledger N=2000,Rust (AI),4,29.7,27.82,3004
+ledger N=2000,Rust (AI),5,29.32,27.39,3000
+ledger N=2000,Rust (AI),6,29.61,27.8,3000
+ledger N=2000,Rust (AI),7,29.67,27.79,2980
+ledger N=2000,Python,1,992.78,990.41,14512
+ledger N=2000,Python,2,997.62,995.22,14484
+ledger N=2000,Python,3,1114.96,1112.33,14684
+ledger N=2000,Python,4,1130.2,1128.08,14512
+ledger N=2000,Python,5,1004.17,1001.39,14696
+ledger N=2000,Python,6,1006.6,1001.56,14512
+ledger N=2000,Python,7,1091.99,1089.67,14704
+ledger N=2000,Python (AI),1,978.74,976.25,14408
+ledger N=2000,Python (AI),2,987.14,984.89,14432
+ledger N=2000,Python (AI),3,990.8,988.45,14432
+ledger N=2000,Python (AI),4,982.44,980.27,14436
+ledger N=2000,Python (AI),5,1025.93,1020.58,14432
+ledger N=2000,Python (AI),6,971.89,969.72,14432
+ledger N=2000,Python (AI),7,969.06,966.58,14444
+raytracer 320x240,SPL,1,22.79,69.75,5268
+raytracer 320x240,SPL,2,23.57,71.67,5276
+raytracer 320x240,SPL,3,23.37,70.34,5468
+raytracer 320x240,SPL,4,22.76,69.1,5260
+raytracer 320x240,SPL,5,21.99,67.92,5384
+raytracer 320x240,SPL,6,22.13,68.49,5196
+raytracer 320x240,SPL,7,23.46,71.87,5432
+raytracer 320x240,Rust,1,29.38,26.76,7088
+raytracer 320x240,Rust,2,30.46,27.87,7060
+raytracer 320x240,Rust,3,29.6,27.39,7092
+raytracer 320x240,Rust,4,29.62,26.82,7064
+raytracer 320x240,Rust,5,31.02,28.72,7116
+raytracer 320x240,Rust,6,31.22,28.82,7124
+raytracer 320x240,Rust,7,31.22,28.53,7076
+raytracer 320x240,Python,1,2127.16,2124.45,16300
+raytracer 320x240,Python,2,2112.0,2109.29,16296
+raytracer 320x240,Python,3,2133.5,2130.51,16336
+raytracer 320x240,Python,4,2081.04,2077.47,16316
+raytracer 320x240,Python,5,2150.65,2147.83,16312
+raytracer 320x240,Python,6,2140.18,2136.79,16512
+raytracer 320x240,Python,7,2134.91,2131.53,16304
+"raytracer, SPL 1 core",SPL,1,68.95,66.19,4640
+"raytracer, SPL 1 core",SPL,2,67.44,64.47,4600
+"raytracer, SPL 1 core",SPL,3,69.49,66.53,4600
+"raytracer, SPL 1 core",SPL,4,68.36,65.36,4556
+"raytracer, SPL 1 core",SPL,5,99.89,97.13,4632
+"raytracer, SPL 1 core",SPL,6,67.46,64.73,4624
+"raytracer, SPL 1 core",SPL,7,71.92,69.21,4568
+"raytracer, SPL 1 core",Rust,1,33.17,30.62,7092
+"raytracer, SPL 1 core",Rust,2,32.85,30.12,7100
+"raytracer, SPL 1 core",Rust,3,31.85,29.23,7096
+"raytracer, SPL 1 core",Rust,4,31.28,28.54,7072
+"raytracer, SPL 1 core",Rust,5,31.8,29.29,7084
+"raytracer, SPL 1 core",Rust,6,32.15,29.51,7116
+"raytracer, SPL 1 core",Rust,7,31.54,29.09,7100
+"raytracer, SPL 1 core",Python,1,2239.03,2235.82,16352
+"raytracer, SPL 1 core",Python,2,2465.91,2458.5,16324
+"raytracer, SPL 1 core",Python,3,2548.98,2544.47,16308
+"raytracer, SPL 1 core",Python,4,2340.74,2336.71,16304
+"raytracer, SPL 1 core",Python,5,2205.55,2202.49,16336
+"raytracer, SPL 1 core",Python,6,2175.22,2171.8,16476
+"raytracer, SPL 1 core",Python,7,2125.63,2122.1,16296

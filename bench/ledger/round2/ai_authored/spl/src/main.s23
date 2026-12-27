@@ -1,0 +1,23 @@
+module main
+record R day i64 user text item text qty i64 val i64
+record KV name text v i64
+record C s i64 row [i64]
+dig k = and >= k 48 <= k 57
+is_int t = let c text.codes t if == len c 0 false let s if == at c 0 45 1 0 and > len c s all vec.range s len c dig at c it
+num t = res.match text.parse_i64 t it 0
+in_range v lo hi = and >= v lo <= v hi
+nonempty t = > text.bytes t 0
+valid_line l = let f text.split l "," if != len f 5 false and and and is_int at f 0 is_int at f 3 is_int at f 4 and and and in_range num at f 0 1 90 in_range num at f 3 1 50 in_range num at f 4 1 100000 and nonempty at f 1 nonempty at f 2
+mk l = let f text.split l "," R.new num at f 0 at f 1 at f 2 num at f 3 * num at f 3 num at f 4
+addto d k v = dict.set d k + v opt.match dict.get d k it 0
+fmtkv p = text.concat text.concat KV.name p " " text.concat text.from_i64 KV.v p "\n"
+top d = let ks dict.keys d let vs dict.values d let ps map vec.range 0 len ks KV.new at ks it at vs it let s vec.sort_by vec.sort_by ps KV.name it - 0 KV.v it text.join map vec.range 0 min 5 len s fmtkv at s it ""
+streak dt = get fold vec.range 2 91 {1 1} let c if > at dt it at dt - it 1 + get acc 0 1 1 {c max get acc 1 c} 1
+r100 x = float.int float.floor +. *. x 100.0 0.5
+meanline rs nv = if == nv 0 "mean 0 stddev 0\n" let fv float.from_i64 nv let m /. fold rs 0.0 +. acc float.from_i64 R.val it fv let var /. fold rs 0.0 let d -. float.from_i64 R.val it m +. acc *. d d fv text.fmt "mean {} stddev {}\n" [r100 m r100 float.sqrt var]
+big = 1000000000000000
+cell c prev j = let s % * C.s c 48271 2147483647 let up at prev j let left if == len C.row c 0 big at C.row c - len C.row c 1 let b min up left C.new s vec.push C.row c + + % s 9 1 if >= b big 0 b
+rowfn g n = fold vec.range 0 n C.new C.s g [] cell acc C.row g it
+grid n s0 = let r fold vec.range 0 n C.new s0 vec.repeat big n rowfn acc n at C.row r - n 1
+fnv t = fold text.to_bytes t 2166136261 % * bit.xor acc it 16777619 4294967296
+main args input = let ls keep text.split input "\n" nonempty it let rs map keep ls valid_line it mk it let nl len ls let nv len rs let rev fold rs 0 + acc R.val it let ud fold rs dict.empty 65536 addto acc R.user it R.val it let id fold rs dict.empty 65536 addto acc R.item it R.qty it let dt fold rs vec.repeat 0 91 put acc R.day it + at acc R.day it R.val it let bd fold vec.range 1 91 1 if > at dt it at dt acc it acc let n if > len args 0 max 1 num at args 0 250 let out text.join [text.fmt "lines {} valid {} invalid {}\n" [nl nv - nl nv] text.fmt "revenue {}\n" [rev] text.fmt "users {} items {}\n" [dict.len ud dict.len id] "top users\n" top ud "top items\n" top id text.fmt "best day {} {}\n" [bd at dt bd] text.fmt "streak {}\n" [streak dt] meanline rs nv text.fmt "path {}\n" [grid n + % rev 2147483646 1]] "" text.concat out text.fmt "checksum {}" [fnv out]

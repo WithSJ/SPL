@@ -1,0 +1,4 @@
+lang,author,tool_calls,session_tokens,wall_s,check_build_run_attempts,failed_attempts,error_kinds,docs_files_read,docs_o200k,passes_sample,passes_hidden_full_input
+SPL,fresh Claude subagent,10,137729,122,5,1,wrong output (extra final newline; host adds one),2,2784,yes,yes
+Python,fresh Claude subagent,4,125381,31,1,0,none,0,0,yes,yes
+Rust,fresh Claude subagent,5,127729,42,2,0,none,0,0,yes,yes

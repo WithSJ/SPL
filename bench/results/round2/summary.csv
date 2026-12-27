@@ -1,0 +1,28 @@
+workload,lang,median_ms,min_ms,max_ms,median_cpu_ms,maxrss_kb,output_sha256,output_matches_python
+"startup (sample, N=1)",SPL,3.12,2.93,3.39,1.38,2380,bca9e4341a968c78,True
+"startup (sample, N=1)",SPL tuned,3.04,2.89,3.64,1.42,2380,bca9e4341a968c78,True
+"startup (sample, N=1)",SPL (AI),2.96,2.88,3.63,1.38,2400,bca9e4341a968c78,True
+"startup (sample, N=1)",Rust,2.71,2.59,2.81,1.15,2256,bca9e4341a968c78,True
+"startup (sample, N=1)",Rust (AI),2.62,2.51,2.77,1.12,2280,bca9e4341a968c78,True
+"startup (sample, N=1)",Python,23.23,22.66,32.54,21.36,11112,bca9e4341a968c78,True
+"startup (sample, N=1)",Python (AI),23.73,22.53,27.26,21.73,10972,bca9e4341a968c78,True
+ledger N=250,SPL,20.19,19.44,21.06,18.16,9480,037682dfbc98d8c1,True
+ledger N=250,SPL tuned,20.96,19.89,28.17,19.0,9480,037682dfbc98d8c1,True
+ledger N=250,SPL (AI),21.38,21.18,22.04,27.99,9960,037682dfbc98d8c1,True
+ledger N=250,Rust,9.41,9.28,9.75,7.56,3064,037682dfbc98d8c1,True
+ledger N=250,Rust (AI),9.72,9.24,11.67,7.8,3052,037682dfbc98d8c1,True
+ledger N=250,Python,89.21,87.44,94.01,87.18,14568,037682dfbc98d8c1,True
+ledger N=250,Python (AI),81.59,81.03,84.95,79.59,14436,037682dfbc98d8c1,True
+ledger N=2000,SPL,43.01,41.51,44.57,40.63,9480,e902b81f35119aa4,True
+ledger N=2000,SPL tuned,61.97,61.16,63.42,60.06,9536,e902b81f35119aa4,True
+ledger N=2000,SPL (AI),44.56,42.86,45.33,51.18,9944,e902b81f35119aa4,True
+ledger N=2000,Rust,29.39,28.92,30.5,27.53,3064,e902b81f35119aa4,True
+ledger N=2000,Rust (AI),29.67,29.32,30.68,27.8,3008,e902b81f35119aa4,True
+ledger N=2000,Python,1006.6,992.78,1130.2,1001.56,14704,e902b81f35119aa4,True
+ledger N=2000,Python (AI),982.44,969.06,1025.93,980.27,14444,e902b81f35119aa4,True
+raytracer 320x240,SPL,22.79,21.99,23.57,69.75,5468,2d6c4d45bbc4862b,True
+raytracer 320x240,Rust,30.46,29.38,31.22,27.87,7124,2d6c4d45bbc4862b,True
+raytracer 320x240,Python,2133.5,2081.04,2150.65,2130.51,16512,2d6c4d45bbc4862b,True
+"raytracer, SPL 1 core",SPL,68.95,67.44,99.89,66.19,4640,2d6c4d45bbc4862b,True
+"raytracer, SPL 1 core",Rust,31.85,31.28,33.17,29.29,7116,2d6c4d45bbc4862b,True
+"raytracer, SPL 1 core",Python,2239.03,2125.63,2548.98,2235.82,16476,2d6c4d45bbc4862b,True

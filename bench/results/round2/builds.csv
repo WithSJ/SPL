@@ -1,0 +1,15 @@
+lang,program,step,ms
+SPL,ledger,check (front end only),4.3
+SPL,ledger,build (SPL -> Rust -> native),1162.1
+SPL tuned,ledger,check (front end only),3.2
+SPL tuned,ledger,build (SPL -> Rust -> native),1123.6
+SPL (AI),ledger,check (front end only),3.0
+SPL (AI),ledger,build (SPL -> Rust -> native),1146.8
+SPL,raytracer,check (front end only),3.5
+SPL,raytracer,build (SPL -> Rust -> native),873.6
+Rust,ledger,rustc -O,396.7
+Rust (AI),ledger,rustc -O,377.5
+Rust,raytracer,rustc -O,277.2
+Python,ledger,py_compile,38.9
+Python (AI),ledger,py_compile,35.1
+Python,raytracer,py_compile,33.8
