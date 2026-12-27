@@ -1,0 +1,3 @@
+spm-deps 1
+registry ../../../packages
+require sort 0.1.0
