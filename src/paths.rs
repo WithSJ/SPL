@@ -54,7 +54,37 @@ impl Root {
         }
         let meta=fs::metadata(&path).map_err(|e|format!("cannot inspect fixture `{arg}`: {e}"))?;
         if !meta.is_file() || !self.contains(&path) { return Err(format!("fixture `{arg}` is not a confined regular file")); }
+        self.exact_name(&path)?;
         Ok(path)
+    }
+
+    /// Accepts an existing source file named by another source file. Such a path
+    /// must mean the same on every system, whatever this one tolerates.
+    pub fn imported_source(&self, arg: &str, extension: &str) -> Result<PathBuf, String> {
+        if arg.contains('\\') {
+            return Err(format!("`{arg}` must use `/` between directories"));
+        }
+        let path = self.source_with_extension(arg, extension)?;
+        self.exact_name(&path)?;
+        Ok(path)
+    }
+
+    /// Windows and macOS find `lib/a.s20` as `Lib/A.s20` too; Linux does not.
+    fn exact_name(&self, path: &Path) -> Result<(), String> {
+        let found = fs::canonicalize(path).ok();
+        match found.as_deref().and_then(|found| found.strip_prefix(&self.0).ok()) {
+            Some(found) if found != path => {
+                let names = |path: &Path| -> Vec<_> {
+                    path.iter().map(|name| name.to_string_lossy().into_owned()).collect()
+                };
+                Err(format!(
+                    "`{}` is named `{}`; use the exact name, other systems tell them apart",
+                    names(path).join("/"),
+                    names(found).join("/")
+                ))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Accepts a new file with the given extension in an existing directory, or
@@ -158,7 +188,7 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| metadata_is_link(&meta))
 }
 
-fn metadata_is_link(meta:&fs::Metadata)->bool {
+pub fn metadata_is_link(meta:&fs::Metadata)->bool {
     #[cfg(windows)] {
         use std::os::windows::fs::MetadataExt;
         meta.is_symlink() || (meta.file_attributes() & 0x400 != 0)

@@ -8,6 +8,13 @@
   `text.slice` and `text.len` in a loop remember the last position. Results and
   traps are unchanged; tests/refine_d_cli.rs compares them with the plain compiler.
 - Packages sort 0.2.0 (merge sort instead of insertion sort) and stats 0.2.0 (uses it).
+- `spm install` can be repeated after it stopped half-way, replaces each file in one
+  step, says when it takes over files that were already there, and refuses package
+  directories that are links or Windows junctions. `spm verify` notices a cut
+  `spl.lock`. spm no longer writes files larger than it reads.
+- Imports, manifest entries and fixtures need the exact file name, and imports need
+  `/`, on Windows too: a project that builds there now also builds on Linux.
+- `spl project test` runs up to four cases at a time; the report keeps its order.
 
 ## v0.3.0 experimental prerelease: SPL23, SPM and AI docs
 
