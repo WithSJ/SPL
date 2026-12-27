@@ -72,13 +72,13 @@ pub(super) fn vector(op:VecOp,[a,b,c]:[Value;3],site:Site)->Value{
         Push|Concat=>{
             let Value::List(mut xs)=a else{unreachable!()};
             let extra=if op==Push{1}else{b.list().len()};
-            if xs.len()+extra>MAX_VEC_LEN{site.trap("limit")}
+            if xs.len()+extra>site.program.list_limit(){site.trap("limit")}
             let out=Rc::make_mut(&mut xs);
             if op==Push{out.push(b)}else{out.extend(b.list())}
             Value::List(xs)
         }
         Repeat=>{
-            let n=usize::try_from(b.int()).ok().filter(|&n|n<=MAX_VEC_LEN).unwrap_or_else(||site.trap("limit"));
+            let n=usize::try_from(b.int()).ok().filter(|&n|n<=site.program.list_limit()).unwrap_or_else(||site.trap("limit"));
             if let Int(x)=a{Value::ints(vec![x;n])}else{Value::List(Rc::new(List::Values(vec![a;n])))}
         }
         Slice=>Value::res(a.list().slice(b.int(),c.int())),
@@ -86,7 +86,7 @@ pub(super) fn vector(op:VecOp,[a,b,c]:[Value;3],site:Site)->Value{
             let (s,d)=(a.string(),b.string());
             let mut xs=Vec::new();
             let mut push=|x|{
-                if xs.len()==MAX_VEC_LEN{site.trap("limit")}
+                if xs.len()==site.program.list_limit(){site.trap("limit")}
                 xs.push(Value::text(x))
             };
             if d.is_empty(){for ch in s.chars(){push(ch.to_string())}}

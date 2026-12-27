@@ -15,7 +15,7 @@ usage: spl check   FILE.spl
        spl expand  FILE.spl [-o OUT.rs]
        spl compile FILE.spl [-o OUT.exe]
        spl fmt [--check] [FILE...]
-       spl run [ENTRY] [--input PATH] [--output PATH] [-- ARG...]
+       spl run [--limit NAME=VALUE]... [ENTRY] [--input PATH] [--output PATH] [-- ARG...]
        spl --help | --version
 ";
 
@@ -454,18 +454,35 @@ fn interpreted_entry(root:&Root,file:&str)->Result<(spl2_project::Project,spl1d_
 fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
     let root=Root::current().map_err(Failure::Failed)?;
     let mut args=args.peekable();
+    let mut limits=crate::spl23_limits::Limits::default();
+    let mut set=Vec::new();
+    while args.next_if(|a|a=="--limit").is_some(){
+        set.push(args.next().and_then(|a|a.into_string().ok()).ok_or_else(||Failure::Refused("--limit requires NAME=VALUE".into()))?);
+    }
     let file=if args.peek().is_some_and(|s|!s.as_encoded_bytes().starts_with(b"-")){
         args.next().unwrap().into_string().map_err(|_|Failure::Refused("entry must be Unicode".into()))?
     }else{
-        read_manifest(&root,"spl.project")?.entry
+        let manifest=read_manifest(&root,"spl.project")?;
+        set.splice(0..0,manifest.limits);
+        manifest.entry
     };
+    if !set.is_empty()&&!file.ends_with(".s23"){return Err(Failure::Refused("--limit requires dialect spl23".into()))}
+    for l in &set{limits.set(l).map_err(Failure::Refused)?}
     let (project,checked)=interpreted_entry(&root,&file)?;
-    if let Some(functions)=checked.window(){
-        crate::interp::run_window(checked,project.source_map,functions,args.collect());
-    }else{
-        crate::interp::run(&checked,&project.source_map,args);
+    let extra=crate::interp::extra_stack(&checked,limits);
+    let args:Vec<OsString>=args.collect();
+    let program=move||match checked.window(){
+        Some(functions)=>crate::interp::run_window(checked,project.source_map,functions,limits,args),
+        None=>crate::interp::run(&checked,&project.source_map,limits,args.into_iter()),
+    };
+    if extra==0{program();return Ok(String::new())}
+    // Recursion: the depth limit must be reached before the end of the stack.
+    let thread=std::thread::Builder::new().stack_size(STACK_BYTES+extra).spawn(program);
+    match thread.map(|t|t.join()){
+        Ok(Ok(()))=>Ok(String::new()),
+        Ok(Err(_))=>Err(Failure::Failed("internal error".into())),
+        Err(e)=>Err(Failure::Failed(format!("cannot start a thread: {e}"))),
     }
-    Ok(String::new())
 }
 
 const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project test --interpret [MANIFEST.project]\n       spl project --help | --version\n";
@@ -521,7 +538,7 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
             if manifest.cases.is_empty(){return Err(Failure::Refused("project test requires at least one case".into()));}
             if command=="interpret"{
                 interpreted_entry(&root,&manifest.entry)?;
-                return spl12_runner::interpret_cases(&manifest.entry,&prepared).map_err(Failure::Failed);
+                return spl12_runner::interpret_cases(&manifest.entry,&manifest.limits,&prepared).map_err(Failure::Failed);
             }
             // Reserve a fresh compiler-owned name, never overwrite the declared
             // application executable or another existing file. RAII disposes

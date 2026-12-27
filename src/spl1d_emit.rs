@@ -163,10 +163,8 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params,borrowed_record_params,dict_params,cursors:Vec::new()};
         let params=f.params.iter().map(|p|format!("{}:{}",local(p.id),rtype(&p.ty,true))).collect::<Vec<_>>().join(",");
         let ret=rtype(&f.ret,false);let mut body=cx.expr(&f.body,false);
-        if module.recursive.contains(&f.name){
-            // SPL23 recursion: each call counts against SPL_DEPTH_LIMIT and traps `limit` past it.
-            body=format!("let (over,_depth)=spl_depth_enter();if over{{{};}}{body}",cx.trap(&f.body,"limit"));
-        }
+        // SPL23 recursion: each call counts against SPL_DEPTH_LIMIT and traps `limit` past it.
+        body.insert_str(0,&cx.depth_guard(f));
         if cx.borrowed_params.is_empty()&&cx.borrowed_record_params.is_empty(){
             writeln!(output,"pub fn f_{}({params})->{ret}{{{body}}}",f.name).expect("string formatting");
         }else{
@@ -188,6 +186,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
     if facts.parallel.get(){
         output=output.replacen("fn trap(k:&str,f:usize,l:usize,c:usize)->!{","fn trap(k:&str,f:usize,l:usize,c:usize)->!{spl_worker_trap(k,f,l,c);",1);
         output.push_str(parallel::RUNTIME);
+        output.push_str(if module.recursive.is_empty(){parallel::FLAT}else{parallel::DEEP});
     }
     if let Some(functions)=window{gui::entry(&mut output,module,functions);}
     if let Some(f)=module.funcs.iter().find(|f|f.name=="main"){
@@ -279,6 +278,11 @@ struct Emit<'a>{module:&'a CheckedModule,source_map:Option<&'a [(usize,String)]>
     /// Text locals with a cursor `c_ID` in scope: see spl1d_emit/cursor.rs.
     cursors:Vec<LocalId>}
 impl Emit<'_>{
+    /// The start of a recursive function's body, nothing for others.
+    fn depth_guard(&self,f:&crate::spl1d_check::CheckedFunc)->String{
+        if !self.module.recursive.contains(&f.name){return String::new()}
+        format!("let (over,_depth)=spl_depth_enter();if over{{{};}}",self.trap(&f.body,"limit"))
+    }
     /// Only Copy scalars/records/sums may reuse an owned local without
     /// cloning. V16 Text records and their sum payloads are immutable owned
     /// values too; inspect nominal schema rather than guessing from shape.

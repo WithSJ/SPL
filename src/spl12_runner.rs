@@ -130,9 +130,12 @@ pub fn run_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result<Strin
     run_all(&executable,&[],cases)
 }
 
-pub(crate) fn interpret_cases(entry:&str,cases:&[PreparedCase])->Result<String,String>{
+pub(crate) fn interpret_cases(entry:&str,limits:&[String],cases:&[PreparedCase])->Result<String,String>{
     let spl=std::env::current_exe().map_err(|e|format!("cannot resolve spl: {}",e.kind()))?;
-    run_all(&spl,&["run",entry],cases)
+    let mut words=vec!["run"];
+    for l in limits{words.extend(["--limit",l])}
+    words.push(entry);
+    run_all(&spl,&words,cases)
 }
 
 fn run_all(executable:&Path,prefix:&[&str],cases:&[PreparedCase])->Result<String,String>{

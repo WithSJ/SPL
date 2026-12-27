@@ -9,10 +9,14 @@ use crate::spl8_opt::operands;
 
 /// Appended to programs with a candidate.
 pub(super) const RUNTIME:&str=include_str!("../spl_parallel_runtime.rs");
+/// With recursion, a worker starts at the depth its list was made at, and has the
+/// stack of the main thread.
+pub(super) const DEEP:&str="const SPL_WORKER_STACK:usize=1<<30;\nfn spl_depth()->u32{SPL_DEPTH.with(|d|d.get())}\nfn spl_start_at(depth:u32){SPL_DEPTH.with(|d|d.set(depth))}\n";
+pub(super) const FLAT:&str="const SPL_WORKER_STACK:usize=8<<20;\nfn spl_depth()->u32{0}\nfn spl_start_at(_:u32){}\n";
 
-/// For each function, whether running it can take long.
+/// For each function, whether running it can take long: a loop or recursion.
 pub(super) fn slow_functions(module:&CheckedModule)->Vec<bool>{
-    let mut slow=vec![false;module.funcs.len()];
+    let mut slow:Vec<bool>=module.funcs.iter().map(|f|module.recursive.contains(&f.name)).collect();
     // Until nothing changes: a caller of a slow function is slow.
     while let Some(i)=(0..slow.len()).find(|i|!slow[*i]&&is_slow(&module.funcs[*i].body,&slow)){slow[i]=true}
     slow

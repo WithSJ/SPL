@@ -24,7 +24,7 @@ impl Frame<'_>{
             ControlOp::FoldUntil=>self.fold(source.list(),item.unwrap(),acc,Some(&args[2]),&args[3]),
             ControlOp::While=>{
                 let mut fuel=source.int();
-                if !(0..=MAX_LOOP_FUEL).contains(&fuel){site.trap("limit")}
+                if !(0..=self.program.limits.fuel as i64).contains(&fuel){site.trap("limit")}
                 while self.expr(&args[2]).bool(){
                     if fuel==0{site.trap("limit")}
                     self.step(acc,&args[3]);

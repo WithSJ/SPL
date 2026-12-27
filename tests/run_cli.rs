@@ -220,3 +220,52 @@ fn large_accumulators_and_deep_calls(){
     fs::write(dir.join("main.s20"),source+"f126 x = x\n").unwrap();
     assert_eq!(interpret(&dir,&["run","main.s20"]),Ran::new(0,"5796\n",""));
 }
+
+#[test]
+fn recursion_and_raised_limits(){
+    let dir=fresh_dir("limits");
+    // The state moves through recursive calls, whichever branch comes first.
+    build(&dir,"even xs n = if > n 0 odd vec.push xs n - n 1 xs\nodd xs n = if > n 0 even vec.push xs * n 2 - n 1 xs\nmain = sum fold vec.range 0 9 [0] even acc 900");
+    assert_eq!(compare(&dir,&[],0).stdout,"5471550\n");
+    let native=|flags:&[&str]|{
+        let _=fs::remove_file(dir.join("build/app.exe"));
+        let out=spl(&dir,&[&["--dialect","spl23"],flags,&["compile","app.s23"]].concat());
+        assert_eq!(out.status,Some(0),"{out:?}");
+        run(Command::new(dir.join("build/app.exe")).current_dir(&dir))
+    };
+    let interpreted=|flags:&[&str]|interpret(&dir,&[&["run"],flags,&["app.s23"]].concat());
+    // Consuming calls, parallel lists and calls deep inside an expression count too.
+    let mut nested="down - n 1".to_owned();
+    for i in 0..20{nested=match i%4{0=>format!("let a{i} n max a{i} {nested}"),1=>format!("fold [1] 0 + acc {nested}"),2=>format!("at [{nested}] 0"),_=>format!("sum map [1] {nested}")}}
+    for (source,flag,small,large) in [
+        ("grow xs n = if > n 0 grow vec.push xs n - n 1 xs\nmain = len fold vec.range 0 2 [0] grow acc 10001","depth=20000","trap[limit] at app.s23:2:13\n","20003\n"),
+        ("down n = if == n 0 0 down - n 1\nhalf n = if == n 0 sum map vec.range 9000 9998 down it half - n 1\nmain = half 5","depth=20000","trap[limit] at app.s23:2:10\n","0\n"),
+        (&format!("down n = if == n 0 7 {nested}\nmain = > down 20000 6"),"depth=30000","trap[limit] at app.s23:2:10\n","true\n"),
+        ("main = len vec.range 0 70000","list=70000","trap[limit] at app.s23:2:12\n","70000\n"),
+        ("main = loop.while 1000001 0 < acc 1000001 + acc 1","loop=1000001","trap[limit] at app.s23:2:8\n","1000001\n"),
+        ("main = text.len text.concat text.join vec.repeat text.join vec.repeat \"0123456789\" 40000 \"\" 3 \"\" \"\"","data=1048576","","1200000\n"),
+    ]{
+        fs::write(dir.join("app.s23"),format!("module app\n{source}\n")).unwrap();
+        if !small.is_empty(){
+            let ran=native(&[]);
+            assert_eq!(ran,Ran::new(101,"",small),"{source}");
+            assert_eq!(interpreted(&[]),ran,"{source}");
+        }
+        let ran=native(&["--limit",flag]);
+        assert_eq!(ran,Ran::new(0,large,""),"{source}");
+        assert_eq!(interpreted(&["--limit",flag]),ran,"{source}");
+    }
+    // The limits of a project hold for its tests and for a plain `spl run`.
+    let line="0123456789abcde\n".repeat(70000);
+    fs::write(dir.join("big.txt"),&line).unwrap();
+    fs::write(dir.join("size.txt"),"1120000\n").unwrap();
+    fs::write(dir.join("app.s23"),"module app\nmain args input = text.concat text.from_i64 text.len input \"\"\n").unwrap();
+    let project="spl-project 1\ndialect spl23\nentry app.s23\noutput build/app.exe\nLIMITtest big\ninput big.txt\nstdout size.txt\nend\n";
+    fs::write(dir.join("spl.project"),project.replace("LIMIT","limit data 2000000\n")).unwrap();
+    assert_eq!(interpret(&dir,&["project","test","--interpret"]),Ran::new(0,"PASS big\n1/1 cases passed\n",""));
+    assert_eq!(interpret(&dir,&["run","--input","big.txt"]),Ran::new(0,"1120000\n",""));
+    let refused=interpret(&dir,&["run","app.s23","--input","big.txt"]);
+    assert_eq!((refused.status,refused.stderr.as_str()),(Some(3),"host: input is too large (limit 1048576 bytes)\n"));
+    fs::write(dir.join("old.s22"),"module old\nmain = 1\n").unwrap();
+    assert_eq!(interpret(&dir,&["run","--limit","list=70000","old.s22"]).status,Some(2));
+}

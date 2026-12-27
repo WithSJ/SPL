@@ -3,11 +3,13 @@ use crate::spl1d_check::{CheckedExpr as Expr,CheckedKind,CheckedModule,LocalId,O
 use crate::spl3_record::{RecordOp,RecordSchema};
 use crate::spl4_adt::AdtOp;
 use crate::spl5_text::TextOp;
-use crate::spl6_vec::{MAX_VEC_LEN,VecOp};
-use crate::spl7_control::{ControlOp,MAX_LOOP_FUEL};
+use crate::spl6_vec::VecOp;
+use crate::spl7_control::ControlOp;
 use crate::spl8_opt::{operands,reads};
 use crate::spl19_float::FloatOp;
 use crate::spl22_dict::DictOp;
+use crate::spl23_limits::Limits;
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::rc::Rc;
 
@@ -21,7 +23,19 @@ mod window;
 pub(crate) use window::run_window;
 use value::{List,Record,SplError,Value};
 
-pub(crate) fn run(module:&CheckedModule,files:&[(usize,String)],args:impl Iterator<Item=OsString>){
+/// Twice the most stack that one level of nested expressions was seen to take.
+const LEVEL_STACK:usize=if cfg!(debug_assertions){8<<10}else{2<<10};
+
+/// The stack a program needs beyond that of the compiler's own thread: enough for
+/// recursive functions to reach the depth limit.
+pub(crate) fn extra_stack(module:&CheckedModule,limits:Limits)->usize{
+    fn levels(n:&Expr)->usize{1+operands(n).iter().map(levels).max().unwrap_or(0)}
+    let deepest=module.funcs.iter().filter(|f|module.recursive.contains(&f.name)).map(|f|levels(&f.body)).max();
+    limits.depth as usize*deepest.unwrap_or(0)*LEVEL_STACK
+}
+
+pub(crate) fn run(module:&CheckedModule,files:&[(usize,String)],limits:Limits,args:impl Iterator<Item=OsString>){
+    let program=Program::new(module,files,limits);
     let main=module.funcs.iter().find(|f|f.name=="main").expect("checked main");
     let arity=main.params.len();
     let bytes=main.params.get(1).is_some_and(|p|p.ty==Type::Seq(Scalar::I64));
@@ -31,7 +45,6 @@ pub(crate) fn run(module:&CheckedModule,files:&[(usize,String)],args:impl Iterat
     if arity>0{slots.push(Value::strings(input.args))}
     if let Some(s)=input.input{slots.push(Value::text(s))}
     if let Some(xs)=input.bytes{slots.push(Value::ints(xs))}
-    let program=Program{module,files,records:module.records.iter().cloned().map(Rc::new).collect()};
     let result=Frame{program:&program,slots}.expr(&main.body);
     if raw&&let Some(path)=input.output{
         return host::spl_host_finish_bytes(result.slice(),path)
@@ -48,6 +61,19 @@ struct Program<'a>{
     module:&'a CheckedModule,
     files:&'a [(usize,String)],
     records:Vec<Rc<RecordSchema>>,
+    limits:Limits,
+    /// Functions whose calls count towards the depth, and the depth now.
+    recursive:Vec<bool>,
+    depth:Cell<u64>,
+}
+impl<'a> Program<'a>{
+    fn new(module:&'a CheckedModule,files:&'a [(usize,String)],limits:Limits)->Self{
+        host::SPL_HOST_DATA_LIMIT.store(limits.data as usize,std::sync::atomic::Ordering::Relaxed);
+        Self{module,files,records:module.records.iter().cloned().map(Rc::new).collect(),limits,
+            recursive:module.funcs.iter().map(|f|module.recursive.contains(&f.name)).collect(),depth:Cell::new(0)}
+    }
+    /// The most elements of a list.
+    fn list_limit(&self)->usize{self.limits.list as usize}
 }
 struct Frame<'a>{
     program:&'a Program<'a>,
@@ -55,13 +81,13 @@ struct Frame<'a>{
 }
 #[derive(Clone,Copy)]
 struct Site<'a>{
-    files:&'a [(usize,String)],
+    program:&'a Program<'a>,
     span:crate::spl1d_parse::Span,
 }
 impl Site<'_>{
     #[cold]
     fn trap(self,kind:&str)->!{
-        let (start,file)=self.files.iter().rev().find(|(line,_)|*line<=self.span.line).expect("source file");
+        let (start,file)=self.program.files.iter().rev().find(|(line,_)|*line<=self.span.line).expect("source file");
         let message=format!("trap[{kind}] at {file}:{}:{}",self.span.line-start+1,self.span.col);
         eprintln!("{message}");
         window::spl_gui::alert(&message);
@@ -106,13 +132,20 @@ impl Frame<'_>{
         let slots=args.iter().map(|x|self.expr(x)).collect();
         if let Some(id)=take{self.take(id);}
         let param=f.params.iter().find(|p|p.ty==f.ret).map(|p|p.id);
-        Frame{program:self.program,slots}.eval(&f.body,param)
+        let program=self.program;
+        if !program.recursive[func]{return Frame{program,slots}.eval(&f.body,param)}
+        let depth=program.depth.get();
+        if depth==program.limits.depth{Site{program,span:f.body.span}.trap("limit")}
+        program.depth.set(depth+1);
+        let result=Frame{program,slots}.eval(&f.body,param);
+        program.depth.set(depth);
+        result
     }
 
     // 'take' is a local that the caller will not read again after this expression.
     fn eval(&mut self,n:&Expr,take:Option<LocalId>)->Value{
         use CheckedKind::*;
-        let site=Site{files:self.program.files,span:n.span};
+        let site=Site{program:self.program,span:n.span};
         match &n.kind{
             Int(x)=>Value::Int(*x),Bool(x)=>Value::Bool(*x),Float(bits)=>Value::Float(f64::from_bits(*bits)),
             Text(s)=>Value::text(s.clone()),
@@ -169,7 +202,7 @@ impl Frame<'_>{
             ControlApply{op:ControlOp::Range,..}=>{
                 let [a,b,_]=self.inputs(n,take);
                 let (a,b)=(a.int(),b.int());
-                if i128::from(b)-i128::from(a)>MAX_VEC_LEN as i128{site.trap("limit")}
+                if i128::from(b)-i128::from(a)>self.program.list_limit() as i128{site.trap("limit")}
                 Value::ints((a..b).collect())
             }
             ControlApply{op:ControlOp::While|ControlOp::FoldUntil,..}=>unreachable!("checked loop"),

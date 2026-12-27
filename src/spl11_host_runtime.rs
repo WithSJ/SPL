@@ -27,6 +27,11 @@ const SPL_HOST_MAX_ARG_BYTES: usize = 4096;
 const SPL_HOST_MAX_ARGS_TOTAL: usize = 65_536;
 const SPL_HOST_MAX_PATH_BYTES: usize = 512;
 const SPL_HOST_MAX_DATA_BYTES: usize = 1_048_576;
+/// The limit in force. Compiled programs have it built in; `spl run` sets it.
+pub static SPL_HOST_DATA_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(SPL_HOST_MAX_DATA_BYTES);
+fn spl_host_data_limit() -> usize {
+    SPL_HOST_DATA_LIMIT.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub struct SplHostInput {
     pub args: Vec<String>,
@@ -343,11 +348,11 @@ fn spl_host_read_text(reader: impl std::io::Read) -> Result<String, SplHostError
 // Reads one byte past the limit so that oversized data is rejected, never cut.
 fn spl_host_read_bytes(reader: impl std::io::Read) -> Result<Vec<u8>, SplHostError> {
     let mut bytes = Vec::new();
-    let mut limited = std::io::Read::take(reader, SPL_HOST_MAX_DATA_BYTES as u64 + 1);
+    let mut limited = std::io::Read::take(reader, spl_host_data_limit() as u64 + 1);
     std::io::Read::read_to_end(&mut limited, &mut bytes)
         .map_err(|e| spl_host_io("cannot read input", e))?;
-    if bytes.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure(format!("input is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
+    if bytes.len() > spl_host_data_limit() {
+        return Err(spl_host_failure(format!("input is too large (limit {} bytes)", spl_host_data_limit())));
     }
     Ok(bytes)
 }
@@ -383,8 +388,8 @@ fn spl_host_deliver(value: &str, output: Option<&std::path::Path>) -> Result<(),
 }
 
 fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), SplHostError> {
-    if value.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure(format!("output is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
+    if value.len() > spl_host_data_limit() {
+        return Err(spl_host_failure(format!("output is too large (limit {} bytes)", spl_host_data_limit())));
     }
     let text = output.to_str().ok_or_else(|| spl_host_invalid("path is not valid Unicode"))?;
     let path = spl_host_output_target(&spl_host_path_parts(text)?)?;
@@ -399,8 +404,8 @@ fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), 
 }
 
 fn spl_host_check_output_size(value: &str) -> Result<(), SplHostError> {
-    if value.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure(format!("output is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
+    if value.len() > spl_host_data_limit() {
+        return Err(spl_host_failure(format!("output is too large (limit {} bytes)", spl_host_data_limit())));
     }
     Ok(())
 }

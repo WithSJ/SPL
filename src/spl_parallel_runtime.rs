@@ -63,11 +63,12 @@ fn spl_spread<T:Sync,R:Send>(items:&[T],threads:usize,run:&(impl Fn(&[T],&mut Ve
     use std::sync::atomic::{AtomicUsize,Ordering::Relaxed};
     // Several parts per thread, as some take longer than others.
     let size=items.len().div_ceil(threads*8);let parts=items.len().div_ceil(size);
-    let next=AtomicUsize::new(0);let (to,news)=std::sync::mpsc::channel::<SplNews>();
+    let depth=spl_depth();let next=AtomicUsize::new(0);let (to,news)=std::sync::mpsc::channel::<SplNews>();
     std::thread::scope(|scope|{
         let workers:Vec<_>=(0..threads).filter_map(|_|{
             let (to,next)=(to.clone(),&next);
-            std::thread::Builder::new().stack_size(8<<20).spawn_scoped(scope,move||{
+            std::thread::Builder::new().stack_size(SPL_WORKER_STACK).spawn_scoped(scope,move||{
+                spl_start_at(depth);
                 let mut made=Vec::new();
                 loop{
                     let part=next.fetch_add(1,Relaxed);

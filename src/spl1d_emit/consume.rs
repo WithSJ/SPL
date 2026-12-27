@@ -17,8 +17,8 @@ use std::collections::BTreeSet;
 
 /// Facts about helper functions, shared by all bodies of one module.
 pub(super) struct Moves{
-    /// Parameter each function can consume; None until asked for. Calls cannot
-    /// be recursive in SPL, so asking always terminates.
+    /// Parameter each function can consume; None until asked for. While a
+    /// function is asked about, its recursive calls count as consuming none.
     params:RefCell<Vec<Option<Option<usize>>>>,
     /// Functions whose consuming variant `c_f_NAME` is called.
     used:RefCell<BTreeSet<usize>>,
@@ -100,6 +100,7 @@ impl Emit<'_>{
         let known=moves.params.borrow()[func];
         known.unwrap_or_else(||{
             let f=&self.module.funcs[func];
+            moves.params.borrow_mut()[func]=Some(None);
             let found=f.params.iter().position(|p|self.movable(&p.ty)&&self.consumes(&f.body,p.id));
             moves.params.borrow_mut()[func]=Some(found);
             found
@@ -270,7 +271,7 @@ impl Emit<'_>{
             else if p.ty==Type::Text{"&str".into()}
             else if noncopy_record(self.module,&p.ty){format!("&{}",rtype(&p.ty,false))}
             else{rtype(&p.ty,true)})).collect::<Vec<_>>().join(",");
-        format!("fn c_f_{}({params})->{}{{{}}}\n",f.name,rtype(&f.ret,false),cx.consumed(&f.body,own))
+        format!("fn c_f_{}({params})->{}{{{}{}}}\n",f.name,rtype(&f.ret,false),cx.depth_guard(f),cx.consumed(&f.body,own))
     }
 
     /// A match whose arms may consume `acc`. A local with an owned payload is

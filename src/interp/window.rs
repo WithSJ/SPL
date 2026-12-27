@@ -32,10 +32,10 @@ impl spl_gui::Program for Window{
 }
 
 /// The same command line as a compiled window program, see spl1d_emit/gui.rs.
-pub(crate) fn run_window(module:CheckedModule,files:Vec<(usize,String)>,[init,view,update]:[usize;3],args:Vec<OsString>){
+pub(crate) fn run_window(module:CheckedModule,files:Vec<(usize,String)>,[init,view,update]:[usize;3],limits:Limits,args:Vec<OsString>){
     // The window owns its program, and the process ends with it.
     let module:&'static CheckedModule=Box::leak(Box::new(module));
-    let program:&'static Program=Box::leak(Box::new(Program{module,files:Box::leak(files.into_boxed_slice()),records:module.records.iter().cloned().map(Rc::new).collect()}));
+    let program:&'static Program=Box::leak(Box::new(Program::new(module,Box::leak(files.into_boxed_slice()),limits)));
     let replay=args.iter().take_while(|a|*a!="--").any(|a|a=="--input");
     let host=host::spl_host_input_args(if replay{2}else{1},replay,false,args.into_iter());
     let first=&module.funcs[init];
