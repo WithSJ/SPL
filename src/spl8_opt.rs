@@ -82,6 +82,106 @@ fn operands_mut(n: &mut CheckedExpr) -> &mut [CheckedExpr] {
     }
 }
 
+/// How often `body` reads the local `x`, and whether any read is inside a loop
+/// body (evaluated more than once).
+pub fn uses(n: &CheckedExpr, x: LocalId) -> (usize, bool) {
+    use CheckedKind::*;
+    if matches!(n.kind, Local(id) if id == x) {
+        return (1, false);
+    }
+    // Operands from this index on are loop bodies.
+    let repeated = match &n.kind {
+        Iterate { op: crate::spl1d_check::Op::Fold, .. } => 2,
+        Iterate { .. } | VecFind { .. } => 1,
+        ControlLoop { .. } => 2,
+        _ => usize::MAX,
+    };
+    let mut total = (0, false);
+    for (i, child) in operands(n).iter().enumerate() {
+        let (count, inner) = uses(child, x);
+        total.0 += count;
+        total.1 |= inner || (count > 0 && i >= repeated);
+    }
+    total
+}
+
+/// SPL23: in `let x LIST BODY`, when BODY reads `x` once as a list and every
+/// other read is `len x`, take the length right after the binding:
+/// `let x LIST let n len x BODY'`. Reading a length cannot trap, so the
+/// program means the same, and the one remaining read can then consume `x`.
+pub fn hoist_lens(n: &mut CheckedExpr, next: &mut LocalId) {
+    for child in operands_mut(n) {
+        hoist_lens(child, next);
+    }
+    let CheckedKind::Let { local, args } = &mut n.kind else { return };
+    let x = *local;
+    if !matches!(args[0].ty, Type::Seq(_) | Type::OwnedSeq(_)) {
+        return;
+    }
+    let lens = count_lens(&args[1], x);
+    if lens == 0 || uses(&args[1], x).0 != lens + 1 {
+        return;
+    }
+    let id = *next;
+    *next += 1;
+    let span = args[0].span;
+    let len = CheckedExpr { kind: CheckedKind::Apply { op: crate::spl1d_check::Op::Len, args: vec![CheckedExpr { kind: CheckedKind::Local(x), ty: args[0].ty.clone(), span }] }, ty: Type::I64, span };
+    let mut body = args.pop().expect("let body");
+    replace_lens(&mut body, x, id);
+    args.push(CheckedExpr { ty: body.ty.clone(), span: body.span, kind: CheckedKind::Let { local: id, args: vec![len, body] } });
+}
+fn is_len_of(n: &CheckedExpr, x: LocalId) -> bool {
+    matches!(&n.kind, CheckedKind::Apply { op: crate::spl1d_check::Op::Len, args } if matches!(args[0].kind, CheckedKind::Local(id) if id == x))
+}
+fn count_lens(n: &CheckedExpr, x: LocalId) -> usize {
+    if is_len_of(n, x) { 1 } else { operands(n).iter().map(|c| count_lens(c, x)).sum() }
+}
+fn replace_lens(n: &mut CheckedExpr, x: LocalId, id: LocalId) {
+    if is_len_of(n, x) {
+        n.kind = CheckedKind::Local(id);
+        return;
+    }
+    for child in operands_mut(n) {
+        replace_lens(child, x, id);
+    }
+}
+/// The largest local id in `n`, so new locals can follow it.
+pub fn max_local(n: &CheckedExpr) -> LocalId {
+    use CheckedKind::*;
+    let own = match &n.kind {
+        Local(id) | Let { local: id, .. } => *id,
+        Iterate { item, acc, .. } => (*item).max(acc.unwrap_or(0)),
+        VecFind { item, .. } => *item,
+        ControlLoop { item, acc, .. } => item.unwrap_or(0).max(*acc),
+        AdtMatch { item, error, .. } => (*item).max(error.unwrap_or(0)),
+        _ => 0,
+    };
+    operands(n).iter().map(max_local).fold(own, LocalId::max)
+}
+/// Lists bound by `let` whose only read is the source of a `keep` outside any
+/// loop body: that `keep` may consume them.
+pub fn last_use_keeps(n: &CheckedExpr, out: &mut Vec<LocalId>) {
+    if let CheckedKind::Let { local, args } = &n.kind
+        && matches!(args[0].ty, Type::Seq(_) | Type::OwnedSeq(_))
+    {
+        // Skip the length taken right after the binding (see hoist_lens).
+        let body = match &args[1].kind {
+            CheckedKind::Let { args: inner, .. } if is_len_of(&inner[0], *local) => &inner[1],
+            _ => &args[1],
+        };
+        if uses(body, *local) == (1, false) && keeps_from(body, *local) {
+            out.push(*local);
+        }
+    }
+    for child in operands(n) {
+        last_use_keeps(child, out);
+    }
+}
+fn keeps_from(n: &CheckedExpr, x: LocalId) -> bool {
+    matches!(&n.kind, CheckedKind::Iterate { op: crate::spl1d_check::Op::Keep, args, .. } if matches!(args[0].kind, CheckedKind::Local(id) if id == x))
+        || operands(n).iter().any(|c| keeps_from(c, x))
+}
+
 /// Direct operands of a node, in evaluation order.
 pub fn operands(n: &CheckedExpr) -> &[CheckedExpr] {
     use CheckedKind::*;

@@ -361,7 +361,11 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     if command=="compile" && !checked.has_main() && checked.window().is_none(){
         return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if spl23{"compile requires root main, or init, view and update"}else if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))
     }
-    if checked.spl23{for f in &mut checked.funcs{crate::spl8_opt::inline_field_lets(&mut f.body)}}
+    if checked.spl23{for f in &mut checked.funcs{
+        crate::spl8_opt::inline_field_lets(&mut f.body);
+        let mut next=crate::spl8_opt::max_local(&f.body).max(f.params.iter().map(|p|p.id).max().unwrap_or(0))+1;
+        crate::spl8_opt::hoist_lens(&mut f.body,&mut next);
+    }}
     let rust=if dict_enabled||refined{spl1d_emit::emit_project_moves(&checked,&project.source_map)}else if borrowed_calls_enabled{spl1d_emit::emit_project_borrowed_calls(&checked,&project.source_map)}else if fused_count_enabled{spl1d_emit::emit_project_fused_count(&checked,&project.source_map)}else if host_enabled{spl1d_emit::emit_project_host(&checked,&project.source_map)}else if borrowed_enabled{spl1d_emit::emit_project_borrowed(&checked,&project.source_map)}else if optimized_enabled{spl1d_emit::emit_project_optimized(&checked,&project.source_map)}else{spl1d_emit::emit_project(&checked,&project.source_map)};
     let rust=if crate::ai_view::enabled()&&(dict_enabled||refined){crate::ai_view::instrument(&rust,&checked,&project.display_names,&project.param_names)}else{rust};
     let rust=limits.apply(rust);

@@ -14,6 +14,7 @@ mod consume;
 mod cursor;
 mod gui;
 mod parallel;
+mod stream;
 use consume::Moves;
 
 /// SPL22 dictionary support, emitted only for modules checked with dictionaries.
@@ -160,7 +161,8 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         let borrowed_record_params:Vec<LocalId>=if borrow_record_calls{f.params.iter().filter(|p|noncopy_record(module,&p.ty)).map(|p|p.id).collect()}else{Vec::new()};
         // Public and private functions alike take dictionaries as &SplDict<T>.
         let dict_params:Vec<LocalId>=f.params.iter().filter(|p|is_dict(&p.ty)).map(|p|p.id).collect();
-        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params,borrowed_record_params,dict_params,cursors:Vec::new()};
+        let mut last_uses=Vec::new();if moves.is_some(){crate::spl8_opt::last_use_keeps(&f.body,&mut last_uses)}
+        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params,borrowed_record_params,dict_params,cursors:Vec::new(),last_uses};
         let params=f.params.iter().map(|p|format!("{}:{}",local(p.id),rtype(&p.ty,true))).collect::<Vec<_>>().join(",");
         let ret=rtype(&f.ret,false);let mut body=cx.expr(&f.body,false);
         // SPL23 recursion: each call counts against SPL_DEPTH_LIMIT and traps `limit` past it.
@@ -177,7 +179,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         }
     }
     if moves.is_some(){
-        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params:Vec::new(),borrowed_record_params:Vec::new(),dict_params:Vec::new(),cursors:Vec::new()};
+        let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params:Vec::new(),borrowed_record_params:Vec::new(),dict_params:Vec::new(),cursors:Vec::new(),last_uses:Vec::new()};
         // A variant may call further variants.
         let mut done=std::collections::BTreeSet::new();
         while let Some(func)=facts.pending(&done){output.push_str(&cx.consuming_function(func));done.insert(func);}
@@ -276,7 +278,9 @@ struct Emit<'a>{module:&'a CheckedModule,source_map:Option<&'a [(usize,String)]>
     /// Every other dictionary local is an owned loop accumulator.
     dict_params:Vec<LocalId>,
     /// Text locals with a cursor `c_ID` in scope: see spl1d_emit/cursor.rs.
-    cursors:Vec<LocalId>}
+    cursors:Vec<LocalId>,
+    /// Refinement D: lists whose only read is a `keep`, which consumes them.
+    last_uses:Vec<LocalId>}
 impl Emit<'_>{
     /// The start of a recursive function's body, nothing for others.
     fn depth_guard(&self,f:&crate::spl1d_check::CheckedFunc)->String{
@@ -928,6 +932,7 @@ impl Emit<'_>{
     }
     fn iterator(&self,n:&CheckedExpr,op:Op,item:LocalId,acc:Option<LocalId>,args:&[CheckedExpr])->String{
         use Op::*;
+        if let Some(streamed)=self.streamed(n,op,item,acc,args){return streamed}
         let borrow_item=self.borrow_item(&args[0]);
         let scoped=self.item_scope(item,borrow_item);let body_cx=scoped.as_ref().unwrap_or(self);
         let iter=if borrow_item{"iter()"}else if owned_seq(&args[0].ty){"iter().cloned()"}else{"iter().copied()"};
@@ -953,7 +958,10 @@ impl Emit<'_>{
                 // Refinement D: a computed list is consumed, so kept items move
                 // instead of being copied (benchmark 4.2). Locals keep the copy.
                 let temporary=!matches!(args[0].kind,CheckedKind::Local(_))&&self.element_ref(&args[0]).is_none()&&!matches!(args[0].kind,CheckedKind::RecordApply{..});
-                if borrow_item&&self.moves.is_some()&&temporary{
+                let last=matches!(args[0].kind,CheckedKind::Local(id) if self.last_uses.contains(&id)&&!self.borrowed_items.contains(&id));
+                if borrow_item&&last{
+                    format!("({}).into_iter().filter(|borrowed|{{let {x}=borrowed;{}}}).collect::<{}>()",local(match args[0].kind{CheckedKind::Local(id)=>id,_=>unreachable!()}),body_cx.expr(&args[1],false),rtype(&n.ty,false))
+                }else if borrow_item&&self.moves.is_some()&&temporary{
                     format!("({}).into_iter().filter(|borrowed|{{let {x}=borrowed;{}}}).collect::<{}>()",self.expr(&args[0],false),body_cx.expr(&args[1],false),rtype(&n.ty,false))
                 }else if borrow_item{
                     format!("({}).iter().filter(|borrowed|{{let {x}=*borrowed;{}}}).cloned().collect::<{}>()",self.expr(&args[0],true),body_cx.expr(&args[1],false),rtype(&n.ty,false))
