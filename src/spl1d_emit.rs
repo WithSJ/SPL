@@ -601,6 +601,16 @@ impl Emit<'_>{
             F::Round=>format!("({}).round()",v(0)),
             F::Abs=>format!("({}).abs()",v(0)),
             F::Int=>format!("{{let x:f64=({}).trunc();if !(x>=-9223372036854775808.0&&x<9223372036854775808.0){{{};}}x as i64}}",v(0),self.trap(n,"overflow")),
+            F::BitAnd|F::BitOr|F::BitXor=>{
+                let e=match op{F::BitAnd=>"l&r",F::BitOr=>"l|r",_=>"l^r"};
+                format!("{{let l:i64={};let r:i64={};{e}}}",v(0),v(1))
+            }
+            F::BitNot=>format!("{{let x:i64={};!x}}",v(0)),
+            // Shift counts outside 0..=63 trap; bits shifted out are dropped.
+            F::Shl|F::Shr|F::Ushr=>{
+                let e=match op{F::Shl=>"l<<r",F::Shr=>"l>>r",_=>"((l as u64)>>r) as i64"};
+                format!("{{let l:i64={};let r:i64={};if !(0..=63).contains(&r){{{};}}{e}}}",v(0),v(1),self.trap(n,"domain"))
+            }
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

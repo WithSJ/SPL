@@ -41,6 +41,15 @@ pub enum FloatOp {
     Max,
     Pow,
     Int,
+    // SPL23: bit operations on i64. They live here because they share the
+    // scalar-intrinsic pipeline; they take and return i64, never f64.
+    BitAnd,
+    BitOr,
+    BitXor,
+    BitNot,
+    Shl,
+    Shr,
+    Ushr,
 }
 
 /// Resolved source name to operation.
@@ -61,7 +70,8 @@ impl FloatOp {
             | FloatOp::Ceil
             | FloatOp::Round
             | FloatOp::Abs
-            | FloatOp::Int => 1,
+            | FloatOp::Int
+            | FloatOp::BitNot => 1,
             FloatOp::Add
             | FloatOp::Sub
             | FloatOp::Mul
@@ -78,7 +88,13 @@ impl FloatOp {
             | FloatOp::Ne
             | FloatOp::Min
             | FloatOp::Max
-            | FloatOp::Pow => 2,
+            | FloatOp::Pow
+            | FloatOp::BitAnd
+            | FloatOp::BitOr
+            | FloatOp::BitXor
+            | FloatOp::Shl
+            | FloatOp::Shr
+            | FloatOp::Ushr => 2,
         }
     }
 
@@ -114,6 +130,13 @@ impl FloatOp {
             FloatOp::Max => "floatop_max",
             FloatOp::Pow => "floatop_pow",
             FloatOp::Int => "floatop_int",
+            FloatOp::BitAnd => "bitop_and",
+            FloatOp::BitOr => "bitop_or",
+            FloatOp::BitXor => "bitop_xor",
+            FloatOp::BitNot => "bitop_not",
+            FloatOp::Shl => "bitop_shl",
+            FloatOp::Shr => "bitop_shr",
+            FloatOp::Ushr => "bitop_ushr",
         }
     }
 }
@@ -138,8 +161,8 @@ pub fn builtins() -> Vec<(&'static str, FloatOp)> {
     ]
 }
 
-/// SPL23 builtin names: the SPL20 table, the trapping operators and the
-/// math functions. Comparison operators reuse the SPL19 comparisons.
+/// SPL23 builtin names: the SPL20 table, the trapping operators, the
+/// math functions and the i64 bit operations. Comparison operators reuse the SPL19 comparisons.
 pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
     let mut table = builtins_v20();
     table.extend([
@@ -162,6 +185,13 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("float.max", FloatOp::Max),
         ("float.pow", FloatOp::Pow),
         ("float.int", FloatOp::Int),
+        ("bit.and", FloatOp::BitAnd),
+        ("bit.or", FloatOp::BitOr),
+        ("bit.xor", FloatOp::BitXor),
+        ("bit.not", FloatOp::BitNot),
+        ("bit.shl", FloatOp::Shl),
+        ("bit.shr", FloatOp::Shr),
+        ("bit.ushr", FloatOp::Ushr),
     ]);
     table
 }
