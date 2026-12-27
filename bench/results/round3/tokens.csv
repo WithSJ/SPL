@@ -1,0 +1,9 @@
+task,lang,lines,bytes,o200k,cl100k,docs_o200k
+ledger,SPL,22,2901,997,997,5907
+ledger,Rust,134,4429,1442,1426,0
+calc,SPL,47,4998,2017,2022,5907
+calc,Rust,293,8553,2169,2158,0
+graph,SPL,9,3089,1187,1186,4644
+graph,Rust,115,3539,1019,1010,0
+life,SPL,16,1883,690,689,4043
+life,Rust,85,2834,951,943,0

@@ -1,0 +1,54 @@
+module main
+record T toks [text] cur text mode i64
+record I k i64 v i64
+record S vals [i64] defd [bool] out [text] stm i64 errs i64 nv i64 ln i64
+
+# character class: 1 digit, 2 lower, 3 underscore, 4 space, 5 symbol, 0 other
+cls c = if and >= c 48 <= c 57 1 if and >= c 97 <= c 122 2 if == c 95 3 if == c 32 4 if any [43 45 42 47 37 40 41 44 61] == it c 5 0
+cont m k = or and == m 1 == k 1 and == m 2 or or == k 1 == k 2 == k 3
+nc k c = if or == k 1 or == k 2 == k 5 text.from_code c if == k 4 "" "?"
+nm k = if == k 1 1 if == k 2 2 if == k 4 0 3
+tstep st c = let k cls c if cont T.mode st k T.with_cur st text.concat T.cur st text.from_code c T.new vec.push T.toks st T.cur st nc k c nm k
+tokenize ln = let cs text.codes ln opt.match vec.find cs != it 32 if == it 35 vec.repeat "" 0 let f fold cs T.new vec.repeat "" 0 "" 0 tstep acc it keep vec.push T.toks f T.cur f > text.bytes it 0 vec.repeat "" 0
+
+# name interning
+iskw t = any ["let" "print" "min" "max" "abs"] text.eq it t
+first t = res.match text.at t 0 it 0
+isname t = let c first t and and >= c 97 <= c 122 not iskw t
+addname d t = if isname t if dict.has d t d dict.set d t dict.len d d
+
+# token kinds: 1 int, 3 int overflow, 2 defined name, 5 undefined name, 100.. keywords, symbol code
+kwk t = if text.eq t "let" 100 if text.eq t "print" 101 if text.eq t "min" 102 if text.eq t "max" 103 if text.eq t "abs" 104 0
+info t d vals defd = let c first t if and >= c 48 <= c 57 res.match text.parse_i64 t I.new 1 it I.new 3 0 if and >= c 97 <= c 122 let w kwk t if != w 0 I.new w 0 opt.match dict.get d t if at defd it I.new 2 at vals it I.new 5 0 I.new 5 0 I.new c 0
+
+# parser: results are {pos val err}, err 0 ok, 1 syntax, 2 undefined, 3 overflow, 4 divzero
+minv = - - 0 9223372036854775807 1
+tk ks p = if < p len ks at ks p 0
+errk e = if == error.code e 1 4 3
+calc op a b = if == op 43 try.add a b if == op 45 try.sub a b if == op 42 try.mul a b if == op 47 try.div a b if == op 37 try.rem a b if == op 200 res.ok min a b if == op 201 res.ok max a b if < a 0 try.sub 0 a res.ok a
+arith op a b = res.match calc op a b {it 0} {0 errk it}
+comb op a b = if == get b 2 1 b if != get a 2 0 {get b 0 0 get a 2} if != get b 2 0 b let x arith op get a 1 get b 1 {get b 0 get x 0 get x 1}
+isadd k = or == k 43 == k 45
+ismul k = or or == k 42 == k 47 == k 37
+econd ks r = and != get r 2 1 isadd tk ks get r 0
+ebody ks vs r = comb tk ks get r 0 r term ks vs + get r 0 1
+expr ks vs p = let r term ks vs p loop.while 1000000 r econd ks acc ebody ks vs acc
+tcond ks r = and != get r 2 1 ismul tk ks get r 0
+tbody ks vs r = comb tk ks get r 0 r unary ks vs + get r 0 1
+term ks vs p = let r unary ks vs p loop.while 1000000 r tcond ks acc tbody ks vs acc
+unary ks vs p = let n loop.while 1000000 p == tk ks acc 45 + acc 1 let r primary ks vs n if or != get r 2 0 == n p r if == get r 1 minv {get r 0 0 3} if == % - n p 2 0 r {get r 0 - 0 get r 1 0}
+close ks r = if == get r 2 1 r if == tk ks get r 0 41 {+ get r 0 1 get r 1 get r 2} {0 0 1}
+fn1 ks r = let c close ks r if != get c 2 0 c let x arith 202 get c 1 0 {get c 0 get x 0 get x 1}
+fn2 ks vs k a = if == get a 2 1 a if != tk ks get a 0 44 {0 0 1} comb if == k 102 200 201 a close ks expr ks vs + get a 0 1
+primary ks vs p = let k tk ks p if or == k 1 == k 2 {+ p 1 at vs p 0} if == k 3 {+ p 1 0 3} if == k 5 {+ p 1 0 2} if == k 40 close ks expr ks vs + p 1 if == k 104 if == tk ks + p 1 40 fn1 ks expr ks vs + p 2 {p 0 1} if or == k 102 == k 103 if == tk ks + p 1 40 fn2 ks vs k expr ks vs + p 2 {p 0 1} {p 0 1}
+
+# statements: {what err val}, what 0 print, 1 let
+isnk k = or == k 2 == k 5
+fin w ks r = if or == get r 2 1 != get r 0 len ks {w 1 0} {w get r 2 get r 1}
+stmt ks vs = let h tk ks 0 if == h 101 fin 0 ks expr ks vs 1 if and == h 100 and isnk tk ks 1 == tk ks 2 61 fin 1 ks expr ks vs 3 {0 1 0}
+ename e = if == e 1 "syntax" if == e 2 "undefined" if == e 3 "overflow" "divzero"
+
+proc d st toks = let ln + S.ln st 1 if == len toks 0 S.with_ln st ln let inf map toks info it d S.vals st S.defd st let r stmt map inf I.k it map inf I.v it let e get r 1 if != e 0 S.new S.vals st S.defd st vec.push S.out st text.fmt "error {} {}\n" [text.of ln ename e] + S.stm st 1 + S.errs st 1 S.nv st ln if == get r 0 0 S.new S.vals st S.defd st vec.push S.out st text.fmt "{}\n" [get r 2] + S.stm st 1 S.errs st S.nv st ln let id opt.match dict.get d at toks 1 it 0 S.new put S.vals st id get r 2 put S.defd st id true S.out st + S.stm st 1 S.errs st if at S.defd st id S.nv st + S.nv st 1 ln
+
+fnv h b = bit.and * bit.xor h b 16777619 4294967295
+main args input = let tl map text.split input "\n" tokenize it let d fold fold tl vec.repeat "" 0 vec.concat acc it dict.empty 16000000 addname acc it let n dict.len d let st fold tl S.new vec.repeat 0 n vec.repeat false n vec.repeat "" 0 0 0 0 0 proc d acc it let pre text.concat text.join S.out st "" text.fmt "lines {} errors {} vars {}\n" [S.stm st S.errs st S.nv st] text.concat pre text.fmt "checksum {}" [fold text.to_bytes pre 2166136261 fnv acc it]

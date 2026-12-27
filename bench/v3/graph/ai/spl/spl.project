@@ -1,0 +1,11 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/graph.exe
+limit data 4194304
+limit list 16777216
+limit loop 1000000000
+test sample
+input fixtures/sample.txt
+stdout fixtures/sample.expected
+end

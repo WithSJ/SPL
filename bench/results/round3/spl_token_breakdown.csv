@@ -1,0 +1,35 @@
+kind,o200k,share
+user names (functions, params, lets),1493,31.0%
+number,1131,23.5%
+operator,391,8.1%
+brackets and names in them,206,4.3%
+record access/new (R.f),189,3.9%
+it/acc,185,3.8%
+built-in text.*,169,3.5%
+text literal,158,3.3%
+core word let,144,3.0%
+core word at,109,2.3%
+comment,108,2.2%
+core word if,102,2.1%
+built-in vec.*,82,1.7%
+core word get,49,1.0%
+core word put,39,0.8%
+built-in dict.*,34,0.7%
+core word and,25,0.5%
+built-in res.*,24,0.5%
+core word fold,24,0.5%
+core word map,23,0.5%
+built-in loop.*,21,0.4%
+built-in float.*,18,0.4%
+core word len,17,0.4%
+built-in bit.*,16,0.3%
+core word or,14,0.3%
+built-in try.*,12,0.2%
+built-in opt.*,10,0.2%
+core word max,6,0.1%
+core word keep,5,0.1%
+core word min,5,0.1%
+core word any,2,0.0%
+built-in error.*,2,0.0%
+core word not,1,0.0%
+core word sum,1,0.0%
