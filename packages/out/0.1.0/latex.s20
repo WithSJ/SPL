@@ -1,0 +1,16 @@
+module latex
+#: LaTeX text and tables.
+#: escape # $ % & _ { } ~ ^ and backslash
+export esc text -> text
+#: tabular: column spec such as "lr", header cells, body cells row by row
+export table text [text] [text] -> text
+#: minimal article from title and body source
+export doc text text -> text
+marks = ["\\" "~" "^" "#" "$" "%" "&" "_" "{" "}"]
+subs = ["\\textbackslash{}" "\\textasciitilde{}" "\\textasciicircum{}" "\\#" "\\$" "\\%" "\\&" "\\_" "\\{" "\\}"]
+one t = opt.match vec.find_index self.marks text.eq it t at self.subs it t
+esc s = text.join map text.split s "" self.one it ""
+row v = text.concat text.join map v self.esc it " & " " \\\\\n"
+rows v n = text.join map vec.range 0 / len v n self.row res.match vec.slice v * it n n it [] ""
+table spec h v = text.join ["\\begin{tabular}{" spec "}\n\\hline\n" self.row h "\\hline\n" self.rows v len h "\\hline\n\\end{tabular}\n"] ""
+doc title body = text.join ["\\documentclass{article}\n\\title{" self.esc title "}\n\\begin{document}\n\\maketitle\n" body "\n\\end{document}\n"] ""

@@ -1,0 +1,50 @@
+module mp3
+#: MP3 headers: ID3v2.2-2.4 and ID3v1 tags, stream facts. No sound decoding.
+import b pkg/bytes/bytes.s20
+import u pkg/uni/uni.s20
+#: [version10 layer kbps rate channels frames], version10 is 10 20 or 25, frames is -1 without a Xing/Info header
+export info [i64] -> res [i64]
+#: duration in ms: exact from the frame count if known, else estimated from the bit rate and total file size in bytes
+export millis [i64] i64 -> i64
+#: ID3v2 text frames [id text ...], e.g. TIT2 title, TPE1 artist, TALB album
+export tags [i64] -> [text]
+#: [title artist album year comment] from the ID3v1 block at the end, [] if none
+export id3v1 [i64] -> [text]
+safe32 d i = + + * at d i 2097152 * at d + i 1 16384 + * at d + i 2 128 at d + i 3
+has2 d = and b.is_at d 0 [73 68 51] >= len d 10
+after2 d = if self.has2 d + 10 self.safe32 d 6 0
+is_sync d i = and and == at d i 255 >= at d + i 1 224 and and != % / at d + i 1 8 4 1 == % / at d + i 1 2 4 1 and and != / at d + i 2 16 15 != / at d + i 2 16 0 != % / at d + i 2 4 4 3
+sync d i = loop.while 65536 i and < + acc 4 len d not self.is_sync d acc + acc 1
+ver d i = if == % / at d + i 1 8 4 3 10 if == % / at d + i 1 8 4 2 20 25
+kbps v n = at if == v 10 [0 32 40 48 56 64 80 96 112 128 160 192 224 256 320] [0 8 16 24 32 40 48 56 64 80 96 112 128 144 160] n
+rate v n = / at [44100 48000 32000] n if == v 10 1 if == v 20 2 4
+chans d i = if == / at d + i 3 64 3 1 2
+side v ch = if == v 10 if == ch 1 17 32 if == ch 1 9 17
+xing d j = if and or b.is_at d j [88 105 110 103] b.is_at d j [73 110 102 111] == % b.be d + j 4 4 2 1 b.be d + j 8 4 -1
+facts d i v ch = [v 3 self.kbps v / at d + i 2 16 self.rate v % / at d + i 2 4 4 ch self.xing d + + i 4 self.side v ch]
+found d i = if < + i 4 len d res.ok self.facts d i self.ver d i self.chans d i res.err error.invalid_text
+info d = self.found d self.sync d self.after2 d
+spf v = if == v 10 1152 576
+dur f d total = if >= at f 5 0 / * 1000 * at f 5 self.spf at f 0 at f 3 / * 8 - total self.sync d self.after2 d at f 2
+millis d total = res.match self.info d self.dur it d total -1
+# text encodings: 0 Latin-1, 1 UTF-16 with BOM, 2 UTF-16BE, 3 UTF-8
+utf16 v le = u.text self.pairs map vec.range 0 / len v 2 if le b.le v * 2 it 2 b.be v * 2 it 2
+hi n = and >= n 55296 <= n 56319
+lo n = and >= n 56320 <= n 57343
+pairs v = map keep vec.range 0 len v not self.lo at v it if and self.hi at v it < + it 1 len v + + 65536 * 1024 - at v it 55296 - at v + it 1 56320 at v it
+zero v = opt.match vec.find_index v == it 0 b.cut v 0 it v
+zero2 v = opt.match vec.find vec.range 0 / len v 2 and == at v * 2 it 0 == at v + 1 * 2 it 0 b.cut v 0 * 2 it v
+decode e v = if == e 0 u.text self.zero v if == e 3 u.dec self.zero v if == e 2 self.utf16 self.zero2 v false self.utf16 self.zero2 b.cut v 2 len v == b.le v 0 2 65279
+body v = if == len v 0 "" self.decode at v 0 b.cut v 1 len v
+fsize d i = if == at d 3 2 b.be d + i 3 3 if == at d 3 4 if > + i 10 len d -1 self.safe32 d + i 4 b.be d + i 4 4
+hsize d = if == at d 3 2 6 10
+last v = at v - len v 1
+first d = + 10 if and == at d 3 3 >= at d 5 64 if >= % at d 5 128 64 + 4 b.be d 10 4 0 0
+more d i = and and < + i 10 min len d self.after2 d >= at d i 48 > self.fsize d i 0
+frames d = keep loop.while 65536 [self.first d] self.more d self.last acc vec.push acc + + self.last acc self.hsize d self.fsize d self.last acc self.more d it
+is_t d i = and == at d i 84 not b.is_at d i [84 88 88]
+flat d v = map vec.range 0 * 2 len v if == % it 2 0 b.tag d at v / it 2 if == at d 3 2 3 4 self.body b.cut d + at v / it 2 self.hsize d self.fsize d at v / it 2
+tags d = if self.has2 d self.flat d keep self.frames d self.is_t d it []
+old d i n = text.trim_ascii u.text self.zero b.cut d i n
+v1 d i = [self.old d + i 3 30 self.old d + i 33 30 self.old d + i 63 30 self.old d + i 93 4 self.old d + i 97 30]
+id3v1 d = if and >= len d 128 b.is_at d - len d 128 [84 65 71] self.v1 d - len d 128 []

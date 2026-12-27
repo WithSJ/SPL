@@ -1,0 +1,45 @@
+module strx
+#: Text helpers the core lacks. Case changes are ASCII only.
+#: s repeated n times (n<=0 gives "")
+export repeat text i64 -> text
+#: pad s on the left with c to length n
+export pad_left text i64 text -> text
+#: pad s on the right with c to length n
+export pad_right text i64 text -> text
+#: replace every a with b
+export replace text text text -> text
+#: scalar index of first a, or -1
+export find text text -> i64
+#: non-overlapping occurrences of a
+export count text text -> i64
+#: ASCII upper case
+export upper text -> text
+#: ASCII lower case
+export lower text -> text
+#: reverse scalars
+export reverse text -> text
+#: split on spaces, tabs and newlines, dropping empties
+export words text -> [text]
+#: split on LF, dropping CR
+export lines text -> [text]
+#: first scalar upper case
+export capitalize text -> text
+lo = ["a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "l" "m" "n" "o" "p" "q" "r" "s" "t" "u" "v" "w" "x" "y" "z"]
+hi = ["A" "B" "C" "D" "E" "F" "G" "H" "I" "J" "K" "L" "M" "N" "O" "P" "Q" "R" "S" "T" "U" "V" "W" "X" "Y" "Z"]
+repeat s n = text.join vec.repeat s max 0 n ""
+fill s n c = self.repeat c - n text.len s
+pad_left s n c = text.concat self.fill s n c s
+pad_right s n c = text.concat s self.fill s n c
+replace s a b = if text.eq a "" s text.join text.split s a b
+find s a = self.findp text.split s a s
+findp parts s = if <= len parts 1 -1 text.len at parts 0
+count s a = if text.eq a "" 0 - len text.split s a 1
+swap c from to = opt.match vec.find_index from text.eq it c at to it c
+upper s = text.join map text.split s "" self.swap it self.lo self.hi ""
+lower s = text.join map text.split s "" self.swap it self.hi self.lo ""
+reverse s = text.join self.revv text.split s "" ""
+revv v = map vec.range 0 len v at v - - len v 1 it
+words s = keep text.split self.replace self.replace self.replace s "\t" " " "\n" " " "\r" " " " " not text.eq it ""
+lines s = map text.split s "\n" self.chomp it
+chomp s = if text.ends s "\r" res.match text.slice s 0 - text.len s 1 it s s
+capitalize s = if text.eq s "" s text.concat self.upper res.match text.slice s 0 1 it "" res.match text.slice s 1 - text.len s 1 it ""

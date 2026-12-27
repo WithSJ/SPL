@@ -1,0 +1,67 @@
+module html
+#: HTML: page, table and list builders; tolerant reading of text, titles and attributes (no DOM).
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import m pkg/markup/xml.s20
+#: escape text or an attribute value
+export esc text -> text
+#: decode entities
+export unesc text -> text
+#: element with attrs [k v ...] and inner markup; br, img, input and other void tags get no end tag
+export el text [text] text -> text
+#: full document from a title and body markup
+export page text text -> text
+#: link to url with escaped text
+export link text text -> text
+#: ul from item markup
+export list [text] -> text
+#: table: header cells, then body cells row by row; all cells are escaped
+export table [text] [text] -> text
+#: visible text, one line per block; scripts and styles dropped
+export text_of text -> text
+#: content of the title element
+export title text -> text
+#: values of attribute ATTR on every TAG, e.g. values page "a" "href"
+export values text text text -> [text]
+#: text of every TAG element (not nested in itself), e.g. "h2"
+export texts text text -> [text]
+esc s = m.esc s
+unesc s = m.unesc s
+voids = ["area" "base" "br" "col" "embed" "hr" "img" "input" "link" "meta" "source" "track" "wbr"]
+blocks = ["address" "article" "aside" "blockquote" "body" "br" "dd" "div" "dl" "dt" "footer" "form" "h1" "h2" "h3" "h4" "h5" "h6" "head" "header" "hr" "html" "li" "main" "nav" "ol" "option" "p" "pre" "section" "table" "td" "th" "title" "tr" "ul"]
+void s = any self.voids text.eq it s
+open q v = c.sub m.el q v "" 0 - text.len m.el q v "" 2
+el q v inner = if self.void q text.concat self.open q v ">" text.join [self.open q v ">" inner "</" q ">"] ""
+page t body = text.join ["<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>" m.esc t "</title></head>\n<body>\n" body "\n</body></html>\n"] ""
+link url t = self.el "a" ["href" url] m.esc t
+wrap q s = text.join ["<" q ">" s "</" q ">"] ""
+list v = self.wrap "ul" text.join map v self.wrap "li" it ""
+row v q = self.wrap "tr" text.join map v self.wrap q m.esc it ""
+body_row v n i = self.row res.match vec.slice v * i n n it [] "td"
+table h v = self.wrap "table" text.concat self.row h "th" if == len h 0 "" text.join map vec.range 0 / len v len h self.body_row v len h it "\n"
+# reading: lower-case the tag name only
+tname p = x.lower at text.split x.replace x.replace x.replace c.sub p 0 min 40 m.tag_len p "\n" " " "\t" " " "/" " /" " " 0
+closing p = text.starts p "/"
+cname p = x.lower text.trim_ascii c.sub p 1 - m.tag_len p 1
+after p = if text.starts p "!--" c.after p "-->" c.drop p + 1 m.tag_len p
+drop_part q p = c.after p text.join ["</" q ">"] ""
+drop_v q v = text.join map vec.range 0 len v if == it 0 at v it self.drop_part q at v it " "
+drop_el s q = self.drop_v q text.split x.replace x.replace s text.concat "<" x.upper q text.concat "<" q text.join ["</" x.upper q ">"] "" text.join ["</" q ">"] "" text.concat "<" q
+clean s = self.drop_el self.drop_el s "script" "style"
+flat s = x.replace x.replace x.replace s "\n" " " "\r" " " "\t" " "
+is_block p = any self.blocks text.eq it if self.closing p self.cname p self.tname p
+gap p = if self.is_block p "\n" ""
+part p = text.concat self.gap p self.flat self.after p
+squeeze s = text.join x.words s " "
+marks s = text.concat self.flat c.before s "<" text.join map m.pieces s self.part it ""
+text_of s = m.unesc text.join keep map text.split self.marks self.clean s "\n" self.squeeze it not text.eq it "" "\n"
+opens p q = text.eq self.tname p q
+values s q a = map keep map keep m.pieces self.clean s self.opens it q self.lookup m.attrs c.drop c.sub it 0 m.tag_len it text.len q a not text.eq it "" c.drop it 1
+hit v i a = and == % i 2 0 text.eq x.lower at v i a
+lookup v a = opt.match vec.find_index vec.range 0 len v self.hit v it a text.concat "=" at v + it 1 ""
+end_of ps q i = loop.while 65536 + i 1 and < acc len ps not and self.closing at ps acc text.eq self.cname at ps acc q + acc 1
+inner ps q i = self.text_of text.concat self.after at ps i text.join vec.concat [""] res.match vec.slice ps + i 1 - - self.end_of ps q i i 1 it [] "<"
+texts_v ps q = map keep vec.range 0 len ps self.opens at ps it q self.inner ps q it
+texts s q = self.texts_v m.pieces self.clean s q
+first v = if == len v 0 "" at v 0
+title s = self.first self.texts s "title"

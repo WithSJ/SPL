@@ -1,0 +1,27 @@
+module docx
+#: DOCX: paragraphs, headings and tables as text. No headers, footers, notes, images or formatting.
+import x pkg/markup/xml.s20
+import c pkg/cut/cut.s20
+import r pkg/strx/strx.s20
+import p pkg/office/part.s20
+#: [style text ...], one pair per paragraph; style is an id such as "Heading1", "" for normal, "table" for a table row with cells split by tabs
+export read [i64] -> res [text]
+#: whole document, one line per paragraph or table row
+export text_of [i64] -> res text
+# Marks: 0 end of paragraph, 1 end of cell, 2 start of cell, 3 end of style, 4 end of row, 5 and 6 around content to drop
+mark q s = if text.eq q "t" if p.shut s "" p.body s if text.eq q "/p" "﷐" if text.eq q "p" if p.shut s "﷐" "" if text.eq q "pStyle" text.concat p.attr s "w:val" "﷓" self.mark2 q s
+mark2 q s = if text.eq q "tab" if text.contains c.before s ">" "=" "" "\t" if or text.eq q "br" text.eq q "cr" "\n" if text.eq q "noBreakHyphen" "-" if text.eq q "tc" "﷒" if text.eq q "/tc" "﷑" if text.eq q "tr" "table﷓" if text.eq q "/tr" "﷔" if text.eq q "Fallback" if p.shut s "" "﷕" if text.eq q "/Fallback" "﷖" ""
+marks s = p.without text.join map x.pieces s self.mark p.name it it "" "﷕" "﷖"
+para s = r.replace if text.contains s "﷓" c.after s "﷓" s "﷓" " "
+flat s = text.join map keep text.split s "﷐" not text.eq it "" self.para it " "
+cell s = if text.contains s "﷑" text.join [self.flat c.before s "﷑" "\t" c.after s "﷑"] "" s
+cells v = text.join map vec.range 0 len v if == it 0 at v 0 self.cell at v it ""
+rows s = r.replace r.replace r.replace self.cells text.split s "﷒" "\t﷔" "﷐" "﷔" "﷐" "﷑" ""
+style s = if text.contains s "﷓" c.before s "﷓" ""
+pairs v = text.split text.join map v text.join [self.style it self.para it] "﷗" "﷗" "﷗"
+lines v = res.match vec.slice v 0 - len v 1 it []
+parts s = self.lines text.split self.rows self.marks s "﷐"
+load d = p.load d "word/document.xml"
+out v = if == len v 0 [] self.pairs v
+read d = res.match self.load d res.ok self.out self.parts it res.err it
+text_of d = res.match self.load d res.ok text.join map self.parts it self.para it "\n" res.err it

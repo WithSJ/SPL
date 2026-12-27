@@ -1,0 +1,17 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:1@x
+DTSTART;TZID=Asia/Kolkata:20260131T090000
+DTEND:20260131T100000Z
+SUMMARY:Plan\, review\; go \\o/
+RRULE:FREQ=DAILY
+DESCRIPTION:A long line that was fol
+ ded\nsecond line with many words so that the writer has to fold it again नमस्ते
+END:VEVENT
+BEGIN:VEVENT
+UID:2@x
+DTSTART;VALUE=DATE:20260201
+SUMMARY:All day
+END:VEVENT
+END:VCALENDAR

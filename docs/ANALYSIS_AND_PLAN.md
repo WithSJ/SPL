@@ -74,8 +74,8 @@ What is weak:
   Rust, and native builds would stay for speed.
 - No formatter, language server or REPL.
 - CI covers Linux and Windows x86-64 only; macOS and ARM are untested.
-- SPM is offline with exact versions; packages are SPL20, so they cannot use
-  generics, floats or nested lists yet.
+- SPM is offline with exact versions; the packages that
+  handle bytes are SPL23, the rest are still SPL20.
 
 ## 5. Prioritized plan and owners
 
@@ -85,17 +85,17 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | # | Item | Owner | Status |
 |---|---|---|---|
 | 1 | Project-level limits (64 MiB data, 16M lists, 1e9 loop fuel) | C | done (this PR) |
-| 2 | Compact bytes in memory | C | next |
+| 2 | Compact bytes in memory | C | deferred (8 bytes per byte is fine up to 64 MiB) |
 | 3 | Bigger list literals for tables | C | planned |
 | 4 | Error messages that name the function and argument | C | planned |
-| 5 | Function arguments (`sort.by cmp xs`) | C | planned |
-| 6 | Records with list and record fields | C | planned |
+| 5 | Function arguments (`sort.by cmp xs`) | C | done (#31) |
+| 6 | Records with list fields; record fields later | C | list fields in #34 |
 | 7 | Bounded recursion with a depth budget | C | planned |
 | 8 | `trace`, `float.fixed`, byte helpers | C | planned |
 | 9 | One spec: SPL23 as the language, older specs in `reference/` | C | planned |
 | 10 | Formatter `spl fmt`, then a language server | P | assigned |
 | 11 | `spl run` without Rust | P | assigned |
-| 12 | Move SPM packages to SPL23, bigger files | F | after 1 |
+| 12 | Move SPM packages to SPL23, bigger files | F | in progress: SPM takes SPL23 packages, 13 byte/Unicode packages moved; big files after 1 |
 | 13 | macOS and ARM CI | P | assigned |
 | 14 | Parallel `map` | P | assigned |
 | 15 | Remote SPM index with hash-locked downloads | open | later |

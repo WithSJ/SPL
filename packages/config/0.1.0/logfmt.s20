@@ -1,0 +1,22 @@
+module logfmt
+#: logfmt log lines: key=value key="quoted value" flag.
+import c pkg/cut/cut.s20
+import j pkg/json/json.s20
+record W pos i64 raw text
+#: [key value ...] of one line; a key without = gets "true"
+export read text -> [text]
+#: one line from [key value ...], quoting when needed
+export build [text] -> text
+stop l i q = or >= i text.len l and not q text.eq c.sub l i 1 " "
+# w: scan one word from i; quotes may hold spaces and \" escapes
+quoted l i = loop.while 65536 + i 1 and < acc text.len l not text.eq c.sub l acc 1 "\"" + acc if text.eq c.sub l acc 1 "\\" 2 1
+word_end l i = loop.while 65536 i not self.stop l acc false if text.eq c.sub l acc 1 "\"" + 1 self.quoted l acc + acc 1
+word l i = W.new self.word_end l i c.sub l i - self.word_end l i i
+last v = at v - len v 1
+words l = keep map loop.while 65536 [W.new -1 ""] < W.pos self.last acc text.len l vec.push acc self.word l + W.pos self.last acc 1 W.raw it not text.eq it ""
+value v = if text.starts v "\"" j.plain v v
+pair w = if text.contains w "=" [c.before w "=" self.value c.after w "="] [w "true"]
+read l = fold self.words text.trim_ascii l [] vec.concat acc self.pair it
+safe v = and not text.eq v "" not any text.split v "" text.contains " =\"\\\n\t\r" it
+item kv i = text.concat at kv * 2 i text.concat "=" if self.safe at kv + 1 * 2 i at kv + 1 * 2 i j.str at kv + 1 * 2 i
+build kv = text.join map vec.range 0 / len kv 2 self.item kv it " "

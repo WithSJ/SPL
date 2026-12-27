@@ -1,0 +1,30 @@
+module bits
+#: CRC-32 and Adler-32 checksums and bit fields. For plain and/or/xor/shifts use the SPL23 built-ins bit.and, bit.or, bit.xor, bit.shl, bit.ushr.
+record A a i64 b i64
+#: bitwise and
+export and_ i64 i64 -> i64
+#: bitwise or
+export or_ i64 i64 -> i64
+#: bitwise xor
+export xor i64 i64 -> i64
+#: a shifted left by n bits (traps on overflow)
+export shl i64 i64 -> i64
+#: a shifted right by n bits, a not negative
+export shr i64 i64 -> i64
+#: n bits of a starting at bit i (0 = lowest)
+export field i64 i64 i64 -> i64
+#: CRC-32 as used by ZIP, GZIP and PNG
+export crc32 [i64] -> i64
+#: Adler-32 as used by zlib
+export adler32 [i64] -> i64
+and_ a b = bit.and a b
+or_ a b = bit.or a b
+xor a b = bit.xor a b
+shl a n = * a bit.shl 1 n
+shr a n = bit.ushr a n
+field a i n = bit.and bit.ushr a i - bit.shl 1 n 1
+entry n = fold vec.range 0 8 n let half bit.ushr acc 1 if == bit.and acc 1 1 bit.xor 3988292384 half half
+table = map vec.range 0 256 self.entry it
+crc32 v = let t self.table bit.xor 4294967295 fold v 4294967295 bit.xor at t bit.and bit.xor acc it 255 bit.ushr acc 8
+sums v = fold v A.new 1 0 let a % + A.a acc it 65521 A.new a % + A.b acc a 65521
+adler32 v = let s self.sums v + * 65536 A.b s A.a s

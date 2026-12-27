@@ -1,0 +1,28 @@
+module uni
+#: Unicode code points, UTF-8 bytes and text, every script. Damaged input gives U+FFFD instead of an error.
+#: text for a code point, none for surrogates, noncharacters U+FDD0..U+FDEF and values over U+10FFFF
+export chr i64 -> opt text
+#: text from code points; those chr rejects become U+FFFD
+export text [i64] -> text
+#: code points of s
+export codes text -> [i64]
+#: UTF-8 bytes of s
+export enc text -> [i64]
+#: text from UTF-8 bytes; bad sequences become U+FFFD
+export dec [i64] -> text
+valid n = and and >= n 0 <= n 1114111 not or and >= n 55296 <= n 57343 and >= n 64976 <= n 65007
+chr n = if self.valid n opt.some text.from_code n opt.none
+text cs = text.from_codes map cs if self.valid it it 65533
+codes s = text.codes s
+enc s = text.to_bytes s
+size b = if < b 128 1 if < b 194 0 if < b 224 2 if < b 240 3 if < b 245 4 0
+tail v i = if < i len v if == / at v i 64 2 % at v i 64 -1 -1
+join2 a t = if or < a 0 < t 0 -1 + * a 64 t
+lead b n = if == n 1 b if == n 2 % b 32 if == n 3 % b 16 % b 8
+seq v i n = if == n 0 -1 fold vec.range 1 n self.lead at v i n self.join2 acc self.tail v + i it
+cont b = == / b 64 2
+starts_at v i = or not self.cont at v i self.stray v i
+stray v i = not or self.covers v i 1 or self.covers v i 2 self.covers v i 3
+covers v i k = and >= i k and > self.size at v - i k k all vec.range + - i k 1 i self.cont at v it
+lossy v = map keep vec.range 0 len v self.starts_at v it self.seq v it self.size at v it
+dec v = self.text res.match text.from_bytes v text.codes it self.lossy v

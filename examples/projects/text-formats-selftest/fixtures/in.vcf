@@ -1,0 +1,13 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Rao;Asha;;;
+FN:Asha Rao
+ORG:Acme\, Inc.
+TEL;TYPE=CELL:+91 98 1
+tel;type=work:+91 11 2
+EMAIL:asha@example.org
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+FN:Bo
+END:VCARD

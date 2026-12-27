@@ -1,0 +1,18 @@
+module jsonl
+#: JSON Lines (NDJSON): one JSON value per line. Read a line with json.read.
+import j pkg/json/json.s20
+import x pkg/strx/strx.s20
+#: non-blank lines
+export rows text -> [text]
+#: 0-based index of the first invalid row, or -1
+export bad_row text -> i64
+#: decoded value at path in every row, "" if missing
+export column text text -> [text]
+#: rendered JSON values to JSON Lines text
+export build [text] -> text
+rows s = keep x.lines s not text.is_blank_ascii it
+valid r = res.match j.read r true false
+bad_row s = opt.match vec.find_index self.rows s not self.valid it it -1
+value r p = res.match j.read r opt.match j.val it p it "" ""
+column s p = map self.rows s self.value it p
+build v = text.join v "\n"

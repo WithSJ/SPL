@@ -1,0 +1,7 @@
+BEGIN;
+CREATE TABLE "t" ("id" INTEGER, "na""me" TEXT);
+INSERT INTO "t" ("id", "na""me") VALUES
+(1, 'O''Brien'),
+(2, NULL);
+COMMIT;
+

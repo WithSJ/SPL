@@ -1,0 +1,119 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/text-formats-selftest.exe
+test xml
+input fixtures/in.xml
+arg xml
+stdout fixtures/xml.out.txt
+end
+test xmlbad
+input fixtures/in.xml
+arg xmlbad
+stdout fixtures/xmlbad.out.txt
+end
+test html
+input fixtures/in.html
+arg html
+stdout fixtures/html.out.txt
+end
+test htmlw
+input fixtures/in.html
+arg htmlw
+stdout fixtures/htmlw.out.txt
+end
+test md
+input fixtures/in.md
+arg md
+stdout fixtures/md.out.txt
+end
+test svg
+input fixtures/in.md
+arg svg
+stdout fixtures/svg.out.txt
+end
+test rss
+input fixtures/in.rss
+arg rss
+stdout fixtures/rss.out.txt
+end
+test atom
+input fixtures/in.atom
+arg atom
+stdout fixtures/atom.out.txt
+end
+test feedw
+input fixtures/in.md
+arg feedw
+stdout fixtures/feedw.out.txt
+end
+test eml
+input fixtures/in.eml
+arg eml
+stdout fixtures/eml.out.txt
+end
+test emlw
+input fixtures/in.md
+arg emlw
+stdout fixtures/emlw.out.txt
+end
+test http
+input fixtures/in.http
+arg http
+stdout fixtures/http.out.txt
+end
+test httpw
+input fixtures/in.md
+arg httpw
+stdout fixtures/httpw.out.txt
+end
+test ics
+input fixtures/in.ics
+arg ics
+stdout fixtures/ics.out.txt
+end
+test vcf
+input fixtures/in.vcf
+arg vcf
+stdout fixtures/vcf.out.txt
+end
+test srt
+input fixtures/in.srt
+arg srt
+stdout fixtures/srt.out.txt
+end
+test vtt
+input fixtures/in.vtt
+arg vtt
+stdout fixtures/vtt.out.txt
+end
+test m3u
+input fixtures/in.m3u
+arg m3u
+stdout fixtures/m3u.out.txt
+end
+test sql
+input fixtures/in.md
+arg sql
+stdout fixtures/sql.out.txt
+end
+test dot
+input fixtures/in.md
+arg dot
+stdout fixtures/dot.out.txt
+end
+test latex
+input fixtures/in.md
+arg latex
+stdout fixtures/latex.out.txt
+end
+test obj
+input fixtures/in.obj
+arg obj
+stdout fixtures/obj.out.txt
+end
+test stl
+input fixtures/in.stl
+arg stl
+stdout fixtures/stl.out.txt
+end

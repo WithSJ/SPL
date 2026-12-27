@@ -1,0 +1,11 @@
+My Book|Asha R|en
+EPUB/text/title_page.xhtml|EPUB/text/ch001.xhtml|EPUB/text/ch002.xhtml
+ch001.xhtml
+One
+Hello world नमस्ते
+a
+b
+x
+y
+1
+2

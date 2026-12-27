@@ -1,0 +1,13 @@
+spl-package 1
+name json
+version 0.2.0
+dialect spl20
+summary JSON read and write, JSON Lines, GeoJSON. Other parsers (yaml, toml) return the same node lists.
+file json.s20
+file jsonl.s20
+file geojson.s20
+require strx 0.1.0
+require ascii 0.1.0
+require cut 0.1.0
+require kv 0.1.0
+require uni 0.1.0

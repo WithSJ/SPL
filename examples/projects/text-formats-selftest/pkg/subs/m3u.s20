@@ -1,0 +1,19 @@
+module m3u
+#: M3U/M3U8 playlists as [seconds title path ...], three texts each; seconds is "-1" when unknown.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+#: entries; other # lines are skipped
+export read text -> [text]
+#: extended M3U text
+export build [text] -> text
+info l = c.drop l 8
+secs l = c.before c.before self.info l "," " "
+triple prev l = if text.starts prev "#EXTINF:" [self.secs prev c.after self.info prev "," l] ["-1" "" l]
+near v i = loop.while 65536 - i 1 and and >= acc 0 text.starts at v acc "#" not text.starts at v acc "#EXTINF:" - acc 1
+prev v i = if < self.near v i 0 "" at v self.near v i
+lines s = keep map x.lines c.strip s "﻿" text.trim_ascii it not text.eq it ""
+of v ix = map vec.range 0 * 3 len ix at self.triple self.prev v at ix / it 3 at v at ix / it 3 % it 3
+read_v v = self.of v keep vec.range 0 len v not text.starts at v it "#"
+read s = self.read_v self.lines s
+item v i = text.join ["#EXTINF:" at v i "," at v + i 1 "\n" at v + i 2 "\n"] ""
+build v = text.concat "#EXTM3U\n" text.join map vec.range 0 / len v 3 self.item v * 3 it ""

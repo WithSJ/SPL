@@ -1,0 +1,84 @@
+module yaml
+#: YAML subset to json.s20 nodes and back: block maps/lists, quotes, | and >, one-line [..] {..}, comments. No anchors, tags, multi-line quotes or multiple documents.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import k pkg/kv/kv.s20
+import j pkg/json/json.s20
+import f pkg/config/flow.s20
+record P line text blk i64
+record L eff i64 path text raw text
+#: nodes [path raw ...] as json.read gives; invalid_text if malformed or unsupported
+export read text -> res [text]
+#: YAML text of nodes, two-space indent, strings quoted
+export build [text] -> text
+lead s = loop.while 65536 0 text.eq c.sub s acc 1 " " + acc 1
+# block scalars become one-line JSON strings
+marks = ["|" ">" "|-" ">-" "|+" ">+"]
+mark s = c.after_last s " "
+holder s = c.before_last s " "
+is_blk s = and any self.marks text.eq it self.mark s or text.ends self.holder s ":" text.ends self.holder s "-"
+deeper s n = or text.is_blank_ascii s > self.lead s n
+blk_end v i n = loop.while 65536 + i 1 and < acc len v self.deeper at v acc n + acc 1
+body v i e = res.match vec.slice v + i 1 - - e i 1 it []
+margin v = opt.match vec.find v not text.is_blank_ascii it self.lead it 0
+fold_nl s = x.replace x.replace x.replace s "\n\n" "\r" "\n" " " "\r" "\n"
+trim_nl s = c.sub s 0 loop.while 65536 text.len s and > acc 0 text.eq c.sub s - acc 1 1 "\n" - acc 1
+dedent v n = self.trim_nl text.join map v c.drop it n "\n"
+styled s m = text.concat if text.starts m ">" self.fold_nl s s if text.ends m "-" "" "\n"
+blk_text v i s = self.styled self.dedent self.body v i self.blk_end v i self.own s self.margin self.body v i self.blk_end v i self.own s self.mark s
+clean s = self.rtrim f.uncomment s
+rtrim s = c.sub s 0 + self.lead s text.len text.trim_ascii s
+col s = loop.while 65536 self.lead s or text.eq c.sub s acc 2 "- " text.eq c.sub s acc 1 " " + acc 1
+own s = if text.ends self.holder s "-" self.lead s self.col s
+phys v i s b = if and >= b 0 self.deeper at v i b P.new "" b if self.is_blk s P.new text.concat self.holder s text.concat " " j.str self.blk_text v i s self.own s P.new s -1
+last_blk ps = if == len ps 0 -1 P.blk at ps - len ps 1
+unblock v = map fold vec.range 0 len v [P.new "" -1] vec.push acc self.phys v it self.clean at v it self.last_blk acc P.line it
+skip s = or text.is_blank_ascii s or text.starts s "%" text.starts s "--- #"
+body_lines v = if and > len v 0 text.eq at v 0 "---" res.match vec.slice v 1 - len v 1 it [] v
+lines s = self.body_lines keep self.unblock x.lines s not self.skip it
+# position of the ": " that ends a key, or -1
+kscan s i = loop.while 65536 i and < acc text.len s not self.colon s acc + acc 1
+colon s i = and text.eq c.sub s i 1 ":" or text.eq c.sub s + i 1 1 " " text.eq c.sub s + i 1 1 ""
+start s = if or text.starts s "\"" text.starts s "'" f.quote_end s 0 0
+kfound s i = if >= i text.len s -1 i
+kpos s = if or text.starts s "[" text.starts s "{" -1 self.kfound s self.kscan s self.start s
+is_seq t = or text.eq t "-" text.starts t "- "
+nested t = and text.starts t "- " or self.is_seq text.trim_ascii c.drop t 2 >= self.kpos text.trim_ascii c.drop t 2 0
+gap t = self.lead c.drop t 1
+split_dash s n = [text.concat x.repeat " " n "-" text.concat x.repeat " " + n + 1 self.gap c.drop s n text.trim_ascii c.drop s + n 1]
+expand v = fold v [] vec.concat acc if self.nested text.trim_ascii it self.split_dash it self.lead it [it]
+eff s = + * 2 self.lead s if self.is_seq text.trim_ascii s 1 0
+back ls n = loop.while 65536 - len ls 1 and >= acc 0 >= L.eff at ls acc n - acc 1
+near ls n = loop.while 65536 - len ls 1 and >= acc 0 > L.eff at ls acc n - acc 1
+index ls q n = if == L.eff at ls q n + 1 res.match text.parse_i64 c.after_last L.path at ls q "/" it 0 0
+ppath ls b = L.path at ls b
+# a line must follow a sibling or be the first child of an open container
+fits ls n b = if == L.eff at ls self.near ls n n true and == b - len ls 1 or text.eq L.raw at ls b "[" text.eq L.raw at ls b "{"
+unsupported v = or or text.starts v "&" text.starts v "*" or text.starts v "!" text.starts v "|"
+open v i n = if and < + i 1 len v > self.eff at v + i 1 n if == 1 % self.eff at v + i 1 2 "[" "{" "null"
+is_q v = or text.starts v "\"" text.starts v "'"
+qraw v = if == f.quote_end v 0 text.len v f.quoted v "!"
+value s v i n = if text.eq s "" self.open v i n if self.unsupported s "!" if or text.starts s "[" text.starts s "{" f.to_json s ":" if self.is_q s self.qraw s f.scalar s
+unq s = if self.is_q s j.plain f.quoted s s
+mk ls path raw n b = L.new n path if self.fits ls n b raw "!"
+seqline ls t v i n b = self.mk ls text.concat self.ppath ls b text.concat "/" text.from_i64 self.index ls self.near ls n n self.value text.trim_ascii c.drop t 1 v i n n b
+mapline ls t v i n b p = if < p 0 L.new n "" "!" self.mk ls text.concat self.ppath ls b text.concat "/" j.seg self.unq text.trim_ascii c.sub t 0 p self.value text.trim_ascii c.drop t + p 1 v i n n b
+line ls t v i n = if == 1 % n 2 self.seqline ls t v i n self.back ls n self.mapline ls t v i n self.back ls n self.kpos t
+parse v = fold vec.range 0 len v [L.new -1 "" self.root v] vec.push acc self.line acc text.trim_ascii at v it v it self.eff at v it
+isflow r = and > text.len r 1 or text.starts r "[" text.starts r "{"
+nodes l = if self.isflow L.raw l res.match j.read L.raw l j.graft it L.path l ["" "!"] [L.path l L.raw l]
+fin ns = if any ns text.eq it "!" res.err error.invalid_text res.ok ns
+assemble ls = self.fin fold ls [] vec.concat acc self.nodes it
+root v = if == 1 % self.eff at v 0 2 "[" "{"
+whole t = if self.is_q t j.read self.qraw t if or text.starts t "[" text.starts t "{" j.read f.to_json t ":" if self.unsupported t res.err error.invalid_text res.ok ["" f.scalar t]
+is_whole t = and not self.is_seq t < self.kpos t 0
+doc v = if == len v 0 res.ok ["" "null"] if and == len v 1 self.is_whole text.trim_ascii at v 0 self.whole text.trim_ascii at v 0 self.assemble self.parse v
+read s = self.doc self.expand self.expand self.expand self.lines s
+# writing
+safe s = and c.only s "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./" text.starts f.scalar s "\""
+key s = if and self.safe s not text.starts s "-" s j.str s
+empty n i = or >= + i 2 len n not text.starts at n + i 2 text.concat at n i "/"
+raws n i r = if text.eq r "{" if self.empty n i " {}" "" if text.eq r "[" if self.empty n i " []" "" text.concat " " r
+label n p = if text.eq j.raw n j.up p "[" "-" text.concat self.key j.name p ":"
+item n i p = text.concat x.repeat "  " - x.count p "/" 1 text.concat self.label n p self.raws n i at n + i 1
+build n = if == len n 2 if text.eq at n 1 "{" "{}" if text.eq at n 1 "[" "[]" at n 1 text.join map vec.range 1 / len n 2 self.item n * 2 it at n * 2 it "\n"

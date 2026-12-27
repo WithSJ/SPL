@@ -1,0 +1,72 @@
+module png
+#: PNG pixels: every colour type and bit depth (16-bit keeps the high byte), not interlaced. Written uncompressed. Pixels: see pix.
+import b pkg/bytes/bytes.s23
+import t pkg/bytes/bits.s23
+import z pkg/deflate/zlib.s23
+import p pkg/image/pix.s23
+#: [width height bit_depth colour_type interlace]; error if not a PNG
+export info [i64] -> res [i64]
+#: pixels; up to 65535 bytes of raw data, e.g. 147x147 RGB; checksums are verified
+export read [i64] -> res [i64]
+#: PNG file from width and pixels; RGB, or RGBA if any pixel is transparent
+export build i64 [i64] -> [i64]
+#: tEXt entries as "keyword=text"
+export texts [i64] -> [text]
+magic = [137 80 78 71 13 10 26 10]
+is_png d = and b.is_at d 0 self.magic and == b.be d 8 4 13 b.is_at d 12 [73 72 68 82]
+info d = if and self.is_png d >= len d 33 res.ok [b.be d 16 4 b.be d 20 4 at d 24 at d 25 at d 28] res.err error.invalid_text
+last v = at v - len v 1
+# chunk offsets; a chunk past the end stops the walk with -1
+follow d i = if or < b.be d i 4 0 > + + i 12 b.be d i 4 len d -1 + + i 12 b.be d i 4
+walk d = loop.while 9000 [8] and >= self.last acc 0 < self.last acc len d vec.push acc self.follow d self.last acc
+named d v q = keep v and and >= it 0 < it len d b.is_at d + it 4 q
+data d i = b.cut d + i 8 b.be d i 4
+join_ d v = fold v [] vec.concat acc self.data d it
+crc_ok d i = == b.be d + + i 8 b.be d i 4 4 t.crc32 b.cut d + i 4 + 4 b.be d i 4
+crcs d v = all keep v and >= it 0 < it len d self.crc_ok d it
+first d q = res.match try.at self.named d self.walk d q 0 self.data d it []
+chans c = if == c 2 3 if == c 4 2 if == c 6 4 1
+okay f = and and and > at f 0 0 > at f 1 0 == at f 4 0 and any [0 2 3 4 6] == it at f 3 any if == at f 3 3 [1 2 4 8] if == at f 3 0 [1 2 4 8 16] [8 16] == it at f 2
+stride f = + 1 / + 7 * at f 0 * at f 2 self.chans at f 3 8
+bpp f = max 1 / * at f 2 self.chans at f 3 8
+# unfiltering keeps the filter byte at the start of each row
+abs_ n = max n - 0 n
+near a c x y z = if and <= x y <= x z a if <= y z c -1
+paeth a c e = self.pick self.near a c self.abs_ - c e self.abs_ - a e self.abs_ - - + a c e e e
+pick n e = if < n 0 e n
+pred k a c e = if == k 0 0 if == k 1 a if == k 2 c if == k 3 / + a c 2 self.paeth a c e
+left o i n s = if > % i s n at o - i n 0
+up o i s = if >= i s at o - i s 0
+upleft o i n s = if and >= i s > % i s n at o - - i s n 0
+undo o r i n s = if == % i s 0 at r i % + at r i self.pred at r - i % i s self.left o i n s self.up o i s self.upleft o i n s 256
+raw r n s = loop.while 65536 [] < len acc len r vec.push acc self.undo acc r len acc n s
+p2 n = fold vec.range 0 n 1 * acc 2
+# sample number k (0-based within its row y); bit depths under 8 are packed from the top bit
+bit o i n shift = % / at o i self.p2 shift self.p2 n
+smp o s n y k = if == n 8 at o + + * y s 1 k if == n 16 at o + + * y s 1 * 2 k self.bit o + + * y s 1 / * k n 8 n - 8 + n % * k n 8
+full n v = if >= n 8 v / * v 255 - self.p2 n 1
+pal pl tr i = p.rgba at pl * 3 i at pl + 1 * 3 i at pl + 2 * 3 i if < i len tr at tr i 255
+keyed tr v a = if and >= len tr 2 == b.be tr 0 2 v 0 a
+grayp o s n y x tr = self.gr self.full n self.smp o s n y x self.keyed tr self.smp o s n y x 255
+gr v a = p.rgba v v v a
+graya v a = p.rgba v v v a
+key3 tr v = if and and == len tr 6 == b.be tr 0 2 p.red v and == b.be tr 2 2 p.green v == b.be tr 4 2 p.blue v p.rgba p.red v p.green v p.blue v 0 v
+px o s f pl tr y x = if == at f 3 0 self.grayp o s at f 2 y x tr if == at f 3 3 self.pal pl tr self.smp o s at f 2 y x if == at f 3 4 self.graya self.smp o s at f 2 y * 2 x self.smp o s at f 2 y + 1 * 2 x self.rgbs o s at f 2 y * x self.chans at f 3 tr == at f 3 6
+rgbs o s n y k tr a = if a p.rgba self.smp o s n y k self.smp o s n y + k 1 self.smp o s n y + k 2 self.smp o s n y + k 3 self.key3 tr p.rgb self.smp o s n y k self.smp o s n y + k 1 self.smp o s n y + k 2
+pixels o f pl tr = map vec.range 0 * at f 0 at f 1 self.px o self.stride f f pl tr / it at f 0 % it at f 0
+pal_ok o f pl = or != at f 3 3 all vec.range 0 * at f 0 at f 1 < * 3 self.smp o self.stride f at f 2 / it at f 0 % it at f 0 len pl
+finish o f pl tr = if self.pal_ok o f pl res.ok self.pixels o f pl tr res.err error.invalid_text
+filt_ok r s h = all vec.range 0 h <= at r * it s 4
+unpack r f pl tr = if or < len r * self.stride f at f 1 not self.filt_ok r self.stride f at f 1 res.err error.invalid_text self.finish self.raw b.cut r 0 * self.stride f at f 1 self.bpp f self.stride f f pl tr
+readv d f v = if and and self.okay f self.crcs d v > len self.named d v [73 69 78 68] 0 res.match z.read self.join_ d self.named d v [73 68 65 84] self.unpack it f self.first d [80 76 84 69] self.first d [116 82 78 83] res.err it res.err error.invalid_text
+read d = res.match self.info d self.readv d it self.walk d res.err it
+txt v = opt.match vec.find_index v == it 0 text.join [b.tag v 0 it b.tag v + it 1 len v] "=" ""
+texts d = if self.is_png d map self.named d self.walk d [116 69 88 116] self.txt self.data d it []
+# writing
+chunk q v = vec.concat vec.concat b.put_be len v 4 vec.concat q v b.put_be t.crc32 vec.concat q v 4
+sample v w n i = if == % i + 1 * w n 0 0 self.part at v + * w / i + 1 * w n / - % i + 1 * w n 1 n % - % i + 1 * w n 1 n
+part c k = if == k 0 p.red c if == k 1 p.green c if == k 2 p.blue c p.alpha c
+rawout v w n = map vec.range 0 * / len v w + 1 * w n self.sample v w n it
+ihdr w h c = self.chunk [73 72 68 82] vec.concat vec.concat b.put_be w 4 b.put_be h 4 [8 c 0 0 0]
+file w v n c = vec.concat vec.concat vec.concat self.magic self.ihdr w / len v w c self.chunk [73 68 65 84] z.build self.rawout v w n self.chunk [73 69 78 68] []
+build w v = if p.opaque v self.file w v 3 2 self.file w v 4 6

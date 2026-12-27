@@ -1,0 +1,3 @@
+vorbis
+22050 1 500 3
+encoder=Lavc60.31.102 libvorbis|title=Título|artist=Asha|album=ABC

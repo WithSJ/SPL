@@ -1,0 +1,5 @@
+1
+Title|你好，世界|Author|anonymous|Subject|unspecified|Creator|anonymous|Producer|ReportLab PDF Library - (opensource)|CreationDate|D:20261227072928+00'00'
+你好，世界
+こんにちは 日本語
+안녕하세요 세계

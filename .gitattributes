@@ -1,3 +1,4 @@
 # SPM pins package files by SHA-256: keep their bytes identical on every OS.
 packages/** -text
 examples/projects/*/pkg/** -text
+examples/projects/*-formats-selftest/fixtures/** -text

@@ -1,0 +1,9 @@
+spl-package 1
+name mesh
+version 0.1.0
+dialect spl20
+summary 3D meshes as text: Wavefront OBJ, ASCII STL.
+file obj.s20
+file stl.s20
+require strx 0.1.0
+require cut 0.1.0

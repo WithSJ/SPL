@@ -1,0 +1,49 @@
+module part
+#: Shared by docx, xlsx, pptx and epub: XML parts of a ZIP file, relationships, title and author.
+import z pkg/archive/zip.s20
+import x pkg/markup/xml.s20
+import c pkg/cut/cut.s20
+import u pkg/uni/uni.s20
+import r pkg/strx/strx.s20
+#: [title author] of a docx, xlsx or pptx, "" when absent
+export info [i64] -> [text]
+#: text of a ZIP entry, UTF-8 without its byte order mark
+export load [i64] text -> res text
+#: file path for relationship ID of part NAME; error index if absent
+export target [i64] text text -> res text
+#: path of HREF as seen from file NAME, with ../ resolved
+export resolve text text -> text
+#: element name of a piece from xml.pieces without prefix, "/p" for an end tag
+export name text -> text
+#: attribute of a piece, "" if absent
+export attr text text -> text
+#: decoded text after the tag of a piece
+export body text -> text
+#: true if the tag closes itself
+export shut text -> bool
+#: s without the parts from a to the next b
+export without text text text -> text
+inner p = c.sub p 0 x.tag_len p
+shut p = text.ends self.inner p "/"
+word t = c.before c.before c.before c.before t " " "/" "\n" "\t"
+local t = c.after_last t ":"
+name p = if text.starts p "/" text.concat "/" self.local self.word c.drop self.inner p 1 self.local self.word self.inner p
+args p = c.drop self.inner p text.len self.word self.inner p
+val v k = opt.match vec.find vec.range 0 / len v 2 text.eq at v * 2 it k at v + 1 * 2 it ""
+attr p k = self.val x.attrs self.args p k
+body p = x.unesc c.drop p + 1 x.tag_len p
+bom s = c.strip s "﻿"
+load d n = res.match z.utf8 d n res.ok self.bom it res.err it
+folder n = if text.contains n "/" c.before_last n "/" ""
+step acc_ s = if or text.eq s "" text.eq s "." acc_ if text.eq s ".." self.folder acc_ if text.eq acc_ "" s text.join [acc_ "/" s] ""
+walk base h = fold text.split h "/" base self.step acc it
+resolve n h = if text.starts h "/" self.walk "" h self.walk self.folder n h
+rels n = text.join [if text.contains n "/" text.concat self.folder n "/" "" "_rels/" c.after_last n "/" ".rels"] ""
+found ps n i = opt.match vec.find ps and text.eq self.name it "Relationship" text.eq self.attr it "Id" i res.ok self.resolve n self.attr it "Target" res.err error.index
+target d n i = res.match self.load d self.rels n self.found x.pieces it n i res.err it
+tail s b = if text.contains s b c.after s b ""
+without s a b = if text.contains s a self.without_v text.split s a b s
+without_v v b = text.join map vec.range 0 len v if == it 0 at v 0 self.tail at v it b ""
+one ps q = opt.match vec.find ps text.eq self.name it q self.body it ""
+info d = res.match self.load d "docProps/core.xml" self.info_of x.pieces it ["" ""]
+info_of ps = [self.one ps "title" self.one ps "creator"]
