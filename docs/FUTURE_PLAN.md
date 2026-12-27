@@ -67,10 +67,13 @@ faster or safer (sockets, DNS, TLS); the protocol libraries above it are SPL
 packages in SPM with short, layered docs.
 
 1. **Low level:** TCP client and server, UDP, DNS lookup, timeouts and byte
-   buffers, all bounded like the rest of SPL.
+   buffers, all bounded like the rest of SPL. Done for job programs: `tcp`,
+   `udp` and `dns` commands to allowed addresses. A raw TCP server is next.
 2. **Protocols, in this order:** HTTP/1.1 client and server, URL and query
    parsing, HTTPS (TLS from a vetted Rust crate), WebSocket, SMTP, DNS
-   messages, MQTT, FTP, HTTP/2.
+   messages, MQTT, FTP, HTTP/2. Done: the HTTP/1.1 client (`http`), the server
+   (`accept` and `respond`, with `allow listen`, about 9,000 requests a second
+   on one core), and URL and query parsing (`enc/url`).
 
 ## 4. Cryptography
 

@@ -6,7 +6,7 @@
 // operator allowed it on the command line:
 //
 //   [--allow read=DIR] [--allow write=DIR] [--allow run=PROGRAM]
-//   [--allow net=HOST:PORT] ... [--input REPLIES] [-- ARG...]
+//   [--allow net=HOST:PORT] [--allow listen=HOST:PORT] ... [--input REPLIES] [-- ARG...]
 //
 // With --input nothing is carried out: the commands are printed and the
 // replies come from the file, so tests have no side effects.
@@ -37,6 +37,7 @@ pub struct Allow {
     write: Vec<PathBuf>,
     run: Vec<String>,
     net: Vec<String>,
+    listen: Vec<String>,
 }
 
 fn no<T>(status: i64, message: impl Into<String>) -> Result<T, (i64, String)> {
@@ -77,7 +78,8 @@ pub fn options(args: impl Iterator<Item = OsString>) -> Result<(Allow, Vec<OsStr
             "write" => allow.write.push(folder()?),
             "run" => allow.run.push(value.to_owned()),
             "net" => allow.net.push(value.to_ascii_lowercase()),
-            _ => return Err(format!("--allow {kind}: expected read, write, run or net")),
+            "listen" => allow.listen.push(value.to_ascii_lowercase()),
+            _ => return Err(format!("--allow {kind}: expected read, write, run, net or listen")),
         }
     }
     Ok((allow, rest))
@@ -100,6 +102,7 @@ pub fn granted(given: Allow, flags: bool, declared: &[(String, String)], identit
             "read" => wanted.read.push(folder(kind, value)?),
             "write" => wanted.write.push(folder(kind, value)?),
             "run" => wanted.run.push(value.clone()),
+            "listen" => wanted.listen.push(value.to_ascii_lowercase()),
             _ => wanted.net.push(value.to_ascii_lowercase()),
         }
     }
@@ -108,7 +111,8 @@ pub fn granted(given: Allow, flags: bool, declared: &[(String, String)], identit
         let outside = given.read.iter().find(|p| !inside(p, &wanted.read)).map(|p| format!("read={}", p.display()))
             .or_else(|| given.write.iter().find(|p| !inside(p, &wanted.write)).map(|p| format!("write={}", p.display())))
             .or_else(|| given.run.iter().find(|r| !wanted.run.contains(r)).map(|r| format!("run={r}")))
-            .or_else(|| given.net.iter().find(|n| !wanted.net.contains(n)).map(|n| format!("net={n}")));
+            .or_else(|| given.net.iter().find(|n| !wanted.net.contains(n)).map(|n| format!("net={n}")))
+            .or_else(|| given.listen.iter().find(|n| !wanted.listen.contains(n)).map(|n| format!("listen={n}")));
         return match outside {
             Some(o) => Err(format!("--allow {o} is more than the program's allow lines")),
             None => Ok(given),
@@ -197,6 +201,8 @@ fn check(words: &[&str]) -> Result<(), String> {
         ["http", seconds, _, _, _, headers @ ..] => number(seconds, 3_600).is_some() && headers.len() % 2 == 0,
         ["dns", _] => true,
         ["tcp" | "udp", seconds, _, _] => number(seconds, 3_600).is_some(),
+        ["accept", seconds, _] => number(seconds, 3_600).is_some(),
+        ["respond", status, _, headers @ ..] => number(status, 999).is_some_and(|n| n >= 100) && headers.len() % 2 == 0,
         _ => false,
     };
     if good { Ok(()) } else { Err(format!("`ask` returned an unknown or incomplete command: {}", escape(words))) }
@@ -260,6 +266,8 @@ fn perform(words: &[&str], allow: &Allow, limit: usize) -> Answer {
         ["dns", host] => dns(host, allow),
         ["tcp", seconds, target, data] => tcp(seconds, target, &unhex(data)?, allow, limit),
         ["udp", seconds, target, data] => udp(seconds, target, &unhex(data)?, allow, limit),
+        ["accept", seconds, target] => accept(seconds, target, allow, limit),
+        ["respond", status, body, headers @ ..] => respond(status, body, headers),
         _ => no(INVALID, "unknown command"),
     }
 }
@@ -497,6 +505,119 @@ fn udp(seconds: &str, target: &str, data: &[u8], allow: &Allow, limit: usize) ->
 }
 
 struct Found { status: String, headers: Vec<String>, body: Vec<u8> }
+
+/// The listening sockets, and the connection whose request waits for `respond`.
+#[derive(Default)]
+struct Server { listeners: Vec<(String, TcpListener)>, open: Option<TcpStream> }
+thread_local! { static SERVER: std::cell::RefCell<Server> = std::cell::RefCell::default(); }
+
+/// Waits for one HTTP/1.1 request on an allowed `HOST:PORT` and returns
+/// `[method target body name value ...]`, header names in lower case. The
+/// connection stays open until `respond`.
+fn accept(seconds: &str, target: &str, allow: &Allow, limit: usize) -> Answer {
+    let target = target.to_ascii_lowercase();
+    if target.rsplit_once(':').is_none_or(|(h, p)| h.is_empty() || p.parse::<u16>().is_err()) { return no(INVALID, "expected HOST:PORT") }
+    if !allow.listen.contains(&target) { return no(DENIED, "not allowed") }
+    let end = Instant::now() + seconds_of(seconds);
+    SERVER.with(|server| {
+        let mut server = server.borrow_mut();
+        if server.open.is_some() { return no(INVALID, "answer the open request with respond first") }
+        if !server.listeners.iter().any(|(t, _)| *t == target) {
+            let listener = TcpListener::bind(target.as_str()).map_err(io)?;
+            listener.set_nonblocking(true).map_err(io)?;
+            server.listeners.push((target.clone(), listener));
+        }
+        let listener = &server.listeners.iter().find(|(t, _)| *t == target).expect("bound").1;
+        // std has no accept with a time limit: poll, quickly at first.
+        let mut nap = Duration::from_micros(20);
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= end { return no(TIMEOUT, "time is over") }
+                    std::thread::sleep(nap);
+                    nap = (nap * 2).min(Duration::from_millis(5));
+                }
+                Err(e) => return Err(io(e)),
+            }
+        };
+        stream.set_nonblocking(false).map_err(io)?;
+        let left = || Some(end.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
+        let (mut raw, mut buffer) = (Vec::new(), [0; 16384]);
+        let found = loop {
+            match request(&raw, limit) {
+                Ok(Some(found)) => break Ok(found),
+                Ok(None) => {}
+                Err(e) => break Err(e),
+            }
+            if Instant::now() >= end { break no(TIMEOUT, "the request did not end") }
+            stream.set_read_timeout(left()).map_err(io)?;
+            match stream.read(&mut buffer) {
+                Ok(0) => break no(FAILED, "the request is cut off"),
+                Ok(n) => raw.extend_from_slice(&buffer[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break no(TIMEOUT, "the request did not end"),
+                Err(e) => break Err(io(e)),
+            }
+        };
+        match found {
+            Ok(found) => { server.open = Some(stream); Ok(found) }
+            Err((status, message)) => {
+                // The client learns why; the program gets the same status.
+                let code = if status == TOO_LARGE { "413 Content Too Large" } else { "400 Bad Request" };
+                let _ = stream.write_all(format!("HTTP/1.1 {code}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
+                Err((status, message))
+            }
+        }
+    })
+}
+
+/// The request in `raw`, or None if more has to come.
+fn request(raw: &[u8], limit: usize) -> Answer2 {
+    let bad = |m: &str| (FAILED, format!("bad request: {m}"));
+    let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return if raw.len() > 65_536 { Err(bad("the head is too long")) } else { Ok(None) };
+    };
+    let head = std::str::from_utf8(&raw[..at]).map_err(|_| bad("the head is not UTF-8"))?;
+    let mut lines = head.split("\r\n");
+    let first: Vec<&str> = lines.next().unwrap_or("").split(' ').collect();
+    let [method, target, version] = first[..] else { return Err(bad("the first line")) };
+    if !version.starts_with("HTTP/1.") || method.is_empty() || !target.starts_with('/') { return Err(bad("the first line")) }
+    let mut out = vec![method.to_owned(), target.to_owned(), String::new()];
+    let mut size = 0usize;
+    for line in lines {
+        let (name, value) = line.split_once(':').ok_or_else(|| bad("a header"))?;
+        let (name, value) = (name.trim().to_ascii_lowercase(), value.trim().to_owned());
+        if name == "transfer-encoding" { return Err(bad("chunked bodies are not read")) }
+        if name == "content-length" { size = value.parse().map_err(|_| bad("content-length"))? }
+        out.extend([name, value]);
+    }
+    if size > limit { return Err((TOO_LARGE, "the request body is too large".to_owned())) }
+    let Some(body) = raw.get(at + 4..at + 4 + size) else { return Ok(None) };
+    out[2] = String::from_utf8(body.to_vec()).map_err(|_| (NOT_TEXT, "the request body is not valid UTF-8".to_owned()))?;
+    Ok(Some(out))
+}
+type Answer2 = Result<Option<Vec<String>>, (i64, String)>;
+
+/// Answers the open request and closes its connection.
+fn respond(status: &str, body: &str, headers: &[&str]) -> Answer {
+    let token = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.!~*'+^`|%&$#".contains(&b));
+    let plain = |t: &str| !t.contains(|c: char| c.is_control() && c != '\t');
+    let own = ["content-length", "connection", "transfer-encoding"];
+    if !headers.chunks(2).all(|h| token(h[0]) && plain(h[1]) && !own.contains(&h[0].to_ascii_lowercase().as_str())) { return no(INVALID, "bad header") }
+    let reason = match status {
+        "200" => "OK", "201" => "Created", "204" => "No Content", "301" => "Moved Permanently", "302" => "Found", "304" => "Not Modified",
+        "400" => "Bad Request", "401" => "Unauthorized", "403" => "Forbidden", "404" => "Not Found", "405" => "Method Not Allowed",
+        "500" => "Internal Server Error", "503" => "Service Unavailable", _ => "Status",
+    };
+    let Some(mut stream) = SERVER.with(|s| s.borrow_mut().open.take()) else { return no(INVALID, "no open request; accept one first") };
+    let mut head = format!("HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+    for h in headers.chunks(2) { head += &format!("{}: {}\r\n", h[0], h[1]) }
+    stream.set_write_timeout(Some(Duration::from_secs(30))).map_err(io)?;
+    stream.write_all((head + "\r\n" + body).as_bytes()).map_err(io)?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    Ok(vec![])
+}
 
 fn found_text(found: Found, limit: usize) -> Answer {
     if found.body.len() > limit { return no(TOO_LARGE, "answer is too large") }

@@ -35,6 +35,8 @@ reply s status answer = S.new if == status 0 + S.step s 1 2 text.join answer ""
 | `["tcp" seconds host:port hex]` | `[hex]`: sends the bytes, closes the sending side, returns all that comes back | net |
 | `["udp" seconds host:port hex]` | `[hex]`: sends one datagram, returns the first one back | net |
 | `["dns" host]` | the host's addresses, each once | net, any port of that host |
+| `["accept" seconds host:port]` | `[method target body name value ...]`: waits for one HTTP/1.1 request, names in lower case; the connection stays open | listen |
+| `["respond" status body name value ...]` | `[]`: answers the open request with Content-Length and closes it | an open request |
 
 `append`, `write` and `replace` return after the data was synced to the disk, so a
 journal line written before a step is there after a crash.
@@ -47,7 +49,7 @@ unknown name or a wrong number of words is a mistake in the program: exit 3.
 
 A program says at the top what it may touch, one `allow` line each, after
 `module`: `allow read DIR`, `allow write DIR`, `allow run PROGRAM`, `allow net
-HOST:PORT` (one word each). At the first run at a terminal the user sees the
+HOST:PORT`, `allow listen HOST:PORT` (one word each). At the first run at a terminal the user sees the
 list and answers `Allow? [y/N]`; a yes is saved in `.spl/grants` for this exact
 program, and a changed program is asked again. Without a terminal nothing is
 granted, unless `--allow` flags are given, and those may never go beyond the
@@ -57,7 +59,7 @@ never ask for access. A program without `allow` lines works as below.
 The operator allows each directory, program and address; a program cannot ask for more.
 
 ```text
-build/app.exe --allow read=in --allow write=out --allow run=git --allow net=127.0.0.1:8080 -- ARG
+build/app.exe --allow read=in --allow write=out --allow run=git --allow net=127.0.0.1:8080 --allow listen=127.0.0.1:8000 -- ARG
 spl run app.s23 --allow read=in
 ```
 
@@ -77,3 +79,20 @@ with `\\ \t \n \r` escapes. `print` and `error` take no reply. Project tests use
   and run `curl`.
 - `run` stops the program itself when the time is over, not the programs it started.
 - `read_hex` takes files up to half the `data` limit.
+
+## A web server
+
+`accept` binds the address the first time and keeps it, so a program serves one
+request after another: `accept`, then `respond`, then `accept` again. A request
+that is not HTTP/1.1, has a chunked body, or a body over the `data` limit or not
+UTF-8 is answered 400 (or 413) for the program, which gets status 6, 7 or 8 and
+has nothing to respond to. `enc/url` splits the target and its query.
+
+```text
+module app
+allow listen 127.0.0.1:8000
+record S open bool path text
+init = S.new false ""
+ask s = if S.open s ["respond" "200" text.concat "you asked for " S.path s "content-type" "text/plain"] ["accept" "3600" "127.0.0.1:8000"]
+reply s status answer = if S.open s S.new false "" if == status 0 S.new true at answer 1 s
+```
