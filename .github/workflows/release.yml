@@ -1,5 +1,5 @@
 name: Release
-# Builds the Linux, Windows and source archives for a tag and publishes them
+# Builds the Linux, macOS, Windows and source archives for a tag and publishes them
 # as a GitHub pre-release, with RELEASE_NOTES.md as the text. Runs on a pushed
 # v* tag, or from the Actions tab (Release > Run workflow) with the tag name.
 on:
@@ -55,6 +55,35 @@ jobs:
             gh release create "$TAG" release-output/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
               --title "SPL (Spell) $TAG" --notes-file RELEASE_NOTES.md
           fi
+  unix:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the tagged revision (no credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout --detach "refs/tags/$TAG"
+      - name: Build, test, package and add the archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash ci/linux-preflight.sh
+          python3 ci/package.py unix "$TAG" release-output
+          gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
   windows:
     needs: linux
     runs-on: windows-2025
@@ -83,12 +112,35 @@ jobs:
           cargo test --offline --locked
           cargo build --release --offline --locked
           python ci/package.py windows "$TAG" release-output
-      - name: Add the Windows archive and refresh SHA256SUMS.txt
+      - name: Add the Windows archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
+  sums:
+    # Also when one system failed: the sums cover the archives that exist.
+    if: always() && needs.linux.result == 'success'
+    needs: [linux, unix, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the tagged revision (no credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout --detach "refs/tags/$TAG"
+      - name: Write SHA256SUMS.txt for all archives
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-output --pattern '*.zip' --pattern '*.tar.gz' --skip-existing
-          python ci/package.py sums release-output
+          python3 ci/package.py sums release-output
           gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"

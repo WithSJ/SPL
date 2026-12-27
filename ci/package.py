@@ -3,7 +3,8 @@
 
   python ci/package.py source  VERSION OUT   SPL-Source-VERSION.zip from the committed files
   python ci/package.py windows VERSION OUT   SPL-Windows-VERSION.zip from target/x86_64-pc-windows-gnu/release
-  python ci/package.py linux   VERSION OUT   SPL-Linux-x86_64-VERSION.tar.gz from target/x86_64-unknown-linux-gnu/release
+  python ci/package.py linux   VERSION OUT   SPL-Linux-x86_64-VERSION.tar.gz from target/HOST/release; on ARM Linux
+                                             and macOS the archive for that system (`unix` is the same command)
   python ci/package.py sums OUT              OUT/SHA256SUMS.txt for the archives in OUT
   python ci/package.py checksums             rewrite SHA256SUMS.txt in the checkout
 
@@ -30,6 +31,17 @@ SPEC_SPL11.md SPEC_SPL12_PROJECT.md SPEC_SPL14.md SPEC_SPL15.md SPEC_SPL16.md SP
 SPEC_SPL19.md SPEC_SPL20.md SPEC_SPL21_COMPACT.md SPEC_SPL22.md SPEC_SPL23.md SPM.md STDLIB.md STDLIB_QUICK.txt""".split()
 SHARED = ("benchmarks/", "docs/", "examples/", "fixtures/", "notices/Rust-", "notices/GCC-", "packages/", "skills/", "stdlib")
 WINDOWS_ONLY = ("notices/MinGW-",)
+
+GCC = "Rust (edition 2024) and gcc"
+XCODE = "Rust (edition 2024) and the Xcode command line tools"
+ELF, MACH_O = b"\x7fELF", b"\xcf\xfa\xed\xfe"
+# Host of rustc: archive name, system, first bytes of a program, tools for `compile`
+UNIX = {
+    "x86_64-unknown-linux-gnu": ("Linux-x86_64", "Linux x86-64 (built on Ubuntu 24.04, glibc 2.39)", ELF, GCC),
+    "aarch64-unknown-linux-gnu": ("Linux-arm64", "Linux ARM64 (built on Ubuntu 24.04, glibc 2.39)", ELF, GCC),
+    "aarch64-apple-darwin": ("macOS-arm64", "macOS on Apple silicon (built on macOS 15)", MACH_O, XCODE),
+    "x86_64-apple-darwin": ("macOS-x86_64", "macOS on Intel (built on macOS 15)", MACH_O, XCODE),
+}
 
 READ_FIRST = """# SPL {version} for {system}
 
@@ -163,10 +175,18 @@ def build(system, version, out):
                      verify="Check the download with `Get-FileHash` against SHA256SUMS.txt on the release page.")
         spl, spm = "spl.exe", "spm.exe"
     else:
-        name = f"SPL-Linux-x86_64-{version}"
-        files.update({f"bin/{n}": b for n, b in tools("x86_64-unknown-linux-gnu", "", b"\x7fELF").items()})
-        first = dict(system="Linux x86-64 (built on Ubuntu 24.04, glibc 2.39)", spl="bin/spl", spm="bin/spm", example="examples/projects/finite-mean", up="../../../bin/spl", toolchain="Rust (edition 2024) and gcc",
-                     verify="Check this folder: `sha256sum -c SHA256SUMS.txt`. Compiled programs keep the name\n`.exe` on Linux so one project file works on both systems; they are ELF programs.")
+        host = re.search(r"^host: (.*)$", rustc, re.M)[1]
+        if host not in UNIX:
+            sys.exit(f"package: no archive for {host}")
+        short, full, magic, toolchain = UNIX[host]
+        name = f"SPL-{short}-{version}"
+        files.update({f"bin/{n}": b for n, b in tools(host, "", magic).items()})
+        verify = "Compiled programs are named `.exe` here too, so one project file works on every\nsystem; they are ordinary programs of this one."
+        if magic == ELF:
+            verify = "Check this folder: `sha256sum -c SHA256SUMS.txt`. " + verify
+        else:
+            verify = "Check this folder: `shasum -a 256 -c SHA256SUMS.txt`. The tools are not signed: if macOS\nrefuses them, run `xattr -dr com.apple.quarantine .` here. " + verify
+        first = dict(system=full, spl="bin/spl", spm="bin/spm", example="examples/projects/finite-mean", up="../../../bin/spl", toolchain=toolchain, verify=verify)
         spl, spm = "bin/spl", "bin/spm"
     files["README_FIRST.md"] = READ_FIRST.format(version=version, **first).encode()
     files["BUILD.txt"] = f"commit {commit}\n{rustc}".encode()
@@ -189,7 +209,7 @@ def build(system, version, out):
 
 
 def main(args):
-    if len(args) == 3 and args[0] in ("source", "windows", "linux") and re.fullmatch(r"v\d+\.\d+\.\d+", args[1]):
+    if len(args) == 3 and args[0] in ("source", "windows", "linux", "unix") and re.fullmatch(r"v\d+\.\d+\.\d+", args[1]):
         build(args[0], args[1], pathlib.Path(args[2]).resolve())
     elif len(args) == 2 and args[0] == "sums":
         out = pathlib.Path(args[1])

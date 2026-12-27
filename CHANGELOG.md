@@ -6,6 +6,8 @@
   `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
   builds the view, `--input events.txt` replays events without a window for project
   tests, and `SPL_GUI_SHOT=shot.png` saves a picture. See docs/GUI.md.
+- ARM Linux and macOS (Apple silicon and Intel) are tested on every change and get
+  release archives. Windows of package gui open on Windows and Linux only.
 - `map` and `keep` use all processors when their body has a loop, or calls a
   function with one, and the list takes over a millisecond. Results and traps are
   those of one thread. The environment variable SPL_THREADS sets a lower number.
