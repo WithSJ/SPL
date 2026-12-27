@@ -1,0 +1,11 @@
+module crc23
+# CRC-32 (IEEE, as in ZIP and PNG) of a binary file, its size and how many
+# distinct byte values it has. Reads the file raw: `main args bytes`.
+import sort pkg/sort/sort.s20
+# One bit of the reflected CRC-32: shift right, mix in the polynomial on a 1.
+step c = if == bit.and c 1 1 bit.xor bit.ushr c 1 3988292384 bit.ushr c 1
+byte c b = fold vec.range 0 8 bit.xor c b step acc
+crc xs = bit.xor fold xs 4294967295 byte acc it 4294967295
+digit d = text.from_code if < d 10 + 48 d + 55 d
+hex8 w = text.join map [7 6 5 4 3 2 1 0] digit bit.and bit.ushr w * 4 it 15 ""
+main args bytes = text.join ["crc32" hex8 crc bytes "size" text.from_i64 len bytes "distinct" text.from_i64 len sort.uniq sort.asc bytes] " "
