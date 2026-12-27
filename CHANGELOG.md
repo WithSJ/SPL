@@ -1,5 +1,14 @@
 # SPL v0.2.5 - Capacity Manifest Audit sample
 
+## Unreleased
+
+- `--refine` (SPL20, SPL21) and SPL22 onwards build a loop's next state by
+  consuming the old one, through `if`, `let`, matches and helper calls, instead of
+  copying it. Read-only matches and element reads borrow, and `text.at`,
+  `text.slice` and `text.len` in a loop remember the last position. Results and
+  traps are unchanged; tests/refine_d_cli.rs compares them with the plain compiler.
+- Packages sort 0.2.0 (merge sort instead of insertion sort) and stats 0.2.0 (uses it).
+
 ## v0.3.0 experimental prerelease: SPL23, SPM and AI docs
 
 Compiler and tools change in this release.

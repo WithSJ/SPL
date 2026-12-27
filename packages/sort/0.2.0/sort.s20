@@ -1,0 +1,37 @@
+module sort
+#: Sort and search [i64]; merge sort, for lists of any allowed length.
+record Cut lo i64 hi i64
+#: ascending copy
+export asc [i64] -> [i64]
+#: descending copy
+export desc [i64] -> [i64]
+#: ascending without duplicates
+export uniq [i64] -> [i64]
+#: reversed copy
+export rev [i64] -> [i64]
+#: true if non-decreasing
+export is_asc [i64] -> bool
+#: insert x into an ascending list
+export insert [i64] i64 -> [i64]
+#: count of items < x
+export rank [i64] i64 -> i64
+# Binary search in the ascending run s[lo..hi): the first index whose item is
+# not below x (upto false) or is above x (upto true).
+mid c = / + Cut.lo c Cut.hi c 2
+halve c low = if low Cut.with_lo c + self.mid c 1 Cut.with_hi c self.mid c
+before y x upto = if upto <= y x < y x
+cut s lo hi x upto = Cut.lo loop.while 17 Cut.new lo hi < Cut.lo acc Cut.hi acc self.halve acc self.before at s self.mid acc x upto
+# Runs of w items are ascending. Item i moves past the items of the run beside
+# it that come first; equal items keep their order.
+left s w i m = + i - self.cut s m min + m w len s at s i false m
+right s w i m = + - i w - self.cut s - m w m at s i true - m w
+place s w i = if == % / i w 2 0 self.left s w i min + - i % i w w len s self.right s w i - i % i w
+pass s w = fold vec.range 0 len s s put acc self.place s w it at s it
+merge s = fold [1 2 4 8 16 32 64 128 256 512 1024 2048 4096 8192 16384 32768] s if < it len acc self.pass acc it acc
+asc s = if self.is_asc s s self.merge s
+insert s x = vec.concat vec.push keep s <= it x x keep s > it x
+rev s = map vec.range 0 len s at s - - len s 1 it
+desc s = self.rev self.asc s
+uniq s = fold self.asc s [] if and > len acc 0 == at acc - len acc 1 it acc vec.push acc it
+is_asc s = all vec.range 1 len s <= at s - it 1 at s it
+rank s x = len keep s < it x

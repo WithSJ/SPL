@@ -13,7 +13,7 @@ json: Build JSON text. Values are rendered text; obj takes [key value ...] with 
 kv: Flat key/value lists [k1 v1 k2 v2 ...], returned by every config parser.
 ppm: Plain-text PPM (P3) images from fixed-point colours 0..1 in vec3.V.
 rand: Deterministic Park-Miller random numbers; the state is the number. Not for secrets.
-sort: Sort and search [i64]; insertion based, for up to a few thousand items.
+sort: Sort and search [i64]; merge sort, for lists of any allowed length.
 stats: Statistics of [i64]; averages are fixed-point; opt is none for empty input.
 strx: Text helpers the core lacks. Case changes are ASCII only.
 vec3: 3D vectors of fixed-point numbers (see fixed).
