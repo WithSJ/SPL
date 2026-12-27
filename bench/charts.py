@@ -57,19 +57,21 @@ def speed(rows):
     groups = []
     for wl in workloads:
         sub = {r["lang"]: float(r["median_ms"]) for r in rows if r["workload"] == wl}
+        cpu = {r["lang"]: float(r["median_cpu_ms"]) for r in rows if r["workload"] == wl}
         langs = [l for l in LANGS if l in sub]
-        groups.append((wl, langs, sub))
+        groups.append((wl, langs, sub, cpu))
     height = 70 + sum(len(g[1]) * (bh + gap) + 26 for g in groups) + 40
     for t in (1, 10, 100, 1000, 10000):
         gx = scale(t)
         body.append(f'<line x1="{gx:.1f}" y1="60" x2="{gx:.1f}" y2="{height-40}" stroke="{GRID}"/>')
         body.append(text(gx, height - 24, f"{t:,} ms", 11, INK2, "middle"))
-    for wl, langs, sub in groups:
+    for wl, langs, sub, cpu in groups:
         body.append(text(x0 - 10, y + 10, wl, 12, INK, "end", "600"))
         for l in langs:
             v = sub[l]
             body.append(bar(x0, y, scale(v) - x0, bh, COLORS[l]))
-            body.append(text(scale(v) + 6, y + 11, f"{l}: {fmt_ms(v)}", 11, INK2))
+            extra = f" (CPU {fmt_ms(cpu[l])}, several cores)" if cpu[l] > 1.3 * v else ""
+            body.append(text(scale(v) + 6, y + 11, f"{l}: {fmt_ms(v)}{extra}", 11, INK2))
             y += bh + gap
         y += 26
     head = text(20, 26, "Run time, median of 7 runs (log scale, lower is better)", 15, INK, weight="600")
@@ -126,6 +128,54 @@ def tokens(trows, arows):
     return svg(900, y + 16, "".join(body), "SPLBench-1 tokens")
 
 
+def compare(r1, r2, t1, t2, a1, a2):
+    """Round 1 vs this round, for SPL: run time (log) and tokens (linear)."""
+    m1 = {(r["workload"], r["lang"]): float(r["median_ms"]) for r in r1}
+    m2 = {(r["workload"], r["lang"]): float(r["median_ms"]) for r in r2}
+    rows = [("SPL, ledger N=250", "ledger N=250", "SPL"), ("SPL, ledger N=2000", "ledger N=2000", "SPL"),
+            ("SPL (AI), ledger N=2000", "ledger N=2000", "SPL (AI)"), ("SPL, ray tracer", "raytracer 320x240", "SPL"),
+            ("SPL, ray tracer, 1 core", ("raytracer 320x240", "raytracer, SPL 1 core"), "SPL"),
+            ("Rust, ledger N=2000", "ledger N=2000", "Rust"), ("Python, ledger N=2000", "ledger N=2000", "Python")]
+    c1, c2 = "#257de0", "#f47230"
+    lo, hi, x0, x1, bh = 10, 10000, 210, 760, 14
+    scale = lambda v: x0 + (math.log10(v) - 1) / 3 * (x1 - x0)
+    body = [text(20, 26, f"Round 1 vs {ROUND.replace('round', 'round ')}: run time (median, log scale, lower is better)", 15, INK, weight="600"),
+            legend(20, 48, [("round 1", c1), (ROUND.replace("round", "round "), c2)])]
+    y = 66
+    for t in (10, 100, 1000, 10000):
+        body.append(f'<line x1="{scale(t):.1f}" y1="60" x2="{scale(t):.1f}" y2="{66 + len(rows) * (2 * bh + 14)}" stroke="{GRID}"/>')
+        body.append(text(scale(t), 66 + len(rows) * (2 * bh + 14) + 14, f"{t:,} ms", 11, INK2, "middle"))
+    for label, wl, lang in rows:
+        body.append(text(x0 - 10, y + 18, label, 12, INK, "end"))
+        w1, w2 = wl if isinstance(wl, tuple) else (wl, wl)
+        for v, c in ((m1[(w1, lang)], c1), (m2[(w2, lang)], c2)):
+            body.append(bar(x0, y, scale(max(v, lo)) - x0, bh, c))
+            body.append(text(scale(max(v, lo)) + 6, y + 11, fmt_ms(v), 11, INK2))
+            y += bh + 2
+        y += 10
+    y += 40
+    k1 = {r["name"]: int(r["o200k"]) for r in t1}
+    k2 = {r["name"]: int(r["o200k"]) for r in t2}
+    s1 = {r["lang"]: int(r["session_tokens"]) for r in a1}
+    s2 = {r["lang"]: int(r["session_tokens"]) for r in a2}
+    trows = [("SPL program (AI)", k1["SPL (AI)"], k2["SPL (AI)"]), ("Python program (AI)", k1["Python (AI)"], k2["Python (AI)"]),
+             ("Rust program (AI)", k1["Rust (AI)"], k2["Rust (AI)"]),
+             ("SPL docs read first", k1["SPL docs read by the AI author"], k2["SPL docs read by the AI author"]),
+             ("SPL session minus Python's", s1["SPL"] - s1["Python"], s2["SPL"] - s2["Python"])]
+    body.append(text(20, y, "Tokens (o200k, lower is better)", 15, INK, weight="600"))
+    y += 16
+    top = max(max(a, b) for _, a, b in trows) * 1.2
+    for label, a, b in trows:
+        body.append(text(x0 - 10, y + 18, label, 12, INK, "end"))
+        for v, c in ((a, c1), (b, c2)):
+            w = v / top * (x1 - x0)
+            body.append(bar(x0, y, w, bh, c))
+            body.append(text(x0 + w + 6, y + 11, f"{v:,}", 11, INK2))
+            y += bh + 2
+        y += 10
+    return svg(900, y + 10, "".join(body), f"SPLBench-1 round 1 vs {ROUND}")
+
+
 def main():
     rows = list(csv.DictReader(open(D / "summary.csv")))
     ref = [r for r in rows if "(AI)" not in r["lang"]]
@@ -133,6 +183,12 @@ def main():
     (D / "memory.svg").write_text(memory(ref))
     (D / "tokens.svg").write_text(tokens(list(csv.DictReader(open(D / "tokens.csv"))), list(csv.DictReader(open(D / "authoring.csv")))))
     print("wrote", D / "speed.svg", D / "memory.svg", D / "tokens.svg")
+    if ROUND != "round1":
+        R1 = D.parent / "round1"
+        rd = lambda d, f: list(csv.DictReader(open(d / f)))
+        (D / "compare.svg").write_text(compare(rd(R1, "summary.csv"), rows, rd(R1, "tokens.csv"), rd(D, "tokens.csv"),
+                                               rd(R1, "authoring.csv"), rd(D, "authoring.csv")))
+        print("wrote", D / "compare.svg")
 
 
 main()

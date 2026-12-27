@@ -1,6 +1,7 @@
 # bench: SPL vs Python vs Rust (repeatable rounds)
 
-The paper for round 1 is [docs/BENCHMARK_V1.md](../docs/BENCHMARK_V1.md).
+Papers: round 1 [docs/BENCHMARK_V1.md](../docs/BENCHMARK_V1.md), round 2
+(after the round 1 fixes) [docs/BENCHMARK_V2.md](../docs/BENCHMARK_V2.md).
 Each round runs the same programs, the same generated input and the same
 scripts, so a later round can be compared with this one line by line.
 
@@ -14,22 +15,23 @@ scripts, so a later round can be compared with this one line by line.
 | `ledger/ledger.py`, `ledger/ledger.rs` | Reference Python and Rust programs. |
 | `ledger/spl/` | Reference SPL23 project, written the natural way. |
 | `ledger/spl_tuned/` | The same program with the grid loop rewritten around a compiler performance problem (see the paper). |
-| `ledger/ai_authored/{spl,python,rust}/` | Programs written by fresh AI authors from TASK.md alone, with their attempt logs. Sources are unchanged; only a test block was added to the SPL manifest. |
+| `ledger/ai_authored/{spl,python,rust}/` | Round 1 programs written by fresh AI authors from TASK.md alone, with their attempt logs. Sources are unchanged; only a test block was added to the SPL manifest. |
+| `ledger/round2/ai_authored/` | The same for round 2 (new authors, SPL docs = SKILL.md + SPL.md). |
 | `run_bench.py` | Builds everything in a temporary directory, runs every workload, checks identical output, writes `results/ROUND/`. |
 | `memrun.rs` | Tiny launcher that reports a child's peak memory and CPU time. |
 | `tokens.mjs` | Token counts (o200k_base and cl100k_base) of sources and docs. |
 | `charts.py` | Draws `speed.svg`, `memory.svg`, `tokens.svg` for a round. |
-| `results/round1/` | Round 1 raw data, summary, environment and charts. |
+| `results/round1/`, `results/round2/` | Raw data, summary, environment and charts of each round; round 2 adds `compare.svg`. |
 
 ## Running a round (Linux x86-64)
 
 ```sh
 cargo build-linux --release                      # the compiler being measured
-python3 bench/run_bench.py --round round2 --runs 7
+python3 bench/run_bench.py --round round3 --runs 7 --ai-dir bench/ledger/round3/ai_authored
 npm install --prefix /tmp/tok gpt-tokenizer@3    # once, for token counts
-TOKENIZER_DIR=/tmp/tok node bench/tokens.mjs > bench/results/round2/tokens.csv
-cp bench/results/round1/authoring.csv bench/results/round2/   # or redo the AI authoring step below
-python3 bench/charts.py round2
+TOKENIZER_DIR=/tmp/tok node bench/tokens.mjs round3 > bench/results/round3/tokens.csv
+# write bench/results/round3/authoring.csv from the AI authoring step below
+python3 bench/charts.py round3                   # also draws compare.svg against round 1
 ```
 
 `env.json` records the git commit, compiler versions, CPU and the input hash.
@@ -40,7 +42,7 @@ the median of `--runs` runs.
 
 Give a fresh AI session only `ledger/TASK.md`, `ledger/sample.txt`,
 `ledger/sample.expected` and, for SPL, the docs it chooses to open from
-`skills/spl-authoring/` and `SPEC_SPL23.md`. Ask it to log every
+`skills/spl-authoring/SKILL.md`, `SPL.md`, `SPEC_SPL23.md` and `SPM.md`. Ask it to log every
 check/build/run in `attempts.md` and every doc it opens in `context.md`, and to
 stop when the sample matches. Then check its program on the full generated
 input (`python3 bench/ledger/gen_input.py 24000 42`) for N = 250 and 2000, and

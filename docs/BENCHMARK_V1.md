@@ -3,8 +3,8 @@
 **Round 1, 2026-12-27.** SPL at commit `231f1e9` (main, v0.3.0 pre-release,
 dialect SPL23), rustc 1.100.1, Python 3.13.18, Linux x86-64, Intel Xeon
 2.1 GHz, 4 cores. Raw data, scripts and charts: [`bench/`](../bench/README.md).
-This round is the baseline; round 2 will rerun the same scripts after the AI
-memory work and the remaining compiler work land.
+This round is the baseline. Round 2, after the fixes for the problems below,
+is [BENCHMARK_V2.md](BENCHMARK_V2.md).
 
 ## Summary
 
