@@ -7,7 +7,8 @@ earlier compilers no longer apply.
 
 - **SPL23 dialect** (`--dialect spl23`, `.s23` files): `let NAME VALUE BODY`; f64 floats
   (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields) that trap on overflow,
-  division by zero and domain errors; bit operations on i64 (and, or, xor, not, shifts).
+  division by zero and domain errors; bit operations on i64 (and, or, xor, not, shifts);
+  raw byte input and output as `[i64]`.
   See SPEC_SPL23.md. SPL20 stays the recommended dialect.
 - **SPM**, an offline package manager: `spm search`, `info`, `add`, `install`, `verify`,
   `list`. Versions are exact and every installed file is pinned by SHA-256 in `spl.lock`.
@@ -39,6 +40,6 @@ were unpacked again, hash-checked and used to compile and run a program. Other s
 
 ## Limits
 
-Not production-ready. SPL programs read and write UTF-8 text only (no byte files yet),
-and a vector holds at most 65,536 items. MIT for SPL-owned material; third-party notices
+Not production-ready. A vector holds at most 65,536 items, and programs read and
+write at most 1 MiB. Only SPL23 programs can read or write non-text files. MIT for SPL-owned material; third-party notices
 are included.

@@ -8,6 +8,7 @@ Compiler and tools change in this release.
   division by zero, domain). SPEC_SPL23.md; tests in tests/spl23_cli.rs and
   tests/spl23_float_cli.rs.
 - SPL23 bit operations on i64: and, or, xor, not, shl, shr, ushr (tests/spl23_bit_cli.rs).
+- SPL23 raw byte input (`main args bytes`) and byte output (tests/spl23_bytes_cli.rs).
 - Diagnostics: reserved declaration and export names, and trailing tokens after a
   complete prefix expression, now explain the fix.
 - New `spm` binary: offline local registry in packages/, installs to pkg/, spl.lock

@@ -15,8 +15,8 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 ## What is new in v0.3.0
 
 - SPL23 dialect (`--dialect spl23`, `.s23`): `let NAME VALUE BODY` and plain f64
-  floats (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields), and bit operations
-  on i64. See SPEC_SPL23.md.
+  floats (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields), bit operations on
+  i64, and raw byte input and output. See SPEC_SPL23.md.
 - Clearer diagnostics for reserved names and infix-style trailing tokens.
 - SPM, an offline package manager built for AI: `spm search|info|add|install|verify|list`
   plus token-cheap docs `spm guide`, `spm index`, `spm doc NAME[.FN]`. See SPM.md,

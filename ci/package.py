@@ -34,7 +34,7 @@ WINDOWS_ONLY = ("notices/MinGW-",)
 READ_FIRST = """# SPL {version} for {system}
 
 Experimental prerelease. What changed: RELEASE_NOTES.md. Language: SPEC_SPL20.md
-(recommended), SPEC_SPL23.md (let, floats, bit operations). Packages: SPM.md.
+(recommended), SPEC_SPL23.md (let, floats, bits, bytes). Packages: SPM.md.
 
 {verify}
 
