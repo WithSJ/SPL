@@ -155,3 +155,18 @@ cell g x y = at at g y x
 ```
 
 Export signatures may name them too: `export total [[i64]] -> i64`.
+
+## Limits
+
+Defaults stay small. A project may raise three caps, never past the maxima:
+
+| Name | Default | Maximum | Covers |
+|---|---|---|---|
+| `data` | 1,048,576 | 67,108,864 (64 MiB) | bytes of `--input` and of output |
+| `list` | 65,536 | 16,777,216 | elements a list may grow to (`vec.range`, `vec.repeat`, `vec.push`, split, concat) |
+| `loop` | 1,000,000 | 1,000,000,000 | `loop.while` fuel |
+
+In `spl.project` (before the tests): `limit data 67108864`. On the command
+line: `spl --dialect spl23 --limit data=67108864 compile app.s23`. Project tests
+then also accept fixtures up to the data limit. List literals (4,096) and
+dictionaries (65,536) keep their caps.

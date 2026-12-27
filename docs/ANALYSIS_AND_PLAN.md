@@ -77,38 +77,31 @@ What is weak:
 - SPM is offline with exact versions; packages are SPL20, so they cannot use
   generics, floats or nested lists yet.
 
-## 5. Prioritized plan
+## 5. Prioritized plan and owners
 
-**P0: unblock real files and data (next)**
+Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
+**F** = formats session. Status is updated in each PR.
 
-1. Project-level limits: let `spl.project` raise caps within fixed maxima
-   (input and output up to 64 MiB, lists up to 16M elements, loop fuel up to
-   1,000,000,000), so defaults stay small and safe.
-2. Compact bytes: store `main args bytes` and `text.to_bytes` results as bytes
-   internally while the language still shows `[i64]`, or add a `bytes` type.
-3. Bigger literals for tables (raise 4,096 for SPL23).
-4. Error messages that name the function and argument.
-
-**P1: expressiveness for libraries**
-
-5. Function arguments (`sort.by cmp xs`) compiled by copies, like generics.
-6. Records with list and record fields.
-7. Bounded recursion with a depth budget.
-8. `trace`, `float.fixed`, `u8`-style byte helpers.
-
-**P2: one language and tooling**
-
-9. One spec: `SPEC.md` for SPL23 as "the language", older specs moved to
-   `reference/`. The AI skill stays one short file plus references.
-10. Formatter (`spl fmt`), then a small language server.
-11. Interpreter mode `spl run` (no Rust needed).
-12. Move SPM packages to SPL23 and merge type-specific copies into generic ones.
-
-**P3: reach and speed**
-
-13. macOS and ARM CI.
-14. Parallel `map` (safe, since values are immutable).
-15. Remote SPM index with hash-locked downloads.
+| # | Item | Owner | Status |
+|---|---|---|---|
+| 1 | Project-level limits (64 MiB data, 16M lists, 1e9 loop fuel) | C | done (this PR) |
+| 2 | Compact bytes in memory | C | next |
+| 3 | Bigger list literals for tables | C | planned |
+| 4 | Error messages that name the function and argument | C | planned |
+| 5 | Function arguments (`sort.by cmp xs`) | C | planned |
+| 6 | Records with list and record fields | C | planned |
+| 7 | Bounded recursion with a depth budget | C | planned |
+| 8 | `trace`, `float.fixed`, byte helpers | C | planned |
+| 9 | One spec: SPL23 as the language, older specs in `reference/` | C | planned |
+| 10 | Formatter `spl fmt`, then a language server | P | assigned |
+| 11 | `spl run` without Rust | P | assigned |
+| 12 | Move SPM packages to SPL23, bigger files | F | after 1 |
+| 13 | macOS and ARM CI | P | assigned |
+| 14 | Parallel `map` | P | assigned |
+| 15 | Remote SPM index with hash-locked downloads | open | later |
+| - | Loop and copy speed (`perf/moves-and-borrows`) | P | in progress |
+| - | GUI and graphics libraries | P | in progress |
+| - | 57 file format libraries | F | in progress |
 
 ## 6. What not to change
 
