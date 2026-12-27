@@ -609,7 +609,9 @@ impl Emit<'_>{
             // operands evaluate once L-to-R. get(range) handles even extreme
             // positive bounds without panicking; only a valid range is cloned.
             V::Slice=>format!("{{let xs={};let start={};let count={};usize::try_from(start).ok().zip(usize::try_from(count).ok()).and_then(|(a,n)|a.checked_add(n).and_then(|end|xs.get(a..end))).map(|part|part.to_vec()).ok_or(SplError::Index)}}",ar(0),v(1),v(2)),
-            V::Find|V::FindIndex=>unreachable!("checked vector predicate operation"),
+            V::Find|V::FindIndex|V::SortBy=>unreachable!("checked vector predicate operation"),
+            // Stable; f64 values are finite, so partial_cmp always answers.
+            V::Sort=>format!("{{let mut xs={};xs.sort_by(|a,b|a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));xs}}",v(0)),
         }
     }
     fn vec_find(&self,op:VecOp,item:LocalId,args:&[CheckedExpr])->String{
@@ -633,6 +635,12 @@ impl Emit<'_>{
             VecOp::FindIndex=>{
                 let iter=if borrow_item{"iter()"}else if owned{"iter().cloned()"}else{"iter().copied()"};
                 format!("({source}).{iter}.position(|{x}|{pred}).map(|i|i as i64)")
+            }
+            VecOp::SortBy=>{
+                // Keys are computed once per item, in order; then a stable
+                // sort of the positions picks the items.
+                let iter=if borrow_item{"iter()"}else if owned{"iter().cloned()"}else{"iter().copied()"};
+                format!("{{let xs={source};let keys=xs.{iter}.map(|{x}|{pred}).collect::<Vec<_>>();let mut order=(0..xs.len()).collect::<Vec<usize>>();order.sort_by(|&a,&b|keys[a].partial_cmp(&keys[b]).unwrap_or(std::cmp::Ordering::Equal));order.into_iter().map(|i|xs[i].clone()).collect::<{}>()}}",rtype(&args[0].ty,false))
             }
             _=>unreachable!("checked vector predicate"),
         }
@@ -735,6 +743,10 @@ impl Emit<'_>{
             // Both operands evaluate L-to-R first; then the message goes to
             // stderr (write errors are ignored) and the value is returned unchanged.
             F::Trace=>format!("{{let m:&str={};let x={};{{use std::io::Write as _;let _=writeln!(std::io::stderr(),\"{{}}\",m);}}x}}",self.text_ref(&args[0]),v(1)),
+            // Display matches text.from_i64, text.from_bool and float.to_text.
+            F::TextOf=>if args[0].ty==Type::Text{v(0)}else{format!("({}).to_string()",v(0))},
+            // Each `{}` takes the next item; a count that differs traps `domain`.
+            F::TextFmt=>format!("{{let t:&str={};let xs={};let mut parts=t.split(\"{{}}\");let mut out=String::with_capacity(t.len()+8*xs.len());out.push_str(parts.next().unwrap_or(\"\"));let mut k=0usize;for p in parts{{let Some(x)=xs.get(k) else{{{fail}}};{{use std::fmt::Write as _;let _=write!(out,\"{{}}\",x);}}k+=1;out.push_str(p);}}if k!=xs.len(){{{fail};}}out}}",self.text_ref(&args[0]),self.expr(&args[1],true),fail=self.trap(n,"domain")),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

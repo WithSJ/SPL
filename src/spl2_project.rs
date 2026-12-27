@@ -561,7 +561,7 @@ fn link(loader: &mut Loader<'_>) -> Result<Project, ProjectError> {
             }
         }
         if vec_enabled{
-            for (name,op) in if vector_payload_enabled{crate::spl6_vec::builtins_v15()}else{vec_builtins()}{
+            for (name,op) in if spl23{crate::spl6_vec::builtins_v23()}else if vector_payload_enabled{crate::spl6_vec::builtins_v15()}else{vec_builtins()}{
                 if arities.insert(name.to_owned(),op.arity()).is_some(){return Err(error(&unit.source.path,at(1),"duplicate vector operation"))}
                 external_names.insert(name.to_owned(),op.symbol().to_owned());vec_ops.insert(op.symbol().to_owned(),op);
             }

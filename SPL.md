@@ -84,7 +84,9 @@ Types are inferred. A function can be used at several types (see Functions).
   (`it` is the element, `acc` the state), `vec.push`, `vec.concat`,
   `vec.repeat x n`, `vec.range a b` (half open), `vec.slice xs start count`
   (res), `vec.find xs PRED` (opt), `vec.find_index`, `vec.fold_until xs SEED
-  STOP BODY`.
+  STOP BODY`, `vec.sort xs` and `vec.sort_by xs KEY` (stable, ascending; KEY
+  is i64, bool, text or f64 from `it`; negate for descending, sort twice for a
+  tie break: `vec.sort_by vec.sort_by ps P.name it - 0 P.val it`).
 - Tuples: `{1 true}`, `get t 0` (literal index).
 - Records: `P.new 1.0 2.0`, `P.x p`, `P.with_x p 5.0`.
 - Loops: `loop.while FUEL SEED COND BODY` with `acc` as state; fuel caps steps.
@@ -106,7 +108,9 @@ Errors: `error.zero` (code 1), `error.overflow` (2), `error.index` (3),
 `text.split t sep`, `text.join xs sep`, `text.trim_ascii`, `text.is_blank_ascii`,
 `text.from_i64`, `text.from_bool`, `text.parse_i64` (res), `text.from_code n`,
 `text.from_codes xs`, `text.codes t`, `text.to_bytes t`, `text.from_bytes xs`
-(res). Literals: `"a\n"` with escapes `\\ \" \n \r \t`.
+(res), `text.of x` (i64, bool, f64 or text as text), `text.fmt T xs` (each `{}`
+in T takes the next item of xs; counts must match or it traps domain):
+`text.fmt "lines {} valid {}" [n v]`. Literals: `"a\n"` with escapes `\\ \" \n \r \t`.
 
 ## 7. Floats
 

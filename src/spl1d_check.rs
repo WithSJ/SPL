@@ -342,6 +342,10 @@ struct Checker{
     elements:Vec<(Tid,Span)>,
     payloads:Vec<(Tid,Span)>,
     dict_values:Vec<(Tid,Span)>,
+    /// SPL23 values shown as text by text.of and text.fmt.
+    shown:Vec<(Tid,Span)>,
+    /// SPL23 sort keys: i64, bool, text or f64.
+    sort_keys:Vec<(Tid,Span)>,
 }
 impl Checker{
     fn require_element(&mut self,t:Tid,s:&Span){
@@ -559,6 +563,18 @@ impl Checker{
             }
             V::Split=>{expect!(0,env,3);expect!(1,env,3);self.types.add(Shape::Seq(3))}
             V::Join=>{let seq=self.types.add(Shape::Seq(3));expect!(0,env,seq);expect!(1,env,3);3}
+            V::Sort=>{
+                let elem=self.types.fresh();let seq=self.types.add(Shape::Seq(elem));
+                expect!(0,env,seq);self.require_element(elem,s);self.sort_keys.push((elem,loc(s)));seq
+            }
+            V::SortBy=>{
+                let elem=self.types.fresh();let seq=self.types.add(Shape::Seq(elem));
+                expect!(0,env,seq);self.require_element(elem,s);
+                let item=*next;*next+=1;let mut scoped=env.clone();
+                scoped.insert("it".into(),Binding{local:item,ty:elem});
+                let key=arg!(1,&scoped);self.sort_keys.push((key,loc(s)));
+                return Ok(self.node(e,TempKind::VecFind{op,item,args:out},seq))
+            }
             V::Slice=>{
                 if !self.types.allow_vec_payload{return Err(err(s,"recoverable vector slicing requires SPL15"))}
                 let elem=self.types.fresh();let seq=self.types.add(Shape::Seq(elem));
@@ -621,10 +637,15 @@ impl Checker{
         let operand=match op{F::Parse|F::TextCodes|F::TextToBytes|F::TextCmp=>3,F::TextFromCodes|F::TextFromBytes=>ints,F::FromI64|F::BitAnd|F::BitOr|F::BitXor|F::BitNot|F::Shl|F::Shr|F::Ushr|F::TextFromCode|F::ErrorCustom=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
         // float.pow takes an f64 base and an f64 exponent; all SPL23 ops take f64.
         // float.fixed takes f64 then i64; debug.trace takes text then any value.
-        let operands:Vec<Option<Tid>>=match op{F::Fixed=>vec![Some(F64_TID),Some(0)],F::Trace=>vec![Some(3),None],_=>vec![Some(operand);args.len()]};
+        let operands:Vec<Option<Tid>>=match op{F::Fixed=>vec![Some(F64_TID),Some(0)],F::Trace=>vec![Some(3),None],F::TextOf=>vec![None],F::TextFmt=>vec![Some(3),None],_=>vec![Some(operand);args.len()]};
         let mut out=Vec::with_capacity(args.len());
         for (arg,want) in args.iter().zip(operands){
             let a=self.infer(arg,env,next,calls)?;if let Some(w)=want{self.types.unify(a.ty,w,s)?;}out.push(a);
+        }
+        match op{
+            F::TextOf=>self.shown.push((out[0].ty,loc(s))),
+            F::TextFmt=>{let item=self.types.fresh();let seq=self.types.add(Shape::Seq(item));self.types.unify(out[1].ty,seq,s)?;self.require_element(item,s);self.shown.push((item,loc(s)))}
+            _=>{}
         }
         let ty=match op{
             F::Parse|F::Add|F::Sub|F::Mul|F::Div|F::Sum=>self.types.add(Shape::Result(F64_TID)),
@@ -636,7 +657,7 @@ impl Checker{
             F::TextFromBytes=>self.types.add(Shape::Result(3)),
             F::Ne=>1,
             F::ToI64=>self.types.add(Shape::Result(0)),
-            F::ToText|F::Fixed=>3,
+            F::ToText|F::Fixed|F::TextOf|F::TextFmt=>3,
             F::Trace=>out[1].ty,
             F::Eq|F::Lt|F::Le|F::Gt|F::Ge=>1,
         };
@@ -888,7 +909,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
             return Err(err(&root,format!("invalid resolved dictionary operation '{name}'")))
         }
     }
-    let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),dict_ops:dict_ops.clone(),dict_values:Vec::new(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),payloads:Vec::new()};
+    let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),dict_ops:dict_ops.clone(),dict_values:Vec::new(),shown:Vec::new(),sort_keys:Vec::new(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),payloads:Vec::new()};
     c.types.allow_float_vec=allow_float_vec;
     c.types.allow_dict=allow_dict;
     c.types.allow_nested=spl23;
@@ -983,6 +1004,8 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     for (t,s) in &c.scalars{if c.types.scalar(*t).is_none(){return Err(err(s,"element/scalar type ambiguous or not scalar"))}}
     for (t,s) in &c.elements{if !c.types.valid_element(*t){return Err(err(s,if allow_float_vec{"sequence element type ambiguous or not flat scalar/f64/text/nominal record"}else{"sequence element type ambiguous or not flat scalar/text/nominal record"}))}}
     for (t,s) in &c.payloads{if c.types.payload(*t).is_none(){return Err(err(s,if allow_float{"ADT payload type ambiguous or not scalar/f64/nominal record/text/flat sequence"}else if allow_vec_payload{"ADT payload type ambiguous or not scalar/nominal record/text/flat sequence"}else if enable_text{"ADT payload type ambiguous or not scalar/nominal record/text"}else{"ADT payload type ambiguous or not scalar/nominal record"}))}}
+    for (t,s) in &c.shown{if !matches!(c.types.resolved(*t),Some(Type::I64|Type::Bool|Type::Text|Type::F64)){return Err(err(s,"text.of and text.fmt show only i64, bool, text or f64"))}}
+    for (t,s) in &c.sort_keys{if !matches!(c.types.resolved(*t),Some(Type::I64|Type::Bool|Type::Text|Type::F64)){return Err(err(s,"sort key must be i64, bool, text or f64"))}}
     for (t,s) in &c.dict_values{if c.types.dict_value(*t).is_none(){return Err(err(s,"dictionary value type ambiguous or not flat scalar/f64/text/nominal record"))}}
     for sig in &c.sigs{
         if !sig.params.iter().chain(std::iter::once(&sig.ret)).all(|&x|c.types.resolved(x).is_some()){

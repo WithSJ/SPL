@@ -102,7 +102,25 @@ pub(super) fn vector(op:VecOp,[a,b,c]:[Value;3],site:Site)->Value{
             }
             Value::text(out)
         }
-        Find|FindIndex=>unreachable!("checked find"),
+        Find|FindIndex|SortBy=>unreachable!("checked find"),
+        Sort=>{
+            let mut xs=a.list().clone();
+            match &mut xs{
+                List::Ints(v)=>v.sort(),
+                List::Values(v)=>v.sort_by(order),
+            }
+            Value::List(std::rc::Rc::new(xs))
+        }
+    }
+}
+
+/// Order of sort keys: i64, bool, text or f64 (always finite).
+pub(super) fn order(a:&Value,b:&Value)->std::cmp::Ordering{
+    match (a,b){
+        (Int(x),Int(y))=>x.cmp(y),
+        (Bool(x),Bool(y))=>x.cmp(y),
+        (Float(x),Float(y))=>x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
+        _=>a.string().cmp(b.string()),
     }
 }
 
@@ -138,6 +156,11 @@ pub(super) fn text(op:TextOp,[a,b,c]:[Value;3])->Value{
                 else{s.parse().map(Int).map_err(|_|Overflow)})
         }
     }
+}
+
+/// The text form of an i64, bool, f64 or text value.
+fn shown(v:&Value)->String{
+    match v{Int(x)=>x.to_string(),Bool(x)=>x.to_string(),Float(x)=>x.to_string(),_=>v.string().to_owned()}
 }
 
 pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
@@ -199,6 +222,19 @@ pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
             let d=b.int();
             if !(0..=17).contains(&d){site.trap("domain")}
             Value::text(format!("{:.*}",d as usize,a.float()))
+        }
+        TextOf=>Value::text(shown(&a)),
+        TextFmt=>{
+            let xs=b.list();
+            let mut parts=a.string().split("{}");
+            let mut out=parts.next().unwrap_or("").to_owned();
+            let mut k=0;
+            for p in parts{
+                if k>=xs.len(){site.trap("domain")}
+                out.push_str(&shown(&xs.get(k)));k+=1;out.push_str(p);
+            }
+            if k!=xs.len(){site.trap("domain")}
+            Value::text(out)
         }
         Trace=>{
             use std::io::Write as _;
