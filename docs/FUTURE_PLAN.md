@@ -23,8 +23,12 @@ part]. The next step for these is benchmark round 4, run from scratch.
    still need tests, SPL.md lines, and a check that the calc program gets
    closer to Rust (6.4x on one core in round 3).
 2. **Big `map` on all cores [10].** A `map` whose body has no loop is never
-   spread over threads, however large the list (life, 262,144 cells). Decide
-   by the list size too, not only by the shape of the body.
+   spread over threads (life, 262,144 cells). Tried on 2026-12-27: letting
+   such maps run in parallel made life about 10% slower and a 1,000,000-item
+   `sum map` 12 ms to 15 ms on 4 cores, because each map takes under a few
+   milliseconds and starting threads costs more. Not merged. A real gain needs
+   threads that stay alive between maps (which needs code that the generated
+   programs forbid) or several generations fused into one pass.
 3. **Memory [7].** 2.5x to 14x Rust. Let `map` and `keep` consume a list that is
    not used again (the same last-use analysis as [1]), and keep token text as
    slices of the input instead of owned copies.
@@ -82,6 +86,23 @@ crates, checked in SPL tests against the official test vectors (NIST, RFC).
 Generated programs are built with `rustc` alone today, so using crates means
 building them with their dependencies; the build cache keeps rebuilds fast.
 
-## 5. Housekeeping
+## 5. Measuring AI use every week
+
+The claim "SPL takes fewer tokens" needs a number that is measured again
+after every change. Plan and design: [EVAL_PLAN.md](EVAL_PLAN.md).
+
+1. About 100 tasks, small and large, each with a task text, a hidden input
+   and a checker.
+2. For each task an AI writes SPL and Python from the task text; the score is
+   tokens used, attempts, and whether the first try passed.
+3. A script runs it on demand and a weekly job runs it with a model API key.
+
+## 6. Package security in SPM
+
+`spl.lock` already records a SHA-256 for every installed file. Add a signature
+for each package version, checked before install and before every build, so
+that an AI cannot pick up a changed or fake package. Design: [SPM_SECURITY.md](SPM_SECURITY.md).
+
+## 7. Housekeeping
 
 1. **Benchmark round 4:** rerun round 3 from scratch on current main.
