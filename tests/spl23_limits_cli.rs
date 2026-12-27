@@ -27,7 +27,7 @@ fn put(r:&Path,n:&str,s:&[u8]){let p=r.join(n);fs::create_dir_all(p.parent().unw
 #[test]fn bad_limits_are_refused(){
     let r=fresh_dir("l23-bad");
     put(&r,"app.s23",b"module app\nmain = 1\n");
-    for (setting,message) in [("data=67108865","limit data must be between 1048576 and 67108864"),("list=10","limit list must be between 65536 and 16777216"),("size=5","unknown limit `size`"),("loop=x","limit loop must be a positive whole number")]{
+    for (setting,message) in [("data=67108865","limit data must be at most 67108864"),("list=16777217","limit list must be at most 16777216"),("size=5","unknown limit `size`"),("loop=x","limit loop must be a positive whole number")]{
         let c=spl(&r,&["--dialect","spl23","--limit",setting,"check","app.s23"]);
         assert_eq!(c.status,Some(2),"{c:?}");assert!(c.stderr.contains(message),"{c:?}");
     }

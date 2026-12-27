@@ -31,7 +31,8 @@ const LINES:&str="3,a\n\n5,b\nx,c\n";
     let (n,_)=both(&r,"main args input = text.of fold text.split input \"\\n\" 0 + acc / 10 text.len it",LINES);
     assert_eq!(n.status,Some(101));assert!(n.stderr.contains("trap[div-by-zero]"),"{n:?}");
     // Too many parts traps `limit` at the split, before any body runs.
-    let many="a\n".repeat(70000);
+    // 1 MiB of newlines splits into 1,048,577 parts, one more than the list limit.
+    let many="\n".repeat(1048576);
     let (n,_)=both(&r,"main args input = text.of fold text.split input \"\\n\" 0 + acc / 10 text.len it",&many);
     assert_eq!(n.status,Some(101));assert!(n.stderr.contains("trap[limit]"),"{n:?}");
 }
