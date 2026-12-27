@@ -356,7 +356,22 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     }
     let mut checked=if float_vec_enabled{check_current(&mut project,dialect)}else if float_enabled{spl1d_check::check_with_project_float(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if text_fields_enabled{spl1d_check::check_with_project_text_fields(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vector_payload_enabled{spl1d_check::check_with_project_vector_payload(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if host_enabled{spl1d_check::check_with_project_host(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if control_enabled{spl1d_check::check_with_project_control(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vec_enabled{spl1d_check::check_with_project_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops)}else if text_enabled{spl1d_check::check_with_project_text(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops)}else if adt_enabled{spl1d_check::check_with_project_adt(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops)}else if records_enabled{spl1d_check::check_with_project(&project.ast,&project.signatures,&project.record_ops,&project.records)}else{spl1d_check::check_with_signatures(&project.ast,&project.signatures)}
         .map_err(|e|shown(project.diagnostic(e)))?;
-    if command=="check" { return Ok(format!("{}\n",project.signature_line(&checked))) }
+    if command=="check" {
+        // SPL23: name each loop step that copies its whole state (benchmark 3, 1).
+        let line=format!("{}\n",project.signature_line(&checked));
+        if checked.spl23{
+            let probe=&mut checked;
+            for f in &mut probe.funcs{
+                crate::spl8_opt::inline_field_lets(&mut f.body);
+                let mut next=crate::spl8_opt::max_local(&f.body).max(f.params.iter().map(|p|p.id).max().unwrap_or(0))+1;
+                crate::spl8_opt::hoist_lens(&mut f.body,&mut next);
+            }
+            let _=spl1d_emit::take_copy_notes();
+            let _=spl1d_emit::emit_project_moves(probe,&project.source_map);
+            for note in spl1d_emit::take_copy_notes(){eprintln!("spl23: warning: {note}")}
+        }
+        return Ok(line)
+    }
     if command=="map" { return Ok(crate::ai_view::schema_map(&checked,&project.display_names,&project.param_names,&project.source_map,&project.root_name)) }
     if command=="compile" && !checked.has_main() && checked.window().is_none(){
         return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if spl23{"compile requires root main, or init, view and update"}else if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))

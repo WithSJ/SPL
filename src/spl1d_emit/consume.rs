@@ -80,7 +80,7 @@ fn list_updates<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)-
 }
 
 impl Emit<'_>{
-    fn movable(&self,t:&Type)->bool{is_seq(t)||self.needs_owned_clone(t)}
+    pub(super) fn movable(&self,t:&Type)->bool{is_seq(t)||self.needs_owned_clone(t)}
 
     /// Can `consumed` reuse the owned local `acc` somewhere in `n`?
     pub(super) fn consumes(&self,n:&CheckedExpr,acc:LocalId)->bool{
@@ -88,8 +88,13 @@ impl Emit<'_>{
         match &n.kind{
             Local(id)=>*id==acc,
             Apply{op:Op::If,args}|AdtMatch{args,..}=>self.consumes(&args[1],acc)||self.consumes(&args[2],acc),
-            Let{args,..}=>self.consumes(&args[1],acc),
+            // The value of a `let` may consume `acc` when the body never reads it.
+            Let{local:id,args}=>self.consumes(&args[1],acc)||self.moves_into_let(*id,args,acc),
             Call{func,args}=>self.consumed_argument(*func,args,acc).is_some(),
+            // A nested loop may start from `acc` (or a value made from it)
+            // when nothing else in the loop reads `acc` (benchmark 3, 1).
+            Iterate{op:Op::Fold,args,..}=>self.seeded(args,1,acc),
+            ControlLoop{args,..}=>self.seeded(args,1,acc),
             RecordApply{op:RecordOp::New{..},args}=>args.iter().enumerate().any(|(i,x)|
                 x.ty==Type::Text&&(is_field(x,acc,i,&n.ty)||appended(x,acc,i,&n.ty).is_some())
                 ||list_updates(x,acc,i,&n.ty).is_some()),
@@ -101,6 +106,42 @@ impl Emit<'_>{
                 if is_local(root,acc){!(is_dict(&n.ty)&&later(1))}else{self.consumes(root,acc)&&!later(0)}
             }
             _=>false,
+        }
+    }
+    /// Does the seed `args[seed]` consume `acc`, with no other operand reading it?
+    fn seeded(&self,args:&[CheckedExpr],seed:usize,acc:LocalId)->bool{
+        self.movable(&args[seed].ty)&&self.consumes(&args[seed],acc)&&args.iter().enumerate().all(|(i,x)|i==seed||!reads(x,acc))
+    }
+    fn moves_into_let(&self,_id:LocalId,args:&[CheckedExpr],acc:LocalId)->bool{
+        self.movable(&args[0].ty)&&self.consumes(&args[0],acc)&&!reads(&args[1],acc)
+    }
+    /// `{let id=VALUE;BODY}` where VALUE is owned; BODY reuses `id` when it can.
+    pub(super) fn owned_let(&self,id:LocalId,value:String,body:&CheckedExpr)->String{
+        let body=if self.movable(&body.ty)&&self.consumes(body,id){self.consumed(body,id)}else{self.expr(body,false)};
+        format!("{{let {}={value};{body}}}",local(id))
+    }
+    /// Note each place where a loop step builds its next state from a copy of
+    /// the whole accumulator `acc` (benchmark 3, problem 1).
+    pub(super) fn note_copies(&self,n:&CheckedExpr,acc:LocalId){
+        use CheckedKind::*;
+        match &n.kind{
+            Apply{op:Op::If,args}|AdtMatch{args,..}=>{self.note_copies(&args[1],acc);self.note_copies(&args[2],acc)}
+            Let{local:id,args} if !self.moves_into_let(*id,args,acc)=>self.note_copies(&args[1],acc),
+            // The binding takes over the state; the body must reuse it in turn.
+            Let{local:id,args}=>self.note_copies(&args[1],*id),
+            _=>{
+                let updates=match &n.kind{
+                    // A helper that could change its argument in place, but here gets a copy.
+                    Call{func,..}=>self.consumed_param(*func).is_some(),
+                    Iterate{op:Op::Fold,..}|ControlLoop{..}|Let{..}=>true,
+                    _=>receiver(n).is_some(),
+                };
+                if !updates||!self.movable(&n.ty)||!reads(n,acc)||self.consumes(n,acc){return}
+                let what=match &n.ty{Type::Dict(_)=>"dictionary",Type::Record{..}=>"record",Type::Text=>"text",_=>"list"};
+                let (file,line,col)=self.place(n);
+                let file=match (file,self.source_map){(Some(i),Some(map)) if i<map.len()=>map[i].1.clone(),_=>"<input>".to_owned()};
+                super::copy_note(format!("{file}:{line}:{col}: this loop step copies the whole {what} it updates, every time; update the accumulator itself, and read it nowhere after the update"));
+            }
         }
     }
     /// The parameter that `func` can consume, if any.
@@ -128,7 +169,10 @@ impl Emit<'_>{
         match &n.kind{
             Local(_)=>local(acc),
             Apply{op:Op::If,args}=>format!("(if {} {{{}}} else {{{}}})",self.expr(&args[0],false),self.consumed(&args[1],acc),self.consumed(&args[2],acc)),
+            Let{local:id,args} if !self.consumes(&args[1],acc)=>self.owned_let(*id,self.consumed(&args[0],acc),&args[1]),
             Let{local:id,args}=>format!("{{let {}={};{}}}",local(*id),self.expr(&args[0],false),self.consumed(&args[1],acc)),
+            Iterate{op,item,acc:inner,args}=>self.iterator(n,*op,*item,*inner,args,Some(self.consumed(&args[1],acc))),
+            ControlLoop{op,item,acc:inner,args}=>self.control_loop(n,*op,*item,*inner,args,Some(self.consumed(&args[1],acc))),
             AdtMatch{op,item,error,args}=>self.matched(*op,*item,*error,args,Some(acc)),
             Call{func,args}=>self.consuming_call(*func,args,acc),
             RecordApply{op:RecordOp::New{..},args}=>self.record_state(&n.ty,&local(acc),args.iter().enumerate().filter(|(i,x)|!is_field(x,acc,*i,&n.ty)).collect(),Some(acc)),
