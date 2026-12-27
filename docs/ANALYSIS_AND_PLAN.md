@@ -8,9 +8,9 @@ with the current compiler unless a source is named.
 Three workers share the plan. To avoid duplicate work:
 
 - **Compiler worker (Duet thread):** language and checker items below.
-- **PC session with Codex:** loop and copy speed (branch `perf/moves-and-borrows`:
-  consume loop state, text cursor for `text.at`), GUI and graphics libraries,
-  release packaging.
+- **PC session with Codex:** loop and copy speed (merged: consumed loop state, text
+  cursor for `text.at`, borrowed rows), GUI and graphics libraries, release
+  packaging, and items 10, 11, 13 and 14 below (marked **PC**).
 - **Formats session:** the 57 file format libraries in SPM.
 
 ## 1. How memory works today
@@ -28,7 +28,7 @@ What is weak:
 | Problem | Evidence | Effect |
 |---|---|---|
 | Hidden copies | `put` on a list still used later copies all of it; nested `put` copies the inner list | Quadratic time if an AI writes that pattern; nothing warns |
-| `text.at` walks from the start | 60,000 characters scanned with `text.at` take 0.31 s (quadratic) | Fix in progress on the PC branch (cursor) |
+| `text.at` walks from the start | 60,000 characters scanned with `text.at` took 0.31 s (quadratic) | Fixed in loops: a cursor remembers the last position |
 | Bytes stored as `i64` | `main args bytes` holds each byte in 8 bytes | A 1 MiB file uses 8 MiB; fine now, bad once limits rise |
 | No memory budget | Only element caps, no total memory cap | A program can still allocate a lot through many lists |
 
@@ -100,14 +100,14 @@ What is weak:
 
 9. One spec: `SPEC.md` for SPL23 as "the language", older specs moved to
    `reference/`. The AI skill stays one short file plus references.
-10. Formatter (`spl fmt`), then a small language server.
-11. Interpreter mode `spl run` (no Rust needed).
+10. **PC, in progress:** formatter (`spl fmt`), then a small language server.
+11. **PC, in progress:** interpreter mode `spl run` (no Rust needed).
 12. Move SPM packages to SPL23 and merge type-specific copies into generic ones.
 
 **P3: reach and speed**
 
-13. macOS and ARM CI.
-14. Parallel `map` (safe, since values are immutable).
+13. **PC:** macOS and ARM support and CI.
+14. **PC:** parallel `map` (safe, since values are immutable).
 15. Remote SPM index with hash-locked downloads.
 
 ## 6. What not to change
