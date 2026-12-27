@@ -1,0 +1,49 @@
+module regex
+#: Regular expressions, written in SPL: literals, `.`, classes `[a-z]` `[^0-9]`, `\d \w \s \D \W \S`, escapes like `\.`, quantifiers `* + ?`, anchors `^ $`. No groups or `|`. Never backtracks. In SPL text a backslash is doubled: "\\d+".
+#: does PATTERN match somewhere in TEXT
+export is_match text text -> bool
+#: does PATTERN match all of TEXT
+export full text text -> bool
+#: index (in code points) where the first match starts, or -1
+export find text text -> i64
+#: every match, left to right, not overlapping
+export find_all text text -> [text]
+#: TEXT with every match replaced by WITH
+export replace text text text -> text
+record C pos i64 neg bool los [i64] his [i64]
+record P pos i64 kinds [i64] negs [bool] quants [i64] starts [i64] ends [i64] los [i64] his [i64] bol bool eol bool
+record M i i64 last i64 s [bool]
+record F pos i64 out [text]
+record W i i64 got i64
+digits = [48 57]
+wordr = [48 57 65 90 97 122 95 95]
+spacer = [9 10 13 13 32 32]
+named e = if or == e 'd' == e 'D' digits if or == e 'w' == e 'W' wordr if or == e 's' == e 'S' spacer []
+upper e = or or == e 'D' == e 'W' == e 'S'
+evens xs = map vec.range 0 / len xs 2 at xs * it 2
+odds xs = map vec.range 0 / len xs 2 at xs + * it 2 1
+# One step inside [...]: a range a-b, a named class, or one character.
+cstep cs c = let i C.pos c let x at cs i if and == x 92 < + i 1 len cs let e at cs + i 1 let r named e if > len r 0 C.new + i 2 C.neg c vec.concat C.los c evens r vec.concat C.his c odds r C.new + i 2 C.neg c vec.push C.los c e vec.push C.his c e if and < + i 2 len cs and == at cs + i 1 '-' != at cs + i 2 ']' C.new + i 3 C.neg c vec.push C.los c x vec.push C.his c at cs + i 2 C.new + i 1 C.neg c vec.push C.los c x vec.push C.his c x
+# The class that starts after `[` at i; C.pos is just past `]`.
+klass cs i = let neg and < i len cs == at cs i '^' let s if neg + i 1 i let c loop.while + len cs 1 C.new s neg [] [] and < C.pos acc len cs or != at cs C.pos acc ']' == C.pos acc s cstep cs acc C.with_pos c + C.pos c 1
+atom p kind neg los his next = P.new next vec.push P.kinds p kind vec.push P.negs p neg vec.push P.quants p 0 vec.push P.starts p len P.los p vec.push P.ends p + len P.los p len los vec.concat P.los p los vec.concat P.his p his P.bol p P.eol p
+quant p q = P.with_pos P.with_quants p put P.quants p - len P.quants p 1 q + P.pos p 1
+pstep cs p = let i P.pos p let c at cs i let n len cs if and == i 0 == c '^' P.with_bol P.with_pos p 1 true if and == c '$' == i - n 1 P.with_eol P.with_pos p n true if and > len P.kinds p 0 or or == c '*' == c '+' == c '?' quant p if == c '*' 1 if == c '+' 2 3 if == c '.' atom p 0 false [] [] + i 1 if == c '[' let k klass cs + i 1 atom p 1 C.neg k C.los k C.his k C.pos k if and == c 92 < + i 1 n let e at cs + i 1 let r named e if > len r 0 atom p 1 upper e evens r odds r + i 2 atom p 1 false [e] [e] + i 2 atom p 1 false [c] [c] + i 1
+parse pat = let cs text.codes pat loop.while + len cs 1 P.new 0 [] [] [] [] [] [] [] false false < P.pos acc len cs pstep cs acc
+# Does atom k take code c?
+hit p k c = if == at P.kinds p k 0 != c 10 != at P.negs p k any vec.range at P.starts p k at P.ends p k and <= at P.los p it c <= c at P.his p it
+optional p i = let q at P.quants p i or == q 1 == q 3
+close p s = fold vec.range 0 len P.kinds p s if and at acc it optional p it put acc + it 1 true acc
+step p s c = close p fold vec.range 0 len P.kinds p vec.repeat false + len P.kinds p 1 if and at s it hit p it c let q at P.quants p it put if or == q 1 == q 2 put acc it true acc + it 1 true acc
+ok p cs s i = and at s len P.kinds p or not P.eol p == i len cs
+# The end of the longest match of p in cs from start, or -1.
+longest p cs start = let first close p put vec.repeat false + len P.kinds p 1 0 true M.last loop.while + len cs 1 M.new start if ok p cs first start start -1 first and < M.i acc len cs any M.s acc it let s step p M.s acc at cs M.i acc let i + M.i acc 1 M.new i if ok p cs s i i M.last acc s
+# The first start at or after a with a match, or -1.
+from p cs a = if and P.bol p > a 0 -1 W.got loop.while + - len cs a 2 W.new a -1 and < W.got acc 0 <= W.i acc if P.bol p 0 len cs if >= longest p cs W.i acc 0 W.new W.i acc W.i acc W.new + W.i acc 1 -1
+find pat t = from parse pat text.codes t 0
+is_match pat t = >= find pat t 0
+full pat t = let cs text.codes t == longest parse pat cs 0 len cs
+# The matches from a on, and with keep also the text between them and WITH.
+pieces p cs whole with = F.out loop.while + len cs 2 F.new 0 [] <= F.pos acc len cs let a F.pos acc let s from p cs a if < s 0 F.new + len cs 1 if whole vec.push F.out acc text.from_codes res.match vec.slice cs a - len cs a it [] F.out acc let e longest p cs s let mid text.from_codes res.match vec.slice cs s - e s it [] let before text.from_codes res.match vec.slice cs a - s a it [] let skipped if and == e s < s len cs text.from_code at cs s "" F.new if == e s + e 1 e if whole vec.concat F.out acc [before with skipped] vec.push F.out acc mid
+find_all pat t = pieces parse pat text.codes t false ""
+replace pat t with = text.join pieces parse pat text.codes t true with ""

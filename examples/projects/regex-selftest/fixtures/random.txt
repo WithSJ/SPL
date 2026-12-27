@@ -1,0 +1,1500 @@
+^x?\s*.?[a\d]*	 
+[a\d]\.?\s*\.xa	
+\d?\.*x*[a\d]+	.x1 -a.
+\d*x+a$	-
+\wa[ab]*$	.11a .
+[a\d]+\d$	-abb.a
+a?	b1 b.-b1
+\w\w?[ab][^b]+a*.?	aabb1xa- 
+[^b]?bb*	xx 1b 1- 
+\w*[a\d]*	b.bb.. b.
+\s\wba+	1- 1
+x*[-a].*	 axbb.aax
+^\s*a.+\d*$	x...  b
+a\s+[-a]+a\.	baa1 
+^[-a][-a]*\d+	-
+a?\.\.?\w$	ax1.x1.. 1
+\sx[^b]\s	- .1xax
+.*x*\d?	.xb.1-
+[ab]?[ab]+$	--a.a
+.\s?[^b]*	1.x.-- 1
+b[^b][a\d]+	a.b11ba--
+[ab]*a\s	a.bb-
+[^b]*[-a]\s.*	  -b1--.
+^b?[-a]?	a1  . --x1
+[a\d]*b[ab]*	 -xx
+a+xa?\d?[^b]?a*$	
+x+[a\d]*	-..11 .a
+\s+[-a]*	xx.1-- b
+.+\.?[ab]?	1a a 1 - 
+\s$	11-1xb11
+^\d?\s+	
+^.a*.*	b 1a1
+\.x+[-a]*[-a]?a?[a\d]?	b-. .b b
+\.*[ab]+.+\.+[ab]*	b
+^.[^b]?	 -.bb1
+[a\d]b*\.+\d[-a]+x*	
+^x?	b-b
+^[a\d]\..?$	11 x1b
+\d[a\d][ab]*\w?\d+	a 
+\d	1  b  x--x
+b*\w*\d+	b.ba-x
+\sa+[a\d]	xxb.1 b a1
+\s*[-a]\wb[-a]*	
+[a\d]?a	   1 
+b?[a\d]x\w*\w?	  a111x 
+\.+\d+\s+x+	
+[ab]	1ax.1a .xa
+^\w?[^b]*$	b-b .aa
+\w?b*a+x*b+	 x. .1x
+x*[^b]*[ab]?b+x+[^b]+	b.x-bbb .
+^[a\d][a\d]	
+a[ab]+b[a\d]*x*	xbxx1.b
+b?	11.
+\w*\d*[a\d]+	1.
+\.\s+b	1x--aaxb. 
+[-a]+	xbbx.
+\d+b+[-a]?\.+\s+\s+	bax-xax.
+\.?[ab]+\w*\.*	-ab 
+x*	--1a  x- a
+^b+[-a]\d	.
+\w*[-a]*\s+\s?\d+\d*	.
+a?[a\d]+a?b?x	1
+.*[-a]*[a\d]?[a\d]*	xxa1x.ax
+.*a?a?a+b*.+	  b1bx1
+[^b]?[^b]?	. -a1
+\w[ab]*	- -x-a.b
+\s+	 -b1b-
+.+x*[a\d]+$	-bab--b-b
+\d+	.1a.  -
+[^b][ab]?[ab]\s*a?	xx1a
+[^b]?[a\d]\d[a\d]*b?	.
+a?[-a]?[ab]+\.$	 bx
+\w+\d?x[^b]*[ab]?[-a]	1..x1-1aa
+\..*	 .aabab
+\w?	 b.b-b
+\w?\d?\.[-a]?\.+[ab]	.1a 
+[ab]+[^b]\.*[^b]+	 b .b ..
+\.[a\d]*$	 1.xxa-
+[^b]?b?[-a]*	 a xb.-x
+.a+[a\d]+[ab]+.*	a1b-.bx
+^[-a]?\..*\w?a*x?	 bxb 
+a[-a]*\w?	 . -1-
+\s?[-a]?\w	x  11axa
+[-a]?[-a]?\.+	aba-1b -1
+\s	.1ba
+[a\d]+x?\.*[ab]?\.b$	 1axb.xa
+^.\s?x?	axa
+\d+\d?.?[ab]*	
+\d+\s	b .bba.a
+[-a]+[^b]?[-a]*	1abb-xa
+[-a]*[^b]*[-a]*x+[^b]+[a\d]	b.bx
+[a\d]\s	aa  x x1
+b*[^b]*[ab]*[^b].*$	- 1a1ab
+x+	
+[^b]*\.*b?[ab]?x+	x1 
+\.?[^b]	
+\s*\d*\.\.?\w?	
+b*	 ba
+\w[-a]+\.+	- b1xbb1..
+^\s\d?\s+[-a]*[-a]	bb.1 .aab
+x*b?x+\s?	.-. bxxa -
+\w?b*	bab1 .a.x
+[-a]*\s?[ab]?\w[ab]?	-b1b1b 1
+\s?\s*\s*	
+[^b]+[^b]x*[-a]+x?\.*	.-
+.*[-a]a+	xx- .a
+\w*\s[ab]*$	x11
+^x*x+\d?[a\d]?	 .11
+\w+[ab]	ba-
+[-a]?	..a-
+x+[a\d]	-.x
+\w$	xx1.xb
+\w*\s*	a.x1-b1 
+[-a]+[-a]\w$	xa11- 
+\s+[^b]a	xx-.b.11 
+\d\.*b	axa-11
+\w.+[^b]?\d?$	xbx
+[ab]*xx?a*x?[a\d]	xxaax
+[ab]?[a\d]*[ab]*.+\.?\.+	 1b.bxx.b 
+.b[-a]+b?x?a*	axx1 .-
+\w+[-a]+\d+.+[ab]*\.?$	-bbb
+\.+[ab]*a?\.*	..11
+..a*[^b]+[-a]\w+	bxax1--
+[^b]*\w?.?[a\d]*x+.?$	11ab
+a+\.*[^b]?	bx x ab
+a+$	1b-b-
+\s\w+x?x	xxbx-b-1 
+^a*a*x[a\d][^b]+a+	axa
+[^b]*[-a]?\w+x\s?	aa bbx1.x
+[a\d]+\d?\d+[^b][a\d]+	.bb
+[-a]*	xa
+.+\d*$	a1ax --b
+^.+	x11b11-.b
+^b?\d*\d	.ab  x
+[-a]?xb?\w?	1  
+ax?\s+\.\.	xx. xb.
+x?a*\s[ab]*	-a
+x+$	
+\d+x+\s*x\w*\s+	 
+\s*b?a.+	-b-xa
+.?a?\sb*	 .1
+a+[-a]+[a\d]+[a\d]*	b.
+^\s.+b+\d+[^b]*$	..x
+\w*.[a\d]+	x1b aa
+x?[ab]?\.	-a..
+[ab]?\w*[-a]?\.*$	xx 1.x
+[a\d][a\d]*a?	11xx
+\.$	a-x
+\d	--a..
+\s\d*	. aba-11-b
+xa\s?[a\d]*x*\s+	.
+a*	.-.1
+\w?	-aax1
+xb+xb*.	-bb 1
+a*\.?.\s*$	bb  b1  
+b?a*.[-a]?.+x	.---a11x
+[ab]+	x1b. b
+x\w+[^b]+[ab]+b?	1x1aax- ab
+\w+\w*[a\d][-a]+a+	. 1.ax1 
+a+	.x-xb - a
+.?b+a	.-x1ax
+[a\d]b?[ab]+\d\d*	xa-1a1 a b
+[a\d]\.*\.	..-ab
+\s*	-a1x..
+b+	.
+\w+	-
+b?\d*$	11a1
+^[ab]?\s?[-a]?x?	- 
+[ab]\d*[a\d]+	11  -1x- b
+[-a]?\d[-a]?[ab]+	
+b+\w*[-a]*	b1 111ab
+\.[a\d]+	 b 1x
+.?\d+b*.*	xab-b bx.
+^\d[-a]+\.+	 x
+[^b]+[^b]*[^b]?b+a+[^b]*	-b a -.b
+[a\d]+[^b]\w+[a\d]*\s?	. x
+^[-a]+[ab]x\.[^b]	b
+^[^b]+.[a\d]	.-
+x\w*b+\.?[ab]	.
+a.+[^b]+[ab]+	-1
+\.?	  xba- ba
+b+	
+a*.a+b*	xxbx1a
+[^b]\.+	x1.b1bbbbx
+\s*\d*[ab]+\.+$	bax 
+^[-a]*[a\d][ab]	1ba
+x*\d+b\w*	x-b
+[^b]\sa?a?	ba
+.?[ab]+	-.
+a*[ab]*[-a]*	1xx.axb-ab
+\db+\d*\.[^b]?x+$	aax
+x*.+[a\d][^b]?\.?\d?	.a1- 1 
+^[^b]*	aab
+\s\s.+a*$	-  x
+\s+\.+.+.?\w?[^b]+	 -.b1  x-b
+\d*x?.+[^b][a\d]\d?	.1.a.11x
+^\.?a\d?[a\d]?$	
+x?a[^b]	
+[ab]\w+x	bxx-.  
+[ab]*[-a]?[^b]*	-x-b
+\s+$	
+[a\d]+\s?[a\d][a\d]*b+	xb .
+[-a]*[-a]\w?	
+[^b]?[a\d]?[ab]?[-a]+a	b. 
+[-a]*	.ba.
+[a\d]\d+a	x1-axaxb 
+bb\s*[^b]*	x1axax
+x?[ab]?[ab]?$	11.1-.
+[a\d]+\.?a[ab]*a*	.xx--.a.a
+^a?b?[ab]+a	1-b11 -.b
+[a\d]*[a\d]?a[-a]*	a1a.1.
+\.[ab]*[-a]?\.+	xab--
+x?[-a]?[ab]+a[-a]+\s*	1xb a1-
+\.\s?[a\d]?	--1.a.bx
+[-a]?\w*	 
+[-a]+\.?a?\d?[^b]	xb.1a1
+a*[a\d]?b+[-a]+\.?	1 bab-- 
+[-a][^b]+x?	.1x-1.b
+\.	 axx1-a
+a+	-b1.x
+\dx+	.-- 
+[ab]*a	
+[ab]+a?a[a\d]+\d*\.+	-1.
+a?\.+\.+	xb.x-11b-
+\.*\s+	--b1x
+[ab]?$	-
+xb+a+\s?b\w	xa.b..xa
+[^b]*x\d*\d	aaxx
+\.*[^b]*b*b?	-- -.1..
+[ab]?\w+x+\s?x*	a.-a 1
+x*\d?[-a]+	  b .-
+b[ab]+	a-x 
+ba*\w	 -  a 
+^.\s*[a\d]?[ab]?[a\d]+\.	 ab
+\d*x[a\d]*	-ba
+a*[ab][-a]*	-x-.b
+[a\d]\.[a\d]	x1..b11.ab
+[^b]+[ab]b+.*\w+	.
+^[a\d]?[-a]+\sa?\s?b+$	x x1b . b
+x\s*	
+^x	-1 
+[-a]*\d\d.+$	
+[a\d]?.$	 -a a
+^[^b]*[ab]?	 bab- -11b
+\.\w\s+a	
+\.?[^b]+[a\d]*.?	.
+[^b]+	.
+[a\d]*[a\d]?\d+b[-a]?[a\d]+	 xb-1.x b
+\w?\..	x 1
+[^b]?[a\d]	b -xb1  x
+aa[a\d]+[a\d]+\sb?	b.1-1.1
+\d?[ab]+[-a]?	bb  b.a11-
+x*\.+$	a
+\s+[a\d]+	aa..a
+^[ab]a*b*x+	ax...
+\w*a+[^b]?	ba11-x1
+x*x+a*\d+[a\d]	a1  
+[^b]?[a\d]?\w?\d$	 a.b1b
+\w\.*.?[a\d]+[^b]+	
+^.?	.
+b*[ab]+\s*\.[^b]\d*$	a.x11--b
+\.*	b-.a1b
+^\.*\d[-a]?a*	-xbb  x-
+\.+[ab]+	1aa
+b*.*\w?[a\d]?\d*	 bba.    
+\w?[ab]+\w+b+\d?	b-x1..ax1x
+b*[^b]?[a\d][-a]*[a\d]	baax.1b
+\w+[^b]?a*	1baa1
+b	xxa 11x
+.+\..+$	.a ab1 b
+\d+[^b]\s	ab  -1- ..
+\.?b*[-a].+b?.?	- xa-x-1a1
+\w[ab]\d+[a\d]*\w+	axa.1a 
+^\.*\.?	1.b1-.1b.-
+\.*[a\d]\d*\w*$	
+^.+b*[^b]+\w?	 ..x .b
+a?\.+	.b-xaa
+[ab]+b+.	xbbaxa
+[ab]*[-a][ab]*\w+$	a11x
+\s	x
+^\d.+[ab]*b?[^b]?	ba1--
+^a[^b]+[^b]?\w\.?	x1b1a-ax1
+x+\w+\d$	1-1ax aax
+.[ab]\s$	
+^x*a?b?x?	 1--
+^[-a]*[a\d]+\s\.\.?.?	xb--1a..x
+a+[ab]?[-a]+b?	
+[-a]a?\s*\d*b?$	bx . ab
+^\w?x?x?	
+x*[-a]*[ab]?[a\d]?\.+[a\d]+$	b
+^a*b*b[^b]\s+[-a]?	-x  ..x.
+.*[^b]*.*[-a]a?[a\d]+$	
+\w	
+[a\d]?[a\d]*[a\d]+[-a]?\d$	..-11b
+\s?[a\d]	-bb
+\w*[a\d]	.x
+.+b+[a\d]\d[a\d]	-
+^\s\.*\.+\d	11 b-a- b
+[a\d]?[-a]x+\d	a.a 
+[-a]?[-a]b?$	.b  xbxa 
+\w+\d?x+	xx----
+\.*[^b]?a+.*[-a]x*$	 1b1x x
+\s?	
+b*.+\s?	b..x-xa 
+b?b*[ab].[-a]?	.xa. a1
+b+[-a]*[-a]?\d*\w+[^b]+	bbaaa
+\s\s*a+\.?[^b]+	-a
+\s?\w+	-b 1
+\s	ab.bbx.-
+[ab]*[^b]*x?b*x?a+	x.
+a+	
+^\w*\.*	
+\s[-a]+$	1--xa  1 
+[-a]?.?	-xb a .
+\wxa?	ba.
+x*a*.?b+	1a.abxb
+\.+	b x1b11 a
+.?.?[-a]*\d+[ab]\s?	x1--
+[ab]+[^b][a\d]*	1a-11
+[-a]\w?	 
+\w*[a\d]?[-a].x$	-
+\.	-x
+\.a*\d?b*\.$	x1- b1bb
+^\w	b.ax x
+.*[-a]+	-bx.
+^[ab]+.[^b][^b]a*[ab]	-1
+[ab]+a*\.*	a1  x
+[a\d]?.*	1
+x+x	 bxa 1xa
+a?x?\s*	.x-
+a*[a\d]	.. - -11 
+[^b]?x*$	 x -
+[^b]+\d?	bxb 1 x 
+^\w?b	b--1.1 -.
+x+[a\d]+b\w?[-a]?[-a]*	babb
+.*\.*[^b][a\d]?a*\s	-x
+\s+b?x	b .xx
+x[a\d]*\s+[^b]?.?	x x1 .
+[a\d]*[ab]+\d+\w?	- x1-1111
+.?x*.*b+b	a-b1
+\s	a1x11- ..-
+\.a*	1
+\s*[ab]*\s?[^b]*$	abx
+\w[ab][-a]+a+[ab]?	xa
+[a\d]abx[ab]+\.?	 b1. b.-
+x*a.x*	ax1-
+[a\d]?[^b]\s?[^b]\w+[-a]?	-1b-x
+\s+$	x1abx  1.
+x?x+x\s?\.+[^b]?	b .a1
+..+$	.ba -1a
+[ab]x*\s\.*	-
+[^b]?\s?	111-- xba-
+x*\.b+[ab]*x?\.+	.abx
+\d?b?\.x?	xxb-x1b - 
+^\d+a+[a\d]?x*	-
+[^b][a\d]*b+\d*x\w*	..b1
+a?\s?[-a]	 x
+x\.+[a\d]?a+\s*[ab]*	 1b1
+^\d?	1
+[a\d]?	 x
+\d+[a\d]+[-a]*[ab]?[a\d]?.	x1bxxx
+.*\w	.b1b
+[-a]?	1b 1aax
+\d?\.+a?b?a?$	b
+\d*[a\d]*\w?[ab]+x+\d+$	.a-x..-1-.
+[a\d]\.[a\d]*\w+[ab]*\w+	 --b.a.1a 
+[a\d]?.+	xxxa.-a1
+b?x*	1 b.
+\.*\s.?	
+[^b]	xb-x 
+\d?\s\d	 a -
+b?\.?b+\s*\s?\w*$	.. 
+\s+[-a]?	a.1bx .
+.x?b\.?[^b]\w*	 a- .-1
+.?b*x*\s*.?[^b]?	
+a*[^b]?\s*b?[-a]+b+	aab.xba-.
+.\d[a\d]\w?b*	.-b1-1
+.+	1.
+\s+.$	a -a
+[-a]?x?a?\w?.+	11-x
+[^b]?	. -bb..1
+[^b]+[-a]+	
+.[a\d]+\s[^b]?[ab]\d?	     a1 1 
+[^b]*	xx1 .xb
+^\w+\d*\.?[a\d]+\d+	bb
+[a\d]?	1xxxaba1
+[^b]\w+\w*	x
+a+a+b[a\d]	.-
+\d[^b]x[ab]?\.*	11x. a
+bb\s?[ab]*	bx-b .
+a?[-a]b?$	 1b11ba. 
+b+.?x*	.a1- 1
+^.?[^b]	.1a
+^\s*\.*\s*x+[a\d]*\.*	a .b-x-.-
+[^b]+x*	ax 1
+[a\d]*$	  a111xb
+b*\sa?	b1-1x-x
+\d*	-1
+b+[-a][^b]?\s	.1.a.
+^\.?x+x+[ab]*	.x.
+a+[ab]*\.?\s?	xa  1 
+.+[-a]?[^b]?b*a*	 1b
+[ab]b[^b]*\.\s+x+	 a
+^[^b]+x+[^b].+[^b]+\d*	-ba- ax
+ba+.?	a-.-b b1
+[ab]+$	a x
+^[-a]b\d*\w+\.*\.$	 b  .xb-- 
+.*[ab]?[ab]x*a+	baxb 1aa-
+[-a]\.?.xa+\s?	-x bb
+\d[ab][ab]+\w?[a\d]?\.*	-11.
+^b?[ab]+b+$	 1abb
+[a\d]*..	1-b--aaa
+\d*$	 ba- 
+\w+a*	1xb-
+b*[-a]+	.-b a1 a1
+^.*a\.	.x..a.xx-.
+\s?b\w*.+[-a]+	a.1--1bax-
+b?\w*x?	1-x.- 
+[^b]*	b1.
+\s?[-a]?[-a]+	-a 
+^[-a]+[ab]*	.-x 
+b[-a]?[-a]?\s+	b1a
+[a\d]?[-a]*\d?$	a1-abx
+^[ab]	a.b1b
+a[-a]+\.?.*	
+[ab]?\d+b?[-a]+x[^b]	x. 
+b*\d*x?\.?[a\d]	-b  
+bb?	 1a1
+[a\d]+[a\d]+b+b*\.+	
+[ab]	.-.bxb-
+^[ab]+\.a+	 . -
+^b?x+\w+[^b]+[ab]+b?	.b.1b- aa
+a\sa+[-a]?b*$	
+^[a\d]*x*	1.
+x+b+a\w?$	.-..x11
+^[ab]\s\wb	b..
+[a\d][-a]	-..1a-  
+[-a]\d*a*[ab]*	.b
+\d*\s*\sb?[-a]?b?	x
+\.a[^b]\d?\.?	1--xa1b
+[ab]$	
+\w\w[ab]*[-a]+	aa1 1.1x 1
+\d?x?a?[ab]?.[^b]*	1.xb.1 
+\.*\.*\w*\d[^b]?[^b]?	-b 
+.?\d?b?	1x abxb
+[a\d]?\s?x+\.a*\s+$	... x ba
+[-a]?[ab]?\w[^b]x	 b. 1-1a
+x+[a\d]*\d	
+\w+.\s+\d*x+	--
+\s+x+\w?[-a]?[^b]+\s?	aa  .x1.ab
+[^b]+.+\s+[a\d][a\d]*	aba- a.a. 
+[-a]*[a\d]?	- x  b 1-
+\w?[^b]+b?b\s[a\d]	 11 
+.+[^b]+	1x ab.xa..
+bx*\d*\s[ab]?	
+^[^b]*\d?[ab]+	
+\d\.*	.a1
+\w?.*[a\d]+$	a1
+^.?b?	11x-1a 1-
+[ab]\s+.?.\d?a*	1x 1
+x\w*[a\d]+\d*	x a- .
+\d+\w[a\d]	11
+^[^b]+a	x
+\d*b*\.+[a\d]+x?	1 x
+[a\d]+	.bb .a-aba
+^\.*x+x?[^b]?\.?\d+	..ab 1a 1x
+\d?	 - x1 
+\.+$	x-axx.a
+\w\.+\d+[a\d]+[^b][^b]?$	
+[-a]*[^b]+$	 x.b-ax 
+b*b?\.?b?[a\d]?	a1.a
+.\d*b?.*[-a]?a*	1a1a. a.
+a+$	 a
+[ab]\w+\w*\.+x*\d+	1 
+\s$	  axb-.-
+\d*\s?	- 
+[-a]?x+[a\d]?[^b]?$	
+[ab]?a?\w[a\d]\s$	bb xx
+a*[a\d][^b]?\w+x+\w+	x-  x1.
+^[a\d]?.?	11.a
+.?\w*x\d?\da?	a-.ax- 
+\d+[-a]*\w	b1bbbb-a- 
+[a\d]*xb?[a\d]?	
+\s+\w*a*	1-x
+a*b?.+	xaxb1.-1aa
+[-a]+a+a*	x.b- ab  
+\d+\s	 -xxbb
+[a\d]+[-a]+x\s?\s+x+	-.
+^x?b	1aa1x
+^\.?\d.*	b11.x
+\s.*[ab]*	
+^x\s[a\d]*	
+x?.?[^b]*[ab]+	baaaabba
+[^b]+[-a]*	1a-b
+\.[-a]?	x .x -
+[a\d]*[-a]?[a\d]*[ab]*	 a.xbb
+[a\d]*b+\.+	1. bb.xbbb
+\s*[-a]?b?\.*\d*[a\d]?	x1a1 .bab
+.+	 xx1
+^\.*.?[^b]+[a\d]*b+	baxxa.ba
+^a[ab]*$	-1.-aaa1- 
+[^b]*ba+	ba1abx.
+\dx\sx?[a\d]*	b 1 .bx
+[^b]?x[a\d]+\s?[a\d][a\d]?$	- 
+[a\d]+	bx.11.
+b?.	a.
+\.[-a]x+[^b][-a]*	a .
+[ab]+[^b]x*b?\w?a*	bax 
+\w*x	xbx.a1
+[^b]+.+\w*	x1b-ab-
+[^b]+[^b][-a]*ba*	bb b.b1
+^[^b]?[-a][^b]\w*[a\d]b+	 x -.
+[a\d]\.*\d?[a\d]*[a\d]	.a1aa
+^a+[ab]?[ab]*a*b+[^b]+	..b
+b?a	1-.
+\sbx*\d*\d?.*	x.bb1
+\w+\s*[ab]?a*\.*b?	. .1xb x
+[ab]+	b-.
+a?[^b]+[a\d]?	.ba.bx
+[ab]a*\d+\w	a-1a-a
+\.?\s*.+.?\s*	xa .x-x
+b*b\s*\s.?$	axx1
+\d?b+[-a][^b]*	a1ba a
+[a\d]?[-a]+[ab]?\s+[^b]?\w+	b. 1b.a1bx
+\dx+	aaa1x 
+\.?	ab1ba--.
+b*	a1a-1b- 
+.?.?b+	.
+[a\d]?[a\d]\d?[-a]?[-a]+	 a-bbbxb
+x+\d+[^b]	--x-1x 
+\w$	 aa.xab1 x
+x*x?[ab]*\d*\d+	x.bb.x
+[ab]+[^b]*\wb*x	1a 
+[a\d]+[-a]	-
+x*\d*a*	 
+x?[-a]$	xbx11.b
+\d?[^b]+\w?	 b.1x.aa1b
+[a\d]+\d*	a.x xb11
+\d?	1aa1 x
+x\.?\w?a?[-a]*	
+[^b]*a?\d?	--ba1..x
+\s	. x1.1
+\.\d*	x x..-
+x*$	b
+[^b]\s?[ab]?.?\d?	 .abxx.a
+[ab]+[ab]?\.	.ba
+[a\d]?	.--1
+^b?[a\d]+\s*	 .1aa b. a
+\.*.+	 x. 1 
+^\s+[^b]	
+[ab]*	.xaxxba-
+^a*x[^b]?\d*[ab]*[-a]+	1
+\s+.*[ab]?	x
+\w+[a\d]?x+[-a]*[-a]*$	-aa.a  1
+[a\d]?\.?\w*[-a]?$	ab1x1xa.
+[-a]*	.xxxa. ...
+[a\d][^b]+.?x+[-a].+	-b-
+b*	1-a-1
+\w\d?[ab]?	 . 
+x+\w?a?[a\d]*[^b]?	aaa a . 1 
+[^b]+b*[-a]*	1.ba
+.*\.*x[-a]	
+[ab]?[-a]+[a\d]?\.?	.
+[ab]$	.1---bb1
+.?	b1..x.
+^\d?[-a]?\.?x?b+	1
+[a\d]+b?\.+.?	 .1 
+[a\d]?x+[ab][a\d]\.+[a\d]?	
+.?a?\s*	1-x
+a[ab]?\d+[-a]\w*	bb
+\w\d+\s	a-bx
+^\d\w*	a1- 
+b?b*x.?	b .x
+a*b\w?b*	b1x
+[-a]+\s\.+\d*a+	--xx - x
+.*\w?[ab]a*x?	.   b  axa
+x*\s*a.+[a\d]+[a\d]*	1 -x--bb-
+^\d?\s+[^b]*a*[^b][^b]*	
+\.?\s	
+.+a*b?a*[-a]?$	x.b axx.
+\s[a\d]a*\w?	 .xb bb a
+[ab]?[^b]+[-a]+\w?	-1aa-1bab
+\d+	...ba
+\d\s?\.[a\d]+\.?	1-.
+b*[^b]*	.a1xbb1
+.?xb\.+	. a . b b
+^a+x+[a\d]?\s	
+\s*[ab]*\w*[-a]*x?	ax- 
+\.*\d?\d[^b]*	1a
+[^b]a*[-a]+[a\d]+\w?$	xbxb a a 
+\s+.?[^b]*[^b]+	-b-x11xx
+b?x+a?[^b]x*\d+	ax-. -1-b
+b[^b][a\d]*	
+b*a+\d\sb+	b1
+^\s?[ab]*a+\.?\.?[^b]*	bx
+b*[a\d]*[a\d]?x+	bb-x-
+[a\d]?[^b][-a]*[^b]?	b .a
+[a\d]+\d+	-x
+^a?[ab]*$	-.a 1x
+\d+.*$	a-
+^b*\wa+[ab][^b]*\d*$	bbb
+b+	b-1b
+\.*a*[ab]+[^b]*a+	-1 --11
+x+	- -.
+b?[^b]*[ab]?\.*	-bxbx
+\.*\s?\.+\d*\w*	bb-b1
+x+\.	
+[^b]*\d+.?	ax
+\d*\d\.*\d+\.+	 --xaa
+[^b]+[a\d]+.+xb	1x.
+.+b+b?$	x. .
+\d?x*\s*a.*	1b. x
+x+\w?	. -.b
+[a\d]*	ba1.xb  
+\.*.?x?	
+^\.?[ab]*\da?[-a]+	b.b1-
+\.+.*	bxxb1b
+^\w*	
+[-a]\s?.*[a\d]?	-
+.[a\d]	11.
+[a\d]?[-a]?[a\d]+	1ax11  a
+[a\d]*	b
+a?\.+\s?x*\d+.?	
+.*x*x+\w+\d$	.11a-xb.bx
+^[ab]?\d?x\w*\.	.x...1ba
+[ab]*b*\..a*x	1
+.?\w	xbxa.b1 
+a+a?	1- .-xx11a
+b\w?	. 
+^[-a]+\.*	 b-a -. a
+x+[ab]+\w+[^b]+[-a]*	1 -x.
+[ab][a\d]\d*a*.?	1a
+b\d*	 .ba11
+[-a]?[a\d]+[ab][^b]*x?	 1 -- 1a.
+x+[-a]b\w+\.?	.
+[a\d]?[^b]+.+	
+[a\d]a*[a\d]*[ab]?[-a]*[ab]+	.-  a.-1 
+[a\d]?[-a]+	
+[a\d]?	b1.
+[ab]*[^b]+\w+$	 a
+[a\d]+[a\d]*\w+	 xb.1- 1 .
+b?\sa?a?\.?	.- x-
+[ab]?.	x-a1
+[ab]\.\s+[a\d]+\w	
+x?[^b][a\d]+[-a]?b*[ab]*	.1
+\d+b?\s	x-1  -
+[ab]*$	x1x-ab1
+.?[ab]+\w.?x	ba
+b?\.*[ab]?.?\s*[a\d]?	bb11b-
+^\.+\sx?[a\d]\d*\d?$	-.xbx.
+a?\w?\d?[-a][a\d]?\.?	  1
+[a\d].*.	xa1. aa 
+\s	..a1-
+\wb+\s*.	 1
+[^b]*x+[ab]*\.	bax1--x -
+\d+	ba x-x-
+\.*[^b]?[a\d]+a+\w?x?	a1
+[^b][-a]+b*\w+[ab]?	  -b
+.*b\.	 1x- ba
+\w[a\d]*[a\d]a?a+[a\d]*	axbx1b-
+\.?[a\d]?\w*.+x*\s*	. x1xax-
+[ab]+[ab]?$	x.  1 -ax 
+\w*b	 
+\w*[ab]*.*x*\db?	ba-1a
+.*[-a]\w?[ab]+[-a]?	aba
+[^b]+\.*b*b?\d\d*	 aa-1x
+x*[ab]+x*\d	 1x b
+[ab]?x?	.-bx1-.
+\w\.*..*\w+\.?	-a  . 
+^[ab]*\w?[ab]*$	
+\s+\w?	-a
+\s*.+	
+\d+[ab]+[^b]	a
+[^b]*	-1a- b a.
+^\s*\s?[-a]b+\w?	1a-b
+^aa\d+	b- b-b1b
+[-a]+\d+x+\s?.?[ab]+	-bx..
+[ab]	ab-
+x?[-a]*[ab]*\w?	a.a. axx--
+[a\d]*[^b]*[a\d]*[^b]?x	ba..-b.a
+^\.\.?\.+	
+\d*.[a\d]?\wb	 .-..1-.
+[^b]*\w+\.[-a]*a?	xx  axx..
+\s*[^b]*.?\w?$	-a.a
+x[ab]?\d*	.a b1aa 
+.*a*[^b]*\s+$	.x--ba1
+[ab]+a?x*	a1 
+\.+[-a]a*$	bxax
+\w[ab]*$	--1x.b.
+[ab]+[ab][a\d]+[a\d]\.*	.x  -xxab
+x[a\d]+x?[a\d]?	 bx. 
+\.?[-a][a\d]b?\.*\w+	-
+[ab]	b11bxb
+^ba*[^b]\w	-b-1 
+\s+\d+x*[ab]*	b1.a1
+\w?\wb	b.a-
+\s*\w+[-a]	 a-
+[-a]+\w	.--
+\d?[-a]?\d*$	
+[^b][^b]*\sb*a.$	
+[ab]?	 b
+^[a\d]+	
+\.*\d+[ab]*	
+\d\s+[ab]*a+	
+b*\s?	
+[^b]?\d*\w+\d?\s*	--xx1a 
+[-a][a\d]?\w+	
+\d[ab]+\sb[ab]*\.?	- ab.
+a[^b]+\.+.b?.	  
+^\w\s?\s?[a\d]\w?\d	 -a1 --
+a+[^b]*\.+.+\.?$	a 1b
+\d?.+a?$	
+[a\d]?	..
+a+\w+[a\d]	
+[-a]+[^b]+\s?\s+b?	1
+[ab][^b]\w*\w?	
+\w?	1
+\.?\w*b?\db+$	b.bb.1-
+[-a]?	xa-a1-1 
+[^b]+	-
+^\w.*x	b..xb
+[a\d]*x?x*a*x?\d*	-x-  11b.a
+\w*	x
+^[ab]+b+.+.+\s?	a11
+[^b][ab]a.+	b
+[a\d][^b]?[ab]?[-a]+[-a]*[^b]	.a bxx1.x-
+\.+\.*[a\d]+ba?	.1b
+\w*	ax b- a
+\s+\s*a+b*	  a1ab.
+[a\d]*[ab]?[ab]?.	x1ba.x 1ab
+^[a\d]+x*\.+a+	a-1
+\.?	 a1x1axa.
+\d[^b]?\d[^b]	 1b-b-x.1
+\.?\s*\d?.?	x11a.
+\.+\s+[ab][-a]?[a\d]+[-a]*	
+[ab]+\dba?x	b.-b1.ba1.
+[ab]*	a
+\w+	 .1-1b1
+\s?.x?	-a a ba. x
+[a\d]+.x\w*[^b]*\s?	b1b
+x*x[-a]?	1
+[a\d]bx*a	x1x b1.
+^[-a]?[ab]+	b-
+\s+[-a]*[^b][ab]\s+	.1
+\.[^b]+\w+[a\d]a?	 x
+[ab]?	 .-
+\s+b?	. 
+[-a]+[ab]?x	b
+\d*	b-xxxaa.1
+^a*a	x
+\.[a\d]*\w\d+$	-
+[ab][ab]*	b
+^.+[ab]	 - --a
+x*	-aax-1xa
+\w	xx-1
+[-a][ab][ab]*\w[-a]*	 -x1
+.+.[ab]*[a\d]\s$	.x1
+\.	-b b xbbxx
+[^b]?\d?	.1axb-ba
+a+	1
+^x[a\d]\w+	bx1- 
+[a\d]+	   -b x-xx
+b+ab+b?	x1
+[^b]+.[ab]+a	-1x 
+b?\.+x?b?[^b].	. x  11.
+\w?[ab]a?	ab.1 .xba1
+a\d+	a.abbxa
+[^b]b*.*\.?$	.bxx1x.a
+^[^b]?	
+b*\w*\s+\d*[^b]?	1x1 
+\sbx.\d+	 
+x+b+\d[a\d]+[a\d]?	-
+\.[^b]?	ax-1-
+[ab]\db+\s+\.*	.b
+.*[-a]*x*b?	---.x  
+.+	 b-xx
+\s*\w*[-a][-a]+	-ba 
+x+[a\d]b*\w*\d*\d+	 bb . 
+x*[-a]\d*.+	 
+^a+.x*a+$	-x aa
+[a\d]*\.+	-
+\d+.?\.	-..x-x-bx-
+[^b]\s*	
+\w*\..+\.*[ab]?$	.-ax1-1.b
+x?[^b]*	--ax11
+^\.+\d$	 .
+.[ab]+[a\d]\s?	a 
+[ab]+[-a]*\.?[ab]+x	b--  x.-
+\w*[^b]+x*[^b]*[^b]*	 x-.
+b*\s+[ab]*\sx?	 1111bb xx
+^\d+.+[-a]*	ab
+\w?b*x*	bb--
+[a\d]?b+[ab].?\w?\s*	bxa -x-.
+a?\d?ax*[^b][-a]	
+\s.+[^b]?[^b]?\d*	 aaaa1 xx
+^a+.+a?[ab]\d?	x.
+a?[a\d]*\w+\s*	.11
+[^b]?$	-bbxax
+.?a?\d+[^b]*\s$	--.a1  
+[ab]*\w+$	
+\d\d[-a]?	1
+b+$	-  1.
+.?b?\.?a[^b]+	aa.aba-.
+\w	-a.abaa1b
+a*\s+	 x.xa.
+\d+$	b a
+.?	x.x
+.b*[-a]*\d?	b .x1.b -
+\.*a?	x1.
+ab?b\s	-
+^[ab]?\.+\s*	-
+[-a]*[-a]?[a\d]?\d+	 xb
+.	xb
+\s*	
+a+x[ab]\.	11axb1
+^[ab][ab]?\s?a?$	.   aax.bb
+.\.+\s?[ab]+	-x.
+\.+[ab]?[-a]+a\s?	xa-11xb
+ab?\.+$	
+\s*$	ab
+[a\d]	. xa 
+.?.?[ab]?	 -a1bxx
+[a\d]b?b*b[-a]+.+	b.
+\w+x*a*b*	--1bb
+\d	-bx.x
+[-a]+\.+.?b	 ..a
+x*\s?\d?\.?b+	a b1ab
+\.*b+$	1-.x aa
+x\.[ab]+	b-
+\w+[^b]?[ab]$	
+[ab]+[^b]*	 a1a-a-
+^\.?[ab]+[-a]+x?b*	
+^..*\w*\.*\w?.+	xb1
+b\w	.a1xx.1 a
+a?a+	..1
+^xa.*$	b  1 a
+.b?[^b]*x?\d?b*	 bbaxx
+[ab]+[a\d]\d+	- -bb1ab  
+^a\s*\d?\d*	a--ba
+[-a]+	-.--
+b*.	.-.1-
+\d\.$	
+[-a]+[^b]+[^b]	.ax.aax 
+\w*[-a]*[a\d]\s+[a\d]\w?$	b1x 
+[-a]?[ab]+[^b]+[-a]?[^b]?	1.
+\.?\.?x[-a][a\d]x?$	111x.bb
+[ab]\w	1. bb
+[ab]..*\d\.+	aa.b1-aa
+[ab][a\d]*a+b?[-a]?	-aa-1b
+x*\d?	x.1 - 
+x*[^b]?\w$	b
+x?\d\.+\s+\d?[ab]	a
+\.+[ab]*\s*\s+	b 
+\.+[-a]*\.*	. bxx b-x
+[^b]+.*\.+b?a+	b-x
+x?[a\d]	b.-.a
+\w*[-a]?[-a]x?x[^b]+	 
+\w*\.?a*\w?	.1
+\s?	-
+^.*[^b]+	-a1 .--1x
+[^b]+a+$	
+b\w$	a.- xxx a
+\d\s+\.+a*[a\d]*$	bx
+[-a]\s+\d?a+.?\.	b11-a1xb
+\w[a\d]+.+.?\d[a\d]+$	-1x-bb a 
+\s+\.?[^b]+\d+	a-x...--a1
+\.b*	a .1bbb-aa
+x+aa+x?\.?[-a]	a.1x.bb x
+b?[^b][ab]\s.*\d?	xa-1x
+b\.?x*[ab][ab]+	a- 1axaab
+b.+[^b][ab]\w*	 -1b
+\.*\d*	
+[ab]?\w?b\.?	bxx-.
+a+	-11b.-
+\.*x*	 b.b1baa
+\s*a*[-a]	ab-1-1x. b
+[^b]?[a\d]?\.*	b-- x1a-
+[^b]\s*a*b*	.. 
+x+.*	1 -  
+b+x*x+	x1 1xx
+b*[ab]*.*	ax 
+x*[a\d]*\.?	.x.-a.x
+[a\d].	1 -b 1x.
+^\s+b\s+	- -baxa1
+\s\w[a\d]\d*	  b x-1
+\.*\d*b+	
+xx\wa*.*$	xa.aa b-.a
+b*.*\d?	1b
+ax*\.+x[ab]\.?$	xa1axx.-
+\w*x?\w	1x-x -
+[a\d]+	.b.ax
+^[-a][^b]?[^b]\.?	.  a-x-b
+[^b][a\d]?\d+\d+.$	x.bx11ab
+\w*x*[-a]?[-a]+	b1 1
+^\w+[-a]?[-a]?	.1x.ax  ba
+[^b]?\.+	b  111- b
+\.?a[ab][ab]\s*	1a-a.-- xa
+\w*\w?x+	 
+[ab][^b]x?\.	
+^[^b]?[^b]?a+b	aaa1--bb 
+a*x?.?\w+b	-x.xbb-.b
+[ab]+b\w?[-a]+	1a.1baa-x-
+^b\s*\d+xx	1x-bb-.1.
+[^b]+$	 a
+a+.+\d+\w[^b]	ba1.1baa1x
+\.\s*[^b]+[ab]?b	- . -b x1x
+^[ab][ab][a\d]?a?\s+	x..
+a*[a\d]+	   
+\s*\.*[ab]?	 .1.  .11-
+.*[ab]*[^b].*\s*x+	bb11..a.x 
+b*\.?[^b]?b*[a\d]?[-a]+	b -
+[a\d]?[ab]?[a\d]?\d+\w*[-a]+	.
+^[^b]*x	a
+a*[a\d]+[-a]?b?[-a]+$	ax--a
+.*\s[-a]+x*a?	-
+[-a]\.+bb+[ab]	 .  .ba
+[a\d][^b]*b+x	
+\d*x*[-a]+\da?[ab]+	-. b.a-- 
+\d+[-a]?.?x*\.+$	 xabbax 1b
+\d*	 xxbaba11
+ab	.1
+\.+a?[a\d]?\.?[^b]	1a..x 1a
+x*x\s.?b.*	1-x bx- -
+[-a]+[a\d]+	
+\w+\.+xx*x	.a1
+[-a]*\.*\d+\da+[^b]+	a1xx.xbxa
+a*a\w?\s+[a\d]+	xb1bbb
+\w?\d+\.\dx*	.b. x1b..
+[a\d]*.+[ab]*	xbb--
+.?x?\d+	ab
+^[a\d]+\.?\s\s*[^b][a\d]+	1b1aba-
+[-a][ab]?\d	x
+\.*[a\d]?[a\d]*\d?[-a]?\d	
+[a\d]?\.*\w+[a\d]	ba .-
+[a\d]*[ab]*[ab]?\w?	b-1xa
+^a*\.*[-a]?[^b]+x*[^b]+	xa.
+[^b]\.+	1bx 
+^x+\.[-a]+	 x1  x1
+x[^b]?x[-a]?	b x- x
+[-a]*\wb+[-a]?	-1a-.-b--
+\.\d*[-a]?\s?	x
+\w?[a\d][-a]+b\d?[^b]*	 
+[^b]?	b1- b xbx
+\d+	ab1b ba
+^\s+[^b]+.?x*	b
+\d*b*\.*	-x..b
+\d*x*\d?[-a]+\s?	 1
+[ab]+a+x*a	b.a 1.-b
+.?\w+\s?a	b--a-b .a
+\s?\w+[a\d]*[-a]*	b- ..b-1b
+^[^b]*$	..a 1
+\d*b*b+[a\d]+[ab]?	x
+[^b]?.\s	.--x.a 
+\.*..*[-a]?	x.a .
+b*[a\d]?x	1 
+.?a+b+[ab]+	
+b?[ab]+[^b]*\.+[^b]?	 1
+^\w[a\d]+\s+\s+	-.abb baa.
+^x\w*x+\w+$	-bbx1x.x-x
+x?[^b]?	-a
+[a\d]?\.x+	-xa1
+\.+$	-bb-.xb--
+[a\d]x?.+\w+	
+^a*\s[ab]x\d?	
+^a?$	.-bax1x
+^x+[a\d]?$	xx.aax
+.+[ab]\d?\s[-a].+$	...x
+\.*.?	a1 a1
+a*.+\s*\w*[ab]*$	a1
+^[a\d][a\d]?[-a]?x?\d	-a1xx1 
+x?	b.x x
+\w*\w*\.?\w+	 .ax-x 1a
+\d+\d*[ab]+[-a]\w+	-b a-1.  x
+^[-a]+b?	xa xxb
+[^b]\w?a?\d*x+[^b]?	bb 1 . 
+x+\.[ab]*\d+	b-11a
+^[a\d]?\s+a?	b-ba-a.xx
+[-a]\.+b*[ab]?[ab]*	a 
+[-a][-a]*	 x.  b
+[^b]*\d+	x-ax x
+[a\d]b?[-a]\.+[ab]\s	
+[ab]*.*\s+	1
+^a?\w+	a1-
+\s+[^b]*a*\.+b+a	x..
+[-a]?\s*[a\d]?	1x
+[-a]\d?\.?$	bbx 
+\w?	bbx-x 
+[^b]*[a\d]*.	b -
+x?[a\d]*[-a][a\d]?	.xaa.
+a[ab]*b?b.+a+	- x.- 1x
+^.+\s?b*[^b]*b+	-aaab 
+[^b]\d+\d+\w*.?	b
+\d*a?[a\d]?[a\d]*.+.*	bb
+[ab]*.[a\d]?[ab]*x+	bxx1 x- 11
+\d+\.+\d+b.	 .
+x[a\d]*\.?\w?x?[-a]+	 
+^[ab]+\w+\s	
+^[a\d]*\s*b	.-b. bb
+.\.*\.?	1  bbx- .a
+.+[-a]?\s*x?[-a]	x x1a
+\s.?a+\.*\w*	 1b bxab-
+\w+[-a]bb?[ab]?$	  11-.-1a
+\w[-a]?	-ax.xx11
+[-a]*\wx*.*	axa a
+.\w.+	x1 
+\w+	xxxb1
+\d?	 ab1b..ab
+\s*\s*[a\d]\sb+	 ab
+^[^b]?b[^b]?[-a][ab]+$	xx...-xx
+[^b]?[ab]*[-a]+a$	
+[ab]+[^b]+	
+x\d*	
+^[-a]?\.?$	 1bx.b
+\s*[^b]?[a\d][^b]*\.	   .
+\s*\.[-a]b+	-
+.\w?[a\d]+b*[ab]	b.11 axb
+\s\d	11
+[ab]*	1 .xb.1
+[^b]	bbxb  b.-1
+[ab]*[^b]?\w*\d?	 xa-
+a+\.\sb?[-a]*\d	.1..a
+^[-a]+[^b]+[ab]b	--b -b 
+b+	b1
+[ab]+[^b]?	a1a-
+[a\d]?\w+a*[a\d]+[ab]	 a
+^[-a]?x?a*.*	aa 
+x?b+x?\w?\d+	1 x
+x?[^b]$	..axa .-
+[a\d]*b+b+[-a]+	a-
+.+b+[-a]+	
+[^b]*$	-x-.-a.
+\w*b?\d+x?\d*	.
+.a+[-a]*b.*$	x1b. .
+^\w?$	a   b.
+[a\d]*	ab . 
+x[ab]*\w*	 
+\d\.\d[a\d]	bxax .--1
+[ab]+[a\d][ab]?[-a]?	 x-b
+^.\.?[^b]*x[-a]*\s+	.1
+\.b+[a\d].?\w?\.*	-b1aaa-
+[-a]?	.a
+^[-a]+\w?x?b+\w	-.a-bb- 1x
+[ab]+x*	 a.xxb1aa
+b[ab]*	
+a*b+x.*[ab]$	1a.
+\d*[-a]*\w+\.*b?[-a]+$	 a1 
+[a\d]*	a1bxb
+[ab]\..[^b][ab]*	b-b-aa-1-a
+\s*b+bb?	bxaaa1. x
+[a\d]+[ab]?\w\w	 xxa-x-b 
+[^b]+[ab]+\s*[-a]	 -.
+a*a?x+	b1bxxx1bb
+^[a\d]*a*[-a]?a*a+	baxxa- .
+[ab]+.\.?	a
+[a\d]*a.	1bbx1b1-
+x?	x
+\w\w?[ab]?.?[ab]+	bb b1
+\.*	x.1x
+\w+a*[-a]$	b-xa .axb 
+[ab]*b+x+	b-
+\w?	1 -- x1
+a.	 -x x1-1
+[a\d]+b	1aax
+\w?\d[^b]?b?	x .
+[a\d]+[-a]?\d+	
+[ab]*a+\.[-a]	1...xb11b 
+b?[ab]	b a-b. . x
+\s+[-a]+[-a]*\w?\d*	.-xxax
+b+b*[ab]+[-a]\w	abb
+[-a].+[^b]+a?	 b11-1 -a-
+a+[^b]?	.1a-x
+[a\d]	11 1.a-bx1
+a+[^b]?x*	axx
+\.	
+b*.?	x
+[a\d]?a+[ab]*\.*	
+.[-a]b.\d?a*	 ax-
+\d.+	a1
+b+[^b]*$	1.--a1a-1 
+\d*[ab]	b
+b+[a\d]*[a\d]*.	x-.
+^\w*x*.*x	
+\s+	b1-
+\d?[-a]*\s[a\d]b*[-a]+	-ba--bb
+[-a].[-a]*	ax..a- 
+[^b]+b*\.\d.?\s*	. x
+^[ab]+.*	ab.
+[^b]?\s+[ab]\d*a[a\d]	1xxba1bx1
+\.[^b]*a?	 b1x
+\s?b*[^b]\s?b$	.xb xb.aa
+\.*[^b]?b\s+\.*[ab]+	1 -b.xb
+[^b]+a\w+[a\d]*	abb.-b1b
+\.\d+\.?a*	aa  .x..x
+a+\db+a*	1bbbba
+[^b]a\w	.-.111..
+^\.*.+	 -. 11bxx.
+b*	.b
+[-a]?a?\d*[a\d]\..?	-.aa .--
+[^b]+b*a\d*\w*b	
+[ab]+a+	
+\s	 x.-.1.1a
+[-a]x[a\d]*a?[^b]*	
+.*a?	-bxax .1
+\d?[a\d]?x+	 
+\d*\d?ax+$	x-axa. aa
+.?	b- 11ab-1
+[ab]?\w?\d\s[^b]*$	-.a. -1
+\.?\w*.	b-1bx
+\w?\w?b[-a]?[-a]	1-1b
+[-a]x*.?\.?[^b]+	1b1a. .x
+\s?a	xabx -
+[a\d]*[-a]+	.a.
+b*b+x?\s?\d+[ab]?	
+b+a+\dx?x	x-.-.aa1 1
+^\sx?\.?[^b]?[-a]?[^b]+	
+[a\d]*\.\s+\w+x[ab]*$	-
+.[ab]*\w\.?	xba-
+.\w+\.*	  -
+.?\w+\.?	-aa.
+[-a]+[a\d][ab]*	-ab
+^[a\d]?[ab]?[^b]\.+\w*\.*	. 
+a+[ab]*.+b?[-a]a	1.-.b
+[a\d]?.*a.?.*	 
+^[a\d]a+\w?[a\d]b*	xxbb  1-
+\.[a\d]*	.1x1.x1-b1
+x\db\.?a*b	xb1xx x---
+\d+\.+	   -a11
+[^b]\w*.*[^b][^b]?	ab-.1b-
+[ab]?\w*\d+\d?	aax 
+[ab]*b?\w+[-a]+\d+[-a]?	 -1-a.aa
+\db*\s?b+	1-11.
+^\.?[ab]\w	1
+\s?	1b.
+a?b+xb\s*	 
+[^b]+[ab]?\d?	a-
+\sax+$	1b
+^b+b?[-a]?\s?\.	1 xa-1
+\.\d+[a\d]?\s\.+[ab]?	-bbb.11a-x
+[a\d]*[a\d]+\s[a\d][^b]?[^b]*	.a-x
+a+	  .b1a
+a?\.*\s[-a][-a]+\w?	1xa-bb1. 
+[-a]*\.+\.	  1.
+\wa?\s*\w*[a\d][ab]+	.. -a a
+[ab]?[ab]?x+\.*	 
+\w+[-a]*\d\w+	xb-
+[ab]+[-a]\s+	b 
+[a\d]*\d*[a\d]	.-a.1--.x
+[a\d]?	xaa-.-..ab
+\.?x?\.	-bb-b--- x
+^[a\d]*\w$	 x1 bxax
+[-a]+b*$	1.b
+.*a?	-
+\.*	 b 1a
+a+[-a]+[a\d]+[^b]+$	.. 1x
+\w?[ab]?	.a
+.?a+a+	x- b 1b
+[a\d]*\.x+[ab]+.*[ab]$	 a--..a.
+x*[ab].*.?	1 aba 1
+a.*[a\d]*	.1..-
+^[ab]?\w*[ab]\.$	-a  b.- xb
+[a\d]+[a\d]*\w+\s+\d?[a\d]*	x  ab
+\d?\wx$	a1x .1 b
+\s[ab]*	.bx-b.bb
+\.*[-a]?a	.x-1xx
+^\.[-a]*[ab]	b
+^\.	    -
+[a\d]?b*	x .x-x-1 .
+\s?x?x+$	 1-1.1-b.1
+b?[a\d]?	
+\s	.
+^a+.+\d?ba+	b.x
+\.*[ab][^b]+	
+b?b?[ab]a+[-a]*[-a]*	 x
+^[ab]+b+x*	b-bb
+\s*[ab]*b+[^b]*[a\d]	-b .1a
+\s*b[-a]?a+[^b]?[-a]*	.aaxb xa1
+[^b]?\wb[-a]+\w+	a-a.x-b-1
+[-a]?\d+	.
+[^b]?\d+[-a]?	 x.-1
+\d[ab]+\.*\w*	xx
+[-a]?a*[a\d]*[a\d]+x	xxb1aba
+a+\d+.*	 ..
+.*[^b]*\d\sx*[a\d]	x1a .-x
+\.*.*\d\.?\s	-bb1x x 
+[ab]*a?[a\d]*\s+	1-
+[^b]?b	 . 
+^x?[-a]*[^b]x+$	xab1ba
+^[ab].x+\w*.+	x.-
+.\s+[-a]?[ab]+\d	x-1 
+\s?[a\d]\s*\w*	-.
+^[-a]?\d?	1x1-
+\s+$	a .xa
+xx*$	a
+b\s?b*x+	.1a a1x1.
+\d[a\d]*\w	xxx.
+\w+	11aa
+\w+a+\w*$	..x-
+[^b]	a -.-
+\s+[-a]*[^b]?\.[a\d][a\d]?	ba
+\w+\w\w+\d+	
+x*	a1
+\s?.	.a.
+[^b]+a+\.*	bb .xb
+b*x?a*.+	.1xxx  ab
+b.*b*[-a]*[a\d]?$	b.
+\s+	- ax ax.
+^[^b]*a*	1abax  1-
+a+[-a]\.+	-
+a+\w?[-a]*.*\d[-a]+$	
+[a\d]?\w?\.?[ab]	x.x a-
+\s[^b]+\d$	x-.b..xx
+\w+.?aa	
+[^b]?..*[^b]*[^b]*	-.
+b*\.\s*.+[ab]*	x-
+x+b*	ab-
+[-a]?b+[ab]*\s+\d?	x ab.xb-x
+aa?\s?[a\d]*	.xb
+^[ab]x+	- -.
+^[ab][ab]+$	- 
+[a\d]+x?\s?a	.
+[^b]\d[a\d]	-
+^.+	b1  
+[a\d]\d+[a\d]a?	1x.1  .
+\w+$	 x1b xax
+[-a]?[-a]*.[a\d]?	--x1
+.?[-a]\d[ab]\d*\.	
+[-a]*	xax-aa
+b*\s?[^b]?	b 
+[ab]?.+x\wb?	ba.bx 1 .-
+\s[a\d]?b?\d[ab]?	1bbx
+[a\d]+x[^b]*a	aa
+\s?\d+.*x?\w?\d?	 a--ax-
+[ab]?	-b aa xb
+^x\w*	x-a.xx 
+\s+\d.?b?	x.
+[^b]?\d$	xba 1bb- 
+.*a	a-a.x1..ba
+[-a]+[-a]x+a?[a\d]	1-ba.x
+.?[^b]+\s*x+	x -
+b?\d+[-a]?\d+[^b]a*	- 
+x?\w+	
+^[ab]?[-a]+\w?b*[^b]+\d*	.x
+.b+a*[a\d]	a b1ax
+^\s*\d.+\d*[-a]+a	x----xxa  
+[a\d]+[a\d]?\s?$	 -1-.
+.?	xaa1-a-1
+[^b]*\.+[^b]*[ab][^b]?	a-x1
+^x.*[^b]*	-11
+a[-a]?[^b][ab][-a]	x.b-1 
+\.*x\.[-a]?[^b]*b+	b-
+[a\d]?	 - b.-.
+\d*b?.+.?	a a
+^[a\d]?a?x?.+	
+^\.	a.
+\d+x?\s.*	
+\.+\.*\d*\s+b+\d?	b11.
+\d[a\d]?.*b.+	a 
+^a+b\d+	.ba -1
+[a\d]+\d*	 a
+[ab]+[^b]?\.*\w+b*b?	 bx1  xbb1
+[ab]\.+[^b]?	1.x.b
+\w?\.\d*	 a-bb 1.a1
+[a\d]?[^b]*x+	-1xax1
+^[-a]*	 a--bxx1a
+.*	-b
+b+\d[-a]?\w+\w?\d$	---.b-x
+\d	1 11bb.-b1
+[a\d]a*b[ab]?	ab-b1..bb
+[-a]\wx*\da*	
+\w+[-a]*	-1b
+.*	.b
+.*	.11
+\.[ab]?	xx
+b?$	xaxbxxxx1.
+\w*x+\w\w?	 11bbab.1a
+\w+\d?[ab]?x?[^b]*.?	 -a
+a+x*\w+b[-a]*x+	 1b--a1a .
+[-a]*	
+\s+[a\d]\.*[ab]*\w?	 1..
+\db?\.+[^b]?	bab.b1-
+x?a+[^b]a\.+\s+	.bb.
+a*\w*x+[-a]?\w*[-a]*	xx.bbxa-a
+[ab]x?[-a]*x+x[ab]*	.1b
+[-a]*b	1 1aa
+[-a]+[a\d]+\w+[^b]*	-aa -1..ax
+\w*x?[^b]?	x.xx1b -
+[ab]*[^b]*..*[a\d]?$	 aba1-b-1
+[a\d]*a?	x1.1-.--1
+b?	x1 .
+\.*\w?[ab]?[-a]?[-a]*a	-xb
+a+[a\d].[^b]	x.baa-ba1
+.[ab][^b]*[-a]?b?	.x
+x[ab]?	---a.
+^\s+	ba
+[a\d]+[a\d]*	.xax--.ax-
+a	axxb  b 
+\s+\d\.?	b  b.b
+[ab]?\s+a*\d+	1
+[-a]*[-a]*b+b*[-a]*b*	1
+\db?a+[-a]+\.\w	.-1xab
+\w[^b]*b	.x111--
+[a\d]\w?[^b]?x\s*$	 - 
+\d[^b]?[-a][-a]	a..xbbax
+[^b]	b
+b*[a\d]?	
+b\.	ab1
+[^b]+a+[a\d]+	x xxb  b
+x*[-a]+[^b]+\d*a?b?	1xa-aa.-
+[ab]+.*\.+[^b]+\.	 1 -
+.*b\d*.*[-a]	x b
+\w+$	b1x.a1
+b[-a]?a[a\d]?$	ab---x
+[-a]+	
+\d+[^b]?a?.\s\.	  b1 1b
+^b*	x 1
+[ab]*\s	 1xx. -x
+b?\d*x*a?	x-  a
+x	.-bb-
+b+	xb-bx-b
+[^b]*.?.	-b  
+\s?[a\d]*	--.x-x
+xa+\w*	- 
+^\.?x?x*[-a]*x	.1.ba.- a-
+.?[a\d]?.?.*	 b1-
+\s?	aa-.xxb
+\s+\.b*a+[a\d]?\s+	-xx.
+x?[-a]*[a\d]*\.	xbxa---
+.\d?b*[-a]*[ab]?	.1a
+[-a]*a+[ab]*	
+\w+[^b]?[-a]?b*\w\w+	 -.--  1 
+.+[ab]	1-b1
+[ab]+[-a]?[ab]+	 x
+[-a]*[ab]*	 xb
+.[a\d]?	x.
+[-a]*x?[a\d]+[ab]?	 -1 x.b-b-
+[^b]+.*	-1b.x..
+\w*.*	axb1x.x...
+[a\d][^b]*[a\d]*[ab]	-aaxa1.
+^a*	 .bb-a
+\..?[^b]*\.+[ab]+a*	a-  .a
+\d?	xabx1a1 -
+\.?x	 -a
+.?	 -bx.a1x1
+x[-a]$	 .- 1b1
+a?\d*[a\d]*	.1
+x*[-a].+[ab]+\w+[-a]*	..a- xbxb.
+\w*\.\w?\.*b+	1bx. 
+\d+.[a\d]*\s*	x.a-1
+[^b]+b+[a\d]*.	-x.-b1-- -
+\.$	x-..
+x+[a\d]?b+.*[^b]?	 1x a11
+\d+\.*.?[^b]*b*	xx x-1.
+x\s+[-a]+.?\d*a*	- xa-b
+^x?x?[ab]b+\s+	a
+[a\d]b+.*b*[a\d]?	a 1
+[-a]*[^b]?\s+xa*x*	- b  ba-
+[ab]+[-a]?[ab]	1 1aa.
+[^b]+	xa1 
+^[ab]?b\s?\.?	x
+a[ab]+\w+[ab]+b+	 a1-xb
+\d	--.ba.x.
+[ab]*a[a\d]?[ab]	x- - 
+[ab]+\d?a*\.?	xb b 
+\.a	x xxxx  
+.*a+	bx b1
+\w+x*a?\w?[a\d]*$	- b. 
+.	b
+\w*\d+\d	 baa. .- 
+\s+.[-a]*\s?\d*b?	-a
+[a\d]b+a?[a\d].	- babb1--
+^[a\d]+[a\d]?	a 
+b*\w?[^b]+[a\d]+a?	 
+b*[a\d]*[-a]+$	
+[-a]	-.bx
+a+[^b]+	1x
+b+bb*	a-- a
+\.	1xb11 1b 
+[^b]?[^b]+\d+$	.bbx
+.?\d*b*.?[-a]+	-.
+^\s+x.*[a\d]+b?[-a]?$	1.-
+[ab][ab]+\s?[^b]$	a.
+[a\d]*\s[ab]	a-1-
+a?\.?[a\d]*.*x*[ab]+	 
+\.?a*[-a]*\w*[^b]\s?	1
+x?a*.+[-a]+\.x+$	  . 
+[ab]*\.	-ax- 
+\s*\w+$	b  
+\wa?\s*[ab]*	.
+[a\d]+\.?\.+$	 b...-x
+.*\s*\d+..$	1
+^x*b\d+\d?\.*.	x
+[ab][^b]\w?\.?\.*[a\d]?	-b-1bxb
+[-a]x?[^b]*x?x?	 a
+^[-a][ab]?b?$	x11
+[^b]+[ab]?	.b
+^.*x[a\d]+[ab]*	a.-  .-xa
+[^b]?\w?[^b]+	a- -1b1a
+x*aa*	 1a 1 a
+[^b]x*\w+[a\d]+\s+$	 .1x
+a?	bb-bx .xb
+\s?\.?b+\s+	-
+[^b]?[^b]*[-a]\s?.*\s	xb1 
+\d\d?	 x-.
+^.*[a\d]?\.?	.-.-
+^[^b]+\w	. 
+[-a]*a*\wbb+\s*	x
+[^b]?[-a]*...+	.a-x a1x
+^xa?	.a1  a1-1.
+a+[a\d]*[a\d]?.*	b.-bbb1b
+[ab][a\d][a\d]?[a\d]+.\w	 x11.x .-
+\s\s\w	x1x 1 bx-x
+x+	 a .
+[ab]\w?\.\s?x?\w?	1x 1111a
+x\s?[-a]*.\s\s+	b -
+[a\d]*\.+b+\.+.	b  .abx11-
+\s+\d*x*\.[-a]?b?	ax -a
+.+\w*	-.-.
+a+\w	--1 xbx-
+\s+	-.-xb
+[a\d]*	b1a 
+[ab]\s*\d?[^b]?[a\d]?a*	 1a. 
+b+a*a+[^b]*	a.a.1
+^b?a?$	b-
+^.*	11 
+.*[-a]\.+\.	
+[-a]+	1b1  x 
+[^b]	.
+\dx?	-
+[ab]+a*\w?$	1. .1a
+[^b].*aa*a*[ab]?	 1--
+.*	 xaax1b 
+[ab]*\.*[ab]+[a\d]*	a bbb1a
+a?\w+[a\d]+\w$	1xx1 - 
+[ab]?b*[^b]?[^b]	bx b  ba. 
+\.+x\.?[-a]*[^b]+\d$	x
+\w+[ab]b*[-a]*	
+^\.+b[ab]+\d	aa1.11
+[^b]?b?\s+	-1-1.11 
+\w?.?\w+	1-1..ab x
+.?[^b]+[-a]\w+\.?	-x-x-ab  
+\d.*b?\d+[-a]+	xx1x
+[-a]*[^b]*	ab 
+\d*	
+\s*[ab]*\d*\d+	.x.-x
+\w?\w+\s+b?[^b].+	
+b.\.[a\d]*\d+\s	1
+[-a]?[a\d]?\s\w*\d+\w?	ax xx- a1.
+^\d?	1 
+^[a\d]+[^b]+\d	. aa
+.?[a\d]\d*	-1x
+\.+\.?	--aab--1
+[a\d]+[ab]+	.b1-a
+^.b*	1b
+\s\s*\d+b?	aax
+^.[a\d]*[ab]?x+	--
+^\.+[-a]*	
+x*[a\d]*\w?b?[a\d]	1x a-- 1a
+a?\w?[^b]*[^b]$	 bxb.-
+^b?\w?\w*[a\d][^b]*$	 -1a- -
+[^b]?\w	
+[a\d]?a\d+[^b]*	1axxb
+[-a][ab]?\d*	b xx 1b x1
+b\s*\w?\s?.\.+	.1xb-a
+^a*\s+a*	aabxb- --1
+.?	1 -1 b1 .x
+[a\d]?a\d?[^b]+[-a]+	- 1axx1--
+^a\d?\s?.*x	b .
+x?[a\d]?x[^b]*\.*	.ab-b- 
+\s?[ab]*[a\d]?[ab]+a[-a]*	
+\d\.*[-a]+[^b]?\w$	1-1b.
+a[^b]?[^b]+[^b]?x\w	x-ax.a1.x
+x?[ab]*[^b]*[ab]+	.a.abb1 
+\w+b?\w?\s\s[a\d]	..1 -
+a\d+b*$	11 - 
+a*[-a]?\s*\w\.*\d?	b xbbx
+[-a]?\w+[^b]+\d+\s	- 1..abb
+\.b$	- bxx
+[^b]\d\.+	-1..-
+ba?$	ba1b.- - 
+^x[-a]b?$	
+b+.*	xb..
+\.	-xb-.-
+\d?	.1- x x.
+\w[^b]*	- a .
+^[ab]?\s*	xa1-x
+[a\d]?x[a\d]a?\w*$	b-b.b  
+[ab]*	b.x11ab
+b+\.	b1- a.1
+^.[a\d]*\w	x.-bbbb.ab
+[^b]?\d	b-
+x?[^b]*	a b-ab
+\..[a\d]+b*	  b11
+[a\d]+.+	a-xa
+[-a]*b[^b]+[ab]*	 
+[ab]*a\w*\s+	1bbab1
+^\d+[-a]*\.?a+$	 -1.
+[a\d]?.+\d?$	 axaaa
+\.*\w+$	-bxb1b-a1
+[a\d]+\w?	x
+\w?	.aaabba

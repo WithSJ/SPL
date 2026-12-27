@@ -1,0 +1,6 @@
+spl-package 1
+name regex
+version 0.1.0
+dialect spl23
+summary Regular expressions in SPL: classes, \d \w \s, * + ?, ^ $; is_match, full, find, find_all, replace. Same matches as Python re for these patterns; no groups or |.
+file regex.s23

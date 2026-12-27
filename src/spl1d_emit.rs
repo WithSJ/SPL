@@ -977,7 +977,11 @@ impl Emit<'_>{
         let borrow_item=self.borrow_item(&args[0]);
         let scoped=self.item_scope(item,borrow_item);let body_cx=scoped.as_ref().unwrap_or(self);
         let iter=if borrow_item{"iter()"}else if owned_seq(&args[0].ty){"iter().cloned()"}else{"iter().copied()"};
-        let arr=format!("({}).{iter}",self.expr(&args[0],true));let x=local(item);
+        // A range is walked, not built: the same limit check, no list.
+        let arr=match &args[0].kind{
+            CheckedKind::ControlApply{op:ControlOp::Range,args:r}=>format!("({{let start={};let end={};if end>start&&i128::from(end)-i128::from(start)>SPL_VEC_LIMIT as i128{{{};}}start..end}})",self.expr(&r[0],false),self.expr(&r[1],false),self.trap(&args[0],"limit")),
+            _=>format!("({}).{iter}",self.expr(&args[0],true)),
+        };let x=local(item);
         match op{
             Fold=>{
                 let id=acc.expect("checked fold accumulator");let a=local(id);

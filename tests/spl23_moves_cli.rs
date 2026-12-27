@@ -62,3 +62,20 @@ const WORDS:&str="a b a\nc\n\nb b d\n";
     put(&r,"app.s23","module app\nmain args input = let d fold text.split input \"\\n\" dict.empty 10 fold [\"x\"] acc dict.set acc it 1 text.of dict.len d\n");
     let c=spl(&r,&["--dialect","spl23","check","app.s23"]);assert_eq!(c.status,Some(0),"{c:?}");assert_eq!(c.stderr,"","{c:?}");
 }
+/// A record's list field kept or grown under a condition moves, and a range
+/// that a loop walks is not built as a list (found writing the regex package).
+#[test]fn fields_grown_under_a_condition_and_walked_ranges(){
+    let r=fresh_dir("moves23-branch");
+    let b="record F pos i64 out [i64]\nmain args input = let w > text.len input 1 text.join map F.out loop.while 9 F.new 0 [] < F.pos acc 6 F.new + F.pos acc 1 if w if == 0 % F.pos acc 2 vec.push F.out acc * 10 F.pos acc vec.concat F.out acc [F.pos acc 7] F.out acc text.of it \",\"";
+    let (n,rs)=both(&r,b,"xyz");
+    assert_eq!(n.stdout,"0,1,7,20,3,7,40,5,7\n","{n:?}");assert!(!rs.contains("(v_1).f1.clone()")&&rs.contains("std::mem::take"),"{rs}");
+    let (n,_)=both(&r,b,"x");assert_eq!(n.stdout,"\n","{n:?}");
+    // The field read again elsewhere in the step still copies, and stays right.
+    let (n,_)=both(&r,"record F pos i64 out [i64]\nmain args input = len F.out loop.while 9 F.new 0 [] < F.pos acc 4 F.new + len F.out acc 1 if > text.len input 0 vec.push F.out acc 1 F.out acc","ab");
+    assert_eq!(n.stdout,"4\n","{n:?}");
+    // Ranges: same results, the limit still traps, nothing is collected.
+    let (n,rs)=both(&r,"main args input = text.fmt \"{} {} {}\" [text.of sum map vec.range 0 1000 * it it text.of any vec.range 5 2 true text.join map keep vec.range -2 3 > it 0 text.of it \",\"]","");
+    assert_eq!(n.stdout,"332833500 false 1,2\n","{n:?}");assert!(!rs.contains("collect::<Vec<i64>>()}})[..]).iter()"),"{rs}");
+    let (n,_)=both(&r,"main args input = any vec.range 0 99999999999 == it 3","");
+    assert_eq!(n.status,Some(101),"{n:?}");assert!(n.stderr.starts_with("trap[limit]"),"{n:?}");
+}

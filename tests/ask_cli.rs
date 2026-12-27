@@ -8,7 +8,8 @@ use std::{fs,process::Command};
     fs::write(r.join("in.txt"),"a b a\nc 12 x\n").unwrap();fs::write(r.join("in.bin"),"ab").unwrap();
     let recipes=spl::ask::recipes();
     assert!(recipes.len()>=60,"{}",recipes.len());
-    assert!(recipes.iter().filter(|x|x.program=="none").count()<=2);
+    // Only project lines and package commands may skip the run.
+    assert!(recipes.iter().filter(|x|x.program=="none").count()<=3);
     for x in recipes.iter().filter(|x|x.program!="none"){
         assert!(x.program.contains(&x.example),"{}: the program must hold the example",x.words);
         fs::write(r.join("app.s23"),format!("module app\n{}\n",x.program)).unwrap();
