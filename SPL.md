@@ -80,6 +80,10 @@ inferred; one function can serve several types.
 - Tuples `{1 true}`, `get t 0` (literal index). Records `P.new 1.0 2.0`,
   `P.x p`, `P.with_x p 5.0`.
 - `loop.while FUEL SEED COND BODY` with `acc` as state; fuel caps the steps.
+- Speed: `put`, `vec.push`, `dict.set`, `P.with_x` and `text.concat` change
+  a value in place when nothing reads the old value later (a loop's new
+  `acc`, an inner loop's seed, a helper's argument, the last read of a `let`).
+  Otherwise they copy it whole; `spl check` warns at each loop step that does.
 
 ## 5. Options, results and errors
 

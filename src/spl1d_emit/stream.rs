@@ -45,13 +45,14 @@ impl Emit<'_>{
         }
     }
     /// `fold`, `map`, `keep`, `all` or `any` over a streamable list.
-    pub(super) fn streamed(&self,n:&CheckedExpr,op:Op,item:LocalId,acc:Option<LocalId>,args:&[CheckedExpr])->Option<String>{
+    pub(super) fn streamed(&self,n:&CheckedExpr,op:Op,item:LocalId,acc:Option<LocalId>,args:&[CheckedExpr],seed:Option<String>)->Option<String>{
         let (open,parts)=self.split_stream(&args[0])?;
         let cx=self.str_item_scope(item);let x=local(item);
         let run=match op{
             Op::Fold=>{
                 let id=acc.expect("checked fold accumulator");
-                format!("{parts}.fold({},|{},{x}|{})",self.expr(&args[1],false),local(id),cx.consumed(&args[2],id))
+                cx.note_copies(&args[2],id);
+                format!("{parts}.fold({},|{},{x}|{})",seed.unwrap_or_else(||self.expr(&args[1],false)),local(id),cx.consumed(&args[2],id))
             }
             Op::Map=>format!("{parts}.map(|{x}|{}).collect::<{}>()",cx.expr(&args[1],false),rtype(&n.ty,false)),
             Op::Keep=>format!("{parts}.filter(|part|{{let {x}=*part;{}}}).map(str::to_owned).collect::<{}>()",cx.expr(&args[1],false),rtype(&n.ty,false)),

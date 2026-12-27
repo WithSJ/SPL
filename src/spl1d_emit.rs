@@ -89,6 +89,11 @@ pub fn emit_project_refined_count(module:&CheckedModule,source_map:&[(usize,Stri
 pub fn emit_project_dict(module:&CheckedModule,source_map:&[(usize,String)])->String{
     emit_impl(module,Some(source_map),true,true,true,true,true,true,true,true,true,false)
 }
+thread_local!{static COPY_NOTES:std::cell::RefCell<Vec<String>>=const{std::cell::RefCell::new(Vec::new())}}
+/// Notes from the last `emit_project_moves`: each loop step that copies a
+/// whole list, dictionary, record or text, as `FILE:LINE:COL: message`.
+pub fn take_copy_notes()->Vec<String>{COPY_NOTES.with(|n|std::mem::take(&mut *n.borrow_mut()))}
+pub(crate) fn copy_note(note:String){COPY_NOTES.with(|n|{let mut n=n.borrow_mut();if !n.contains(&note){n.push(note)}})}
 /// Refinement D, retaining A, B and C, for `--refine` and SPL22 onwards: loops
 /// consume their old state instead of copying it, and read-only matches and
 /// element reads borrow. See spl1d_emit/consume.rs. Every earlier entry point
@@ -307,6 +312,15 @@ impl Emit<'_>{
         Some(cx)
     }
     fn borrow_item(&self,seq:&CheckedExpr)->bool{self.borrow_owned_iteration&&owned_seq(&seq.ty)}
+    /// Where `n` is: (file, line, column) with a source map, else (none, line, column).
+    fn place(&self,n:&CheckedExpr)->(Option<usize>,usize,usize){
+        let Some(map)=self.source_map else{return (None,n.span.line,n.span.col)};
+        let upper=map.partition_point(|(line,_)|*line<=n.span.line);
+        if upper==0{return (Some(map.len()),n.span.line,n.span.col)}
+        match n.span.line.checked_sub(map[upper-1].0).and_then(|l|l.checked_add(1)){
+            Some(line)=>(Some(upper-1),line,n.span.col),None=>(Some(map.len()),n.span.line,n.span.col),
+        }
+    }
     fn trap(&self,n:&CheckedExpr,kind:&str)->String{
         if let Some(map)=self.source_map{
             // The loader stores sorted unique virtual starts. Resolve each
@@ -395,10 +409,12 @@ impl Emit<'_>{
             VecApply{op,args}=>self.vec_apply(n,*op,args),
             VecFind{op,item,args}=>self.vec_find(*op,*item,args),
             ControlApply{op,args}=>self.control_apply(n,*op,args),
-            ControlLoop{op,item,acc,args}=>self.control_loop(n,*op,*item,*acc,args),
+            ControlLoop{op,item,acc,args}=>self.control_loop(n,*op,*item,*acc,args,None),
             AdtMatch{op,item,error,args}=>self.adt_match(*op,*item,*error,args),
-            Iterate{op,item,acc,args}=>self.iterator(n,*op,*item,*acc,args),
+            Iterate{op,item,acc,args}=>self.iterator(n,*op,*item,*acc,args,None),
             Float(bits)=>format!("({:?}f64)",f64::from_bits(*bits)),
+            // Refinement D: the body may consume the binding at its last read.
+            Let{local:id,args} if self.moves.is_some()&&self.movable(&args[0].ty)=>self.owned_let(*id,self.expr(&args[0],false),&args[1]),
             Let{local:id,args}=>format!("{{let {}={};{}}}",local(*id),self.expr(&args[0],false),self.expr(&args[1],false)),
         }
     }
@@ -547,13 +563,15 @@ impl Emit<'_>{
             _=>unreachable!("checked structured loop"),
         }
     }
-    fn control_loop(&self,n:&CheckedExpr,op:ControlOp,item:Option<LocalId>,acc:LocalId,args:&[CheckedExpr])->String{
+    /// `seed`, when given, is the seed already emitted (refinement D moves it).
+    pub(super) fn control_loop(&self,n:&CheckedExpr,op:ControlOp,item:Option<LocalId>,acc:LocalId,args:&[CheckedExpr],seed:Option<String>)->String{
         let borrow_item=op==ControlOp::FoldUntil && self.borrow_item(&args[0]);
         let scoped=item.and_then(|id|self.item_scope(id,borrow_item));
         let body_cx=scoped.as_ref().unwrap_or(self);
         let a=local(acc);let pred=body_cx.expr(&args[2],false);let body=&args[3];
         // Same safe ownership rule as ordinary fold for direct sequence
         // update; otherwise the new state is a value, not an alias.
+        if self.moves.is_some(){body_cx.note_copies(body,acc)}
         let val=if self.moves.is_some(){body_cx.consumed(body,acc)}
             else if let Some(optimized)=body_cx.optimized_text_state(body,acc){optimized}
             else if let Some(optimized)=body_cx.optimized_vec_push_state(body,acc,&n.ty){optimized}
@@ -564,7 +582,7 @@ impl Emit<'_>{
                     if is_local(&pa[0],acc){body_cx.update(body,pa,Some(acc))}else{body_cx.expr(body,false)}
                 }else{body_cx.expr(body,false)}
             }else{body_cx.expr(body,false)};
-        let seed=self.expr(&args[1],false);
+        let seed=seed.unwrap_or_else(||self.expr(&args[1],false));
         match op{
             ControlOp::FoldUntil=>{
                 let source=self.expr(&args[0],true);let x=local(item.expect("checked fold_until item"));
@@ -930,9 +948,9 @@ impl Emit<'_>{
             Map|Keep|All|Any|Fold=>unreachable!("checked iterator"),
         }
     }
-    fn iterator(&self,n:&CheckedExpr,op:Op,item:LocalId,acc:Option<LocalId>,args:&[CheckedExpr])->String{
+    pub(super) fn iterator(&self,n:&CheckedExpr,op:Op,item:LocalId,acc:Option<LocalId>,args:&[CheckedExpr],seed:Option<String>)->String{
         use Op::*;
-        if let Some(streamed)=self.streamed(n,op,item,acc,args){return streamed}
+        if let Some(streamed)=self.streamed(n,op,item,acc,args,seed.clone()){return streamed}
         let borrow_item=self.borrow_item(&args[0]);
         let scoped=self.item_scope(item,borrow_item);let body_cx=scoped.as_ref().unwrap_or(self);
         let iter=if borrow_item{"iter()"}else if owned_seq(&args[0].ty){"iter().cloned()"}else{"iter().copied()"};
@@ -941,6 +959,7 @@ impl Emit<'_>{
             Fold=>{
                 let id=acc.expect("checked fold accumulator");let a=local(id);
                 let body=&args[2];
+                if self.moves.is_some(){body_cx.note_copies(body,id)}
                 let val=if self.moves.is_some(){body_cx.consumed(body,id)}
                 else if let Some(optimized)=body_cx.optimized_text_state(body,id){optimized}
                 else if let Some(optimized)=body_cx.optimized_vec_push_state(body,id,&n.ty){optimized}
@@ -952,7 +971,7 @@ impl Emit<'_>{
                         if is_local(&pa[0],id){body_cx.update(body,pa,Some(id))}else{body_cx.expr(body,false)}
                     }else{body_cx.expr(body,false)}
                 }else{body_cx.expr(body,false)};
-                format!("{arr}.fold({},|{a},{x}|{val})",self.expr(&args[1],false))
+                format!("{arr}.fold({},|{a},{x}|{val})",seed.unwrap_or_else(||self.expr(&args[1],false)))
             }
             Keep=>{
                 // Refinement D: a computed list is consumed, so kept items move
