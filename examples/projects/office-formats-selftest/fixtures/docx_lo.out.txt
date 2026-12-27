@@ -1,0 +1,10 @@
+Normal|alpha "q" tab €5|table|€5 it's x  y	नमस्ते "q" नमस्ते é&< "q"	नमस्ते "q" é&< é&< it's|table|tab é&< it's	x  y tab €5	tab "q" alpha tab|Normal||Normal||Normal|alpha €5 it's x  y it's é&<|Heading3|x  y नमस्ते|Normal|é&< é&< it's tab
+alpha "q" tab €5
+€5 it's x  y	नमस्ते "q" नमस्ते é&< "q"	नमस्ते "q" é&< é&< it's
+tab é&< it's	x  y tab €5	tab "q" alpha tab
+
+
+alpha €5 it's x  y it's é&<
+x  y नमस्ते
+é&< é&< it's tab
+T 0 & é|Asha

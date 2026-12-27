@@ -1,0 +1,13 @@
+module zlib
+#: zlib streams (RFC 1950): DEFLATE with a two-byte header and an Adler-32 checksum.
+import b pkg/bytes/bytes.s20
+import t pkg/bytes/bits.s20
+import d pkg/deflate/deflate.s20
+#: decompress a whole zlib stream; the checksum is verified
+export read [i64] -> res [i64]
+#: zlib stream that stores v uncompressed
+export build [i64] -> [i64]
+check v want = if == t.adler32 v want res.ok v res.err error.invalid_text
+head v = and and >= len v 6 == % at v 0 16 8 and == % b.be v 0 2 31 0 == t.field at v 1 5 1 0
+read v = if self.head v res.match d.inflate v 2 self.check it b.be v - len v 4 4 res.err it res.err error.invalid_text
+build v = vec.concat [120 1] vec.concat d.store v b.put_be t.adler32 v 4

@@ -1,0 +1,9 @@
+module app
+# Archive and office packages: input is a file as hex text; the first argument
+# picks the reader, the second is an entry, sheet, table or page. "pdf" with a
+# title writes a PDF from plain text.
+import b pkg/bytes/bytes.s20
+import z src/archives.s20
+import o src/office.s20
+hex t = res.match b.from_hex t it []
+main args input = if text.eq at args 0 "pdf" o.write at args 1 input if any ["zip" "zipr" "gz" "tar" "tarr" "newzip" "newtar" "newgz"] text.eq at args 0 it z.run at args 0 at args 1 self.hex input o.run at args 0 at args 1 self.hex input

@@ -1,0 +1,51 @@
+module tar
+#: TAR archives: ustar, with GNU and pax long names on reading. Header checksums are verified.
+import b pkg/bytes/bytes.s20
+import u pkg/uni/uni.s20
+import x pkg/strx/strx.s20
+import a pkg/ascii/ascii.s20
+#: names of files and folders in order; folders end with "/"
+export names [i64] -> res [text]
+#: bytes of the file called NAME; error index if there is none
+export read [i64] text -> res [i64]
+#: archive with one more file (mode 644, date 1970); start from []; name up to 100 bytes; error if over 64 KiB
+export add [i64] text [i64] -> res [i64]
+last v = at v - len v 1
+field d i n = res.match vec.slice d i n opt.match vec.find_index it == it 0 b.cut d i it it []
+oct_ v = if any v and != it 32 or < it 48 > it 55 -1 fold keep v != it 32 0 + * acc 8 - it 48
+size d i = self.oct_ self.field d + i 124 12
+sum_ d i = - fold b.cut d i 512 256 + acc it fold b.cut d + i 148 8 0 + acc it
+okay d i = and and <= + i 512 len d == self.sum_ d i self.oct_ self.field d + i 148 8 >= self.size d i 0
+ended d i = or >= i len d and > + i 512 len d all b.cut d i 512 == it 0
+is_end d i = or self.ended d i == at d i 0
+next d i = if and self.okay d i <= + + i 512 self.size d i len d min len d + + i 512 * 512 / + self.size d i 511 512 -1
+heads d = loop.while 200 [0] and >= self.last acc 0 not self.is_end d self.last acc vec.push acc self.next d self.last acc
+dir d = self.dir_of self.heads d
+dir_of v = if < self.last v 0 res.err error.invalid_text res.ok res.match vec.slice v 0 - len v 1 it []
+kind d i = at d + i 156
+data d i = b.cut d + i 512 self.size d i
+prefix d i = if and b.is_at d + i 257 [117 115 116 97 114 0] > at d + i 345 0 vec.concat self.field d + i 345 155 [47] []
+plain d i = u.dec vec.concat self.prefix d i self.field d i 100
+slash s d i = if and == self.kind d i 53 not text.ends s "/" text.concat s "/" s
+# a long name comes from the header before: type L (GNU) or x (pax)
+pax s old = if text.contains s " path=" at text.split at text.split s " path=" 1 "\n" 0 old
+long d p old = if == self.kind d p 76 u.dec keep self.data d p != it 0 if == self.kind d p 120 self.pax u.dec self.data d p old old
+name d v k = self.slash if == k 0 self.plain d at v k self.long d at v - k 1 self.plain d at v k d at v k
+shown d v = keep vec.range 0 len v self.is_entry self.kind d at v it
+is_entry k = or == k 0 or == k 48 == k 53
+names d = res.match self.dir d self.named d it res.err it
+named d v = res.ok map self.shown d v self.name d v it
+pick d v n = opt.match vec.find self.shown d v text.eq self.name d v it n res.ok self.data d at v it res.err error.index
+read d n = res.match self.dir d self.pick d it n res.err it
+octal n k = map vec.range 0 k + 48 % / n self.p8 - - k 1 it 8
+p8 k = fold vec.range 0 k 1 * acc 8
+pad v n = vec.concat v b.zeros max 0 - n len v
+asc s = map text.split s "" a.ord it
+fields n v = vec.concat vec.concat vec.concat self.pad n 100 self.asc "0000644" vec.concat [0] self.asc "0000000" vec.concat vec.concat [0] self.asc "0000000" vec.concat vec.concat [0] self.octal len v 11 vec.concat [0] vec.concat self.octal 0 11 [0]
+rest n = vec.concat [48] vec.concat b.zeros 100 vec.concat [117 115 116 97 114 0 48 48] b.zeros 247
+sealed h t = vec.concat h vec.concat vec.concat self.octal + 256 + fold h 0 + acc it fold t 0 + acc it 6 [0 32] t
+entry n v = vec.concat self.sealed self.fields n v self.rest n self.pad v * 512 / + len v 511 512
+glue old n v = if > + len old + 2048 len v 65536 res.err error.overflow res.ok vec.concat vec.concat old self.entry n v b.zeros 1024
+end d = self.last self.heads d
+grow d n v x = if any v text.eq it n res.err error.invalid_text self.glue b.cut d 0 self.end d u.enc n x
+add d n x = if or text.eq n "" > text.bytes n 100 res.err error.invalid_text res.match self.names d self.grow d n it x res.err it

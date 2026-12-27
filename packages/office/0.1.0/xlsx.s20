@@ -1,0 +1,44 @@
+module xlsx
+#: XLSX: sheet names and stored cell values as text. Formulas show their last result; dates stay serial numbers.
+import x pkg/markup/xml.s20
+import a pkg/ascii/ascii.s20
+import c pkg/cut/cut.s20
+import r pkg/strx/strx.s20
+import p pkg/office/part.s20
+#: sheet names in order
+export sheets [i64] -> res [text]
+#: [ref value ...] of the filled cells of a sheet, e.g. ["A1" "Total" "B1" "42"]
+export cells [i64] text -> res [text]
+#: one text per filled row of a sheet, cells split by tabs, gaps kept, empty rows left out
+export rows [i64] text -> res [text]
+#: zero-based column of a reference: 0 for "A7", 27 for "AB2"
+export col text -> i64
+book = "xl/workbook.xml"
+tags s q = keep x.pieces s text.eq p.name it q
+sheets d = res.match p.load d self.book res.ok map self.tags it "sheet" p.attr it "name" res.err it
+find_ d v n = opt.match vec.find v text.eq p.attr it "name" n p.target d self.book p.attr it "r:id" res.err error.index
+path d n = res.match p.load d self.book self.find_ d self.tags it "sheet" n res.err it
+sheet d n = res.match self.path d n p.load d it res.err it
+# shared strings: 0 end of string, 1 and 2 around phonetic hints
+smark q s = if text.eq q "t" if p.shut s "" p.body s if text.eq q "/si" "﷐" if text.eq q "si" if p.shut s "﷐" "" if text.eq q "rPh" "﷑" if text.eq q "/rPh" "﷒" ""
+strings s = text.split p.without text.join map x.pieces s self.smark p.name it it "" "﷑" "﷒" "﷐"
+shared d = res.match p.load d "xl/sharedStrings.xml" self.strings it []
+# cells: 0 starts a cell, 1 ends its reference and its type
+cmark q s = if text.eq q "c" text.join ["﷐" p.attr s "r" "﷑" p.attr s "t" "﷑"] "" if and or text.eq q "v" text.eq q "t" not p.shut s p.body s ""
+number s = res.match text.parse_i64 s it -1
+pick v i = if and >= i 0 < i len v at v i ""
+value v t s = if text.eq t "s" self.pick v self.number s if text.eq t "b" if text.eq s "1" "TRUE" "FALSE" s
+full s = not text.ends s "﷑"
+cell v f = [at f 0 self.value v at f 1 at f 2]
+raw s = keep text.split text.join map x.pieces s self.cmark p.name it it "" "﷐" and not text.eq it "" self.full it
+good f = and == len f 3 and > self.row at f 0 0 < self.col at f 0 16384
+list v ss = if any v not self.good text.split it "﷑" res.err error.invalid_text if == len v 0 res.ok [] res.ok text.split text.join map v text.join self.cell ss text.split it "﷑" "﷗" "﷗" "﷗"
+cells d n = res.match self.sheet d n self.list self.raw it self.shared d res.err it
+upper_ s = keep map text.split s "" a.ord it and >= it 65 <= it 90
+col s = if > text.len s 11 -1 - fold self.upper_ s 0 + * acc 26 - it 64 1
+row s = res.match text.parse_i64 text.join keep text.split s "" a.is_digit it "" it 0
+clean s = r.replace r.replace s "\t" " " "\n" " "
+gap v i = if or == i 0 != self.row at v * 2 i self.row at v * 2 - i 1 text.concat "﷐" r.repeat "\t" self.col at v * 2 i r.repeat "\t" - self.col at v * 2 i self.col at v * 2 - i 1
+grid v = text.join map vec.range 0 / len v 2 text.concat self.gap v it self.clean at v + 1 * 2 it ""
+rest v = res.match vec.slice v 1 - len v 1 it []
+rows d n = res.match self.cells d n res.ok self.rest text.split self.grid it "﷐" res.err it

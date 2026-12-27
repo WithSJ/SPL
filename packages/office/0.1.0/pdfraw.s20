@@ -1,0 +1,140 @@
+module pdfraw
+#: Internal to pdf: objects, dictionaries, streams and strings. File bytes are held as text, one character each, so nothing is lost.
+import b pkg/bytes/bytes.s20
+import f pkg/deflate/deflate.s20
+import u pkg/uni/uni.s20
+import a pkg/ascii/ascii.s20
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+record O num i64 body text data text
+#: one object: number, dictionary text, stream text
+export record O
+record N next i64 val i64
+#: all objects of the file text, newest first, object streams unpacked
+export objects text -> [O]
+#: dictionary text of object n, "" if absent
+export body [O] i64 -> text
+#: decoded stream of object n
+export stream [O] i64 -> res [i64]
+#: text that follows /KEY in a dictionary, "" if absent
+export val text text -> text
+#: integer at the start of a value, -1 if there is none
+export first_int text -> i64
+#: object number of a reference "12 0 R", -1 if it is none
+export ref text -> i64
+#: object numbers of one reference or of an array of them
+export refs text -> [i64]
+#: value text with a reference replaced by the object it names
+export deref [O] text -> text
+#: true if the object says /Type /NAME
+export is_type text text -> bool
+#: index just after the literal string that starts at i
+export lit_end [i64] i64 -> i64
+#: bytes of the literal string from index i to z
+export lit [i64] i64 i64 -> [i64]
+#: bytes of the hex string from index i to z
+export hex [i64] i64 i64 -> [i64]
+#: text of a document string value (UTF-16, UTF-8 or Latin)
+export string text -> text
+#: text of UTF-16BE bytes
+export utf16 [i64] -> text
+#: character of a Windows-1252 byte
+export win i64 -> text
+#: object numbers of the pages in order
+export pages [O] -> [i64]
+#: value text of KEY of page object n, or of the nearest parent that has it
+export inherit [O] i64 text -> text
+#: file bytes as one character each
+export chars [i64] -> text
+kept n = or and >= n 32 <= n 126 or == n 9 or == n 10 == n 13
+table = map vec.range 0 256 if self.kept it a.chr it u.text [+ 10240 it]
+chars v = self.chars_ v self.table
+chars_ v t = text.join map v at t it ""
+back n = if >= n 10240 - n 10240 n
+raw s = map u.codes s self.back it
+# objects
+ws s = x.replace x.replace x.replace s "\r" " " "\n" " " "\t" " "
+toks s = keep text.split self.ws s " " not text.eq it ""
+int s = res.match text.parse_i64 s it -1
+from_end v k = if < len v k "" at v - len v k
+num_of prev = self.int self.from_end self.toks c.sub prev - text.len prev 40 40 2
+eol s = if text.starts s "\r\n" c.drop s 2 if text.starts s "\n" c.drop s 1 s
+make n s = if text.contains c.before s "endobj" "stream" O.new n c.before s "stream" self.eol c.before c.after s "stream" "endstream" O.new n c.before s "endobj" ""
+plain v = map vec.range 0 - len v 1 self.make self.num_of at v - - len v 2 it at v - - len v 1 it
+objects s = self.unpacked self.plain text.split s " obj"
+unpacked v = vec.concat v fold keep v self.is_type O.body it "ObjStm" [] vec.concat acc self.packed it
+packed o = res.match self.decode o self.inner self.chars it self.int self.word self.val O.body o "First" self.int self.word self.val O.body o "N" []
+inner s first n = if or < first 0 or < n 1 > n 30000 [] self.inner2 c.drop s first self.toks c.sub s 0 first n
+inner2 s h n = if < len h * 2 n [] map vec.range 0 n O.new self.int at h * 2 it self.part s self.int at h + 1 * 2 it if == it - n 1 text.len s self.int at h + 3 * 2 it ""
+part s i z = c.sub s i - z i
+body v n = opt.match vec.find v == O.num it n O.body it ""
+stream v n = opt.match vec.find v == O.num it n self.decode it res.err error.index
+# dictionaries
+delim s = or text.eq s "" text.contains " /[](<>\r\n\t" s
+val s k = self.val_ text.split s text.concat "/" k
+val_ v = opt.match vec.find vec.range 1 len v self.delim c.sub at v it 0 1 text.trim_ascii at v it ""
+word s = c.before c.before c.before c.before self.ws s " " "/" ">" "]"
+first_int s = self.int self.word s
+ref s = self.ref_ self.toks c.before c.before c.sub s 0 40 "/" ">"
+ref_ v = if < len v 3 -1 if text.starts at v 2 "R" self.int at v 0 -1
+refs s = if text.starts s "[" self.many self.toks x.replace c.before c.drop s 1 "]" "R" " R " keep [self.ref s] >= it 0
+many v = map keep vec.range 2 len v text.eq at v it "R" self.int at v - it 2
+deref v s = if < self.ref s 0 s self.body v self.ref s
+is_type s q = self.type_ text.split x.replace self.ws s "/Type /" "/Type/" text.concat "/Type/" q
+type_ v = any vec.range 1 len v self.delim c.sub at v it 0 1
+# streams
+decode o = self.filter self.val O.body o "Filter" O.data o
+names s = if text.starts s "[" c.before s "]" if text.starts s "/" text.concat "/" self.word c.drop s 1 ""
+has s p q = any keep text.split self.ws s "/" not text.eq it "" or text.eq c.before text.trim_ascii it " " p text.eq c.before text.trim_ascii it " " q
+known q = any ["FlateDecode" "Fl" "ASCII85Decode" "A85" "ASCIIHexDecode" "AHx"] text.eq it q
+odd s = any keep text.split x.replace self.ws s "[" " " "/" not text.is_blank_ascii it not self.known c.before text.trim_ascii it " "
+filter s t = self.filt self.names s t
+ascii s t = if self.has s "ASCII85Decode" "A85" self.a85 x.replace c.before self.squeeze t "~>" "z" "!!!!!" if self.has s "ASCIIHexDecode" "AHx" self.hexs self.raw c.before t ">" self.raw t
+filt s t = if self.odd s res.err error.invalid_text self.flate self.has s "FlateDecode" "Fl" self.ascii s t
+flate z v = if z if < len v 3 res.err error.invalid_text f.inflate v 2 res.ok v
+squeeze t = text.join self.toks t ""
+a85 t = self.a85v map u.codes t self.modp - it 33 85
+modp n m = % + % n m m m
+a85v v = map vec.range 0 - len v / + len v 4 5 self.a85b v / it 4 % it 4
+dig v i = if < i len v at v i 84
+group v g = fold vec.range 0 5 0 + * acc 85 self.dig v + * 5 g it
+p256 k = if == k 0 16777216 if == k 1 65536 if == k 2 256 1
+a85b v g k = % / self.group v g self.p256 k 256
+# strings
+lit_step v p = if == at v N.next p 92 N.new + N.next p 2 N.val p if == at v N.next p 40 N.new + N.next p 1 + N.val p 1 if == at v N.next p 41 N.new + N.next p 1 - N.val p 1 N.new + N.next p 1 N.val p
+lit_end v i = min len v N.next loop.while 65536 N.new + i 1 1 and < N.next acc len v > N.val acc 0 self.lit_step v acc
+oct_at v i = if < i len v and >= at v i 48 <= at v i 55 false
+octn v i = if self.oct_at v + i 1 if self.oct_at v + i 2 3 2 1
+octal v i n = N.new + i n % fold vec.range i + i n 0 + * acc 8 - at v it 48 256
+plain_esc n = if == n 110 10 if == n 114 13 if == n 116 9 if == n 98 8 if == n 102 12 n
+esc v i = if >= i len v N.new i -1 if self.oct_at v i self.octal v i self.octn v i if == at v i 13 N.new + i if self.nl v + i 1 2 1 -1 if == at v i 10 N.new + i 1 -1 N.new + i 1 self.plain_esc at v i
+nl v i = if < i len v == at v i 10 false
+piece v i = if == at v i 92 self.esc v + i 1 N.new + i 1 at v i
+last v = N.next at v - len v 1
+lit v i z = map keep loop.while 65536 [N.new + i 1 -1] < self.last acc - z 1 vec.push acc self.piece v self.last acc >= N.val it 0 N.val it
+hexv n = if and >= n 48 <= n 57 - n 48 if and >= n 97 <= n 102 - n 87 if and >= n 65 <= n 70 - n 55 -1
+hexs v = self.hex2 keep map v self.hexv it >= it 0
+hex2 v = map vec.range 0 / + len v 1 2 + * 16 at v * 2 it if < + 1 * 2 it len v at v + 1 * 2 it 0
+hex v i z = self.hexs b.cut v i - z i
+hi n = and >= n 55296 <= n 56319
+lo n = and >= n 56320 <= n 57343
+unit v i = b.be v * 2 i 2
+utf16 v = u.text map keep vec.range 0 / len v 2 not and > it 0 and self.lo self.unit v it self.hi self.unit v - it 1 self.pair v it / len v 2
+pair v i n = if and self.hi self.unit v i < + i 1 n if self.lo self.unit v + i 1 + 65536 + * 1024 - self.unit v i 55296 - self.unit v + i 1 56320 65533 self.unit v i
+high = ["€" "�" "‚" "ƒ" "„" "…" "†" "‡" "ˆ" "‰" "Š" "‹" "Œ" "�" "Ž" "�" "�" "‘" "’" "“" "”" "•" "–" "—" "˜" "™" "š" "›" "œ" "�" "ž" "Ÿ"]
+win n = if and >= n 128 < n 160 at self.high - n 128 u.text [n]
+bytes_ v = if == len v 0 [] if == at v 0 40 self.lit v 0 self.lit_end v 0 if == at v 0 60 self.hexs v []
+string s = self.str self.bytes_ self.raw self.token s
+token s = if text.starts s "(" s if text.starts s "<" c.before s ">" ""
+str v = if b.is_at v 0 [254 255] self.utf16 b.cut v 2 len v if b.is_at v 0 [239 187 191] u.dec b.cut v 3 len v text.join map v self.win it ""
+# page tree: element 0 counts the levels, so a damaged tree cannot loop
+node s = and not text.eq self.val s "Kids" "" not self.is_type s "Page"
+grow v n = if self.node self.body v n self.refs self.val self.body v n "Kids" [n]
+deeper v p = and and < at p 0 40 < len p 4000 any p self.node self.body v it
+level v p = fold self.tail p [+ at p 0 1] vec.concat acc self.grow v it
+tail p = res.match vec.slice p 1 - len p 1 it []
+tree v root = keep self.tail loop.while 50 [0 root] self.deeper v acc self.level v acc self.is_type self.body v it "Page"
+pages v = opt.match vec.find v self.is_type O.body it "Catalog" self.tree v self.ref self.val O.body it "Pages" []
+end_ p = at p - len p 1
+climb v n k = self.end_ loop.while 50 [n] and < len acc 40 text.eq self.val self.body v self.end_ acc k "" vec.push acc self.ref self.val self.body v self.end_ acc "Parent"
+inherit v n k = self.val self.body v self.climb v n k k
