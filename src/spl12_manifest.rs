@@ -270,6 +270,9 @@ impl Metadata {
             "entry" => self.entry.is_some(),
             "output" => self.output.is_some(),
             HEADER => return fail(line, format!("duplicate '{HEADER}' header")),
+            // A stray `end` (often written after a manifest with no tests)
+            // closes nothing and changes nothing, so it is accepted.
+            "end" if rest.is_empty() => return Ok(()),
             "input" | "arg" | "stdout" | "stderr" | "exit" | "end" => {
                 return fail(line, format!("'{key}' is only allowed inside a test"));
             }
@@ -872,7 +875,8 @@ mod tests {
         assert_error(with_meta("test a\nend\n"), 6, "missing required 'stdout'");
         assert_error(with_meta("test a\nstdout o\n\n"), 5, "missing its 'end'");
         assert_error(with_meta("test a\nstdout o\nend x\n"), 7, "takes no value");
-        assert_error(with_meta("end\n"), 5, "only allowed inside a test");
+        assert!(with_meta("end\n").unwrap().cases.is_empty());
+        assert_error(with_meta("end x\n"), 5, "only allowed inside a test");
         assert_error(with_meta("arg x\n"), 5, "only allowed inside a test");
         for field in ["input i", "stdout o", "stderr e", "exit 0"] {
             let body = format!("test a\n{field}\n{field}\n");

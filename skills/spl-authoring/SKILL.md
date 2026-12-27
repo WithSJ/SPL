@@ -2,11 +2,26 @@
 name: spl-authoring
 description: Write, check, port and test SPL programs/projects; use for SPL, not unrelated Rust/Python.
 ---
-# SPL compact authoring candidate R2
-v0.2.2 distribution, canonical spl20 (.s20) recommended; spl21/.s21 compact and spl22/.s22 dict experimental, explicit only. CLI: spl --refine --dialect spl20 check|deps|expand|compile ENTRY.s20 [-o OUT.rs|OUT.exe]; project manifest selects dialect. Bare --version = historic spl0; explicit dialect --version or project --version. Check/deps/expand no rustc; native compile/build/test require local Rust edition2024 + matching GNU target/linker (Windows/Linux x64 tested).
-From trusted project root: first module NAME; before definitions import a path.s20, record P x i64 label text, export record P, export f T T -> T. import h src/helper.s20 in src/main.s20, NOT import h helper.s20 unless at root; all paths CWD-relative, never source/manifest parent. Definition: f = EXPR (zero params), f x y = EXPR; main = EXPR or main args = EXPR or main args input = EXPR. Typed boundary: export f i64 i64 -> i64 then f x y = + x y. One definition/line; # comments outside strings. Fixed-arity prefix: e.g. + * 2 3 4 =10 (operator then whole operand), a.f x y; no infix, precedence, comma or grouping parens. Bare param shadows local func; self.f private/forward current module; a.f exported only. No recursion/cycles/duplicate modules/functions/aliases/imports/params. it/acc reserved; monomorphic inference; explicit exported types seed constraints; unresolved type error.
-TYPES: signed i64, bool true/false, immutable UTF8 text, finite f64. [T] flat homogeneous i64/bool/text/f64/nominal record; {i64 bool ...} tuple 2..8 scalar fields; nominal P/alias.P, export record P for public API. Record 1..8 i64/bool/text fields only; P.new fieldvals, P.x p, P.with_x p val (immutable). Imported record opaque; use public functions. opt T/res T payload i64/bool/text/f64/nominal record or one flat [T], closed error. No nested vectors/tags, recursive types, aggregate record fields. Borrowed text/records immutable, owned escape.
-EXPR: decimal signed i64; quoted Unicode text escapes \\,\",\n,\r,\t only; # allowed in text, raw newline/control invalid. [e ...] vector, [] inferred; {e ...} tuple; get tuple literal_index. Eager once left-to-right except lazy branches/binders; no coercion. Binary + - * / % min max < <= > >= == != and or; unary not; if cond yes no lazy; and/or short-circuit. Checked i64 arithmetic, overflow/zero trap, divide truncates toward zero. ==/!= i64/bool only.
-LIMITS: module128KiB/total1MiB, modules32, funcs/records128, params16, depth48, token64 chars, text literal decoded4096B; vector literal4096, growth/range/split65536. Reserved opt/res/error/try/text/vec/loop/self/float; no arbitrary IO/net/process/FFI/concurrency or global sandbox/quota.
-Slash-separated names are alternatives, not literal operators. Load only needed refs: references/host-project.md for CLI/manifests/path safety; sequence-control.md vectors/fold/loop; errors.md opt/res/try; text.md text; float.md f64; stdlib.md reuse; dict22.md explicit spl22; spl21.md explicit spl21; spl23.md explicit spl23 (let, floats, bits, binary files, text codes, generics, function arguments, recursion, limits); full language in SPL.md. Copyable examples in host-project.md (typed 2-module + manifest) and float.md (nested res.match finite mean). For exact fallback open only matching lines of references/SPL_AI_REFERENCE.md: CORE 8-15; SEQ/CONTROL/ADT 63-71; TEXT/HOST/PROJECT 72-80; FLOAT 84-89; precision 90-99; examples 100-166; stdlib/V21 167-183; dict22 19-60. Or released SPEC_SPL*.md. Do not invent syntax.
-Build pure typed modules, one root main (cannot export). Run check/deps then project check/test/build with exact fixtures/stdout/stderr/status; verify native run; test empty/invalid/overflow/limits. Never overwrite existing artifacts or auto-migrate dialect. If tools absent report unverified. Assets root-project, dict-project optional fresh scratch starters.
+# SPL authoring
+
+Read `SPL.md` at the repository root, whole, before writing code. It is the
+complete SPL23 language in one page (about 2,000 tokens): syntax, types,
+records, let, floats, lists, sort, dictionaries, text, output, files,
+project manifest and limits. For a new program it is all you need.
+
+Write SPL23 (`.s23`, `dialect spl23`). Call local functions by bare name; use
+`self.f` only when a parameter has the same name. Names in SPL.md section 2
+are reserved.
+
+Open more only when the task needs it:
+- a package: `spm index`, then `spm doc NAME` or `spm doc NAME.FN` (only the
+  lines you need; see SPM.md);
+- exact rules for one feature: the matching section of `SPEC_SPL23.md`;
+- older dialects (spl0 to spl22, `.s20`, `.s21`, `.s22`): `references/`
+  and `SPEC_SPL*.md`, only when you edit such a file.
+
+Workflow: `spl --dialect spl23 check app.s23` (fast, no Rust), then
+`spl run app.s23` (no Rust needed) or `spl --refine project test` with exact
+fixtures for stdout, stderr and exit. Test empty, invalid and edge inputs.
+Never overwrite existing build outputs. Do not invent syntax: if SPL.md does
+not show it, check SPEC_SPL23.md before using it.
