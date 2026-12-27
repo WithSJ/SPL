@@ -31,7 +31,7 @@ Then import as usual: `import v pkg/vec3/vec3.s20`.
 | `spm info NAME [VERSION]` | Manifest, requirements, the import path and every `import`/`export` line: the whole API in a few tokens. |
 | `spm add NAME [VERSION]` | Appends `require NAME VERSION` to `spl.deps` (newest version if omitted). |
 | `spm install` | Resolves exact versions, copies files into `pkg/NAME/`, removes packages no longer required, writes `spl.lock`. |
-| `spm verify` | Checks that `spl.lock` covers `spl.deps` and that every locked file is present and unchanged. |
+| `spm verify` | Checks that `spl.lock` covers `spl.deps`, lists every file and requirement of its packages, and that every locked file is present and unchanged. |
 | `spm list` | Installed packages from `spl.lock`. |
 
 `--registry DIR` (first argument) overrides `registry DIR` in `spl.deps`, which

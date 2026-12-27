@@ -9,9 +9,9 @@ file pkg/vec3/vec3.s20 fa3e2310d409bbeedf44bd7cd3247353092f83d34c15c3f12244c84b4
 package ppm 0.1.0
 file pkg/ppm/spl.package a7a3371ac6b22e846ce0df3e3054a86ac71c38a41c618e13c3e986c8e802882f
 file pkg/ppm/ppm.s20 1b8c179551ea161e48727e45926748acc3bb75d3ccab42b94cdc1151ff2a509e
-package sort 0.1.0
-file pkg/sort/spl.package 1d7986bd154ca6114ac81c4e907093438d9e566f6890d1d1cd70a5cd284dbc2f
-file pkg/sort/sort.s20 ebd26fc87ab072fe21f598b0620ff81c779a91a13fd9530622b67230f4fa667c
+package sort 0.2.0
+file pkg/sort/spl.package de8e08b45593a3e95c477e6a34924f83b8cc64a7b0054e74e4535cb79c4b849d
+file pkg/sort/sort.s20 48a5688cbfa759595c14f612b07bbc6ab78ea556fca5b7d1116d1579fcd8b67e
 package rand 0.1.0
 file pkg/rand/spl.package 78f86f684265cf7280417088ecdeea36c5ff927683e6603eaf6506432a0e03e8
 file pkg/rand/rand.s20 1bdd9be6331437e8a24bf884acf23d0212a44185e83e48728de8c72fcd0f037c
@@ -21,6 +21,6 @@ file pkg/strx/strx.s20 4d0de014acf562c68d9d89611fd55d326b2ff9911412b8e0e42cd8bcb
 package json 0.1.0
 file pkg/json/spl.package c949c7fbb019d9bfd744ff44018f85ff6fec0105902541374464c7009432ea1c
 file pkg/json/json.s20 de69c20eb15c069b16406a731736db270b7d6772488f49854ca02e188a09facd
-package stats 0.1.0
-file pkg/stats/spl.package 8f54f570524e28c5bb8de2f4be625058c97b44a0d293a17f775aa8e8a374824d
+package stats 0.2.0
+file pkg/stats/spl.package 886c60094dd999aa0aec18eed9dd6de3bb1a3a3c4a67e488e8e2aa890f881e11
 file pkg/stats/stats.s20 7d05c2c0fb9e2dba07e4589bc5865a1491ffcd0f9c79c6226842b48e950a0ec5

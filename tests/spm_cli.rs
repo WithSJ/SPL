@@ -303,3 +303,119 @@ fn newest_version_fits_the_project_dialect() {
     let ran = spm(&dir, &["--registry", "reg", "add", "base"]);
     assert_eq!(ran, Ran::new(0, "added base 2.0.0; run spm install\n", ""));
 }
+
+/// An install that stopped half-way leaves some new files beside the old lock.
+#[test]
+fn an_interrupted_install_can_be_repeated() {
+    let dir = fresh_dir("spm-resume");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.0.0\n");
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.1.0\n");
+    fs::copy(dir.join("reg/base/1.1.0/base.s20"), dir.join("pkg/base/base.s20")).unwrap();
+    assert_eq!(
+        spm(&dir, &["install"]),
+        Ran::new(0, "base 1.1.0\ninstalled 1 packages, 1 files changed\n", "")
+    );
+    assert_eq!(spm(&dir, &["verify"]).status, Some(0));
+    let names: Vec<_> = fs::read_dir(dir.join("pkg/base")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 2, "no temporary files: {names:?}");
+}
+
+#[test]
+fn a_lost_lock_is_rebuilt_and_a_cut_lock_is_noticed() {
+    let dir = fresh_dir("spm-lock");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire top 0.1.0\n");
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    let lock = fs::read_to_string(dir.join("spl.lock")).unwrap();
+
+    fs::remove_file(dir.join("spl.lock")).unwrap();
+    let ran = spm(&dir, &["install"]);
+    assert_eq!(ran.status, Some(0), "{ran:?}");
+    assert!(ran.stdout.contains("now managed: pkg/base/base.s20 (it was already there, unchanged)\n"), "{ran:?}");
+    assert_eq!(fs::read_to_string(dir.join("spl.lock")).unwrap(), lock);
+
+    // Every way to lose whole lines or a whole package is an error.
+    let lines: Vec<&str> = lock.lines().collect();
+    let without = |gone: &dyn Fn(&str) -> bool| lines.iter().filter(|l| !gone(l)).map(|l| format!("{l}\n")).collect::<String>();
+    for (cut, message) in [
+        (without(&|l| l.starts_with("file pkg/top/top.s20")), "pkg/top/top.s20"),
+        (without(&|l| l.starts_with("file pkg/base/spl.package")), "pkg/base/spl.package"),
+        (without(&|l| l.contains("base")), "base 1.0.0, which top requires"),
+    ] {
+        fs::write(dir.join("spl.lock"), &cut).unwrap();
+        let ran = spm(&dir, &["verify"]);
+        assert_eq!(ran, Ran::new(1, "", &format!("spm: spl.lock does not lock {message}; run spm install\n")));
+        assert_eq!(spm(&dir, &["install"]).status, Some(0));
+        assert_eq!(fs::read_to_string(dir.join("spl.lock")).unwrap(), lock);
+    }
+}
+
+/// spm never writes a file that it would refuse to read again.
+#[test]
+fn oversized_project_files_are_not_written() {
+    let dir = fresh_dir("spm-size");
+    registry(&dir);
+    let deps = format!("spm-deps 1\nregistry reg\n# {}\n", "x".repeat(256 * 1024 - 40));
+    write(&dir.join("spl.deps"), &deps);
+    let ran = spm(&dir, &["add", "base", "1.0.0"]);
+    assert_eq!(ran, Ran::new(1, "", "spm: `spl.deps` would be larger than 262144 bytes\n"));
+    assert_eq!(fs::read_to_string(dir.join("spl.deps")).unwrap(), deps);
+}
+
+/// Files are replaced through a new temporary file: nobody else's file is used
+/// for it, and the permissions stay.
+#[test]
+fn replacing_a_file_touches_nothing_else() {
+    let dir = fresh_dir("spm-replace");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\n");
+    write(&dir.join("spl.deps.spm-tmp"), "mine\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir.join("spl.deps"), fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    assert_eq!(spm(&dir, &["add", "base", "1.0.0"]).status, Some(0));
+    assert_eq!(fs::read_to_string(dir.join("spl.deps.spm-tmp")).unwrap(), "mine\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(dir.join("spl.deps")).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    // Where case is ignored, a directory with another spelling breaks imports.
+    fs::create_dir_all(dir.join("pkg/Base")).unwrap();
+    let ran = spm(&dir, &["install"]);
+    if dir.join("pkg/base").exists() && ran.status != Some(0) {
+        assert_eq!(ran, Ran::new(1, "", &format!("spm: `{}` is named `Base`; rename it\n", Path::new("pkg").join("base").display())));
+    } else {
+        assert!(!cfg!(windows), "{ran:?}");
+    }
+    assert_eq!(fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".spm-")).count(), 1);
+}
+
+/// A linked package directory would let install write outside the project.
+#[test]
+fn linked_package_directories_are_refused() {
+    let dir = fresh_dir("spm-link");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.0.0\n");
+    let outside = fresh_dir("spm-link-outside");
+    fs::create_dir(dir.join("pkg")).unwrap();
+    let link = dir.join("pkg/base");
+    #[cfg(windows)]
+    {
+        let made = Command::new("cmd.exe")
+            .args(["/d", "/c", "mklink", "/J"])
+            .args([&link, &outside].map(|p| p.to_string_lossy().replace('/', "\\")))
+            .output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    let ran = spm(&dir, &["install"]);
+    assert_eq!(ran.status, Some(1), "{ran:?}");
+    assert!(ran.stderr.contains("is a link"), "{ran:?}");
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}

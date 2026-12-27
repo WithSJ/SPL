@@ -1,6 +1,6 @@
 spl-package 1
 name sort
-version 0.1.0
+version 0.2.0
 dialect spl20
 summary sort and search [i64]: asc desc uniq rev is_asc insert rank
 file sort.s20
