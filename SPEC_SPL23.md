@@ -195,12 +195,12 @@ bright m = Img.with_px m map Img.px m min 255 + it 10
 
 ## Limits
 
-Defaults stay small. A project may raise four caps, never past the maxima:
+Defaults stay small. A project may raise four caps, never past the maxima (a lower value keeps the default):
 
 | Name | Default | Maximum | Covers |
 |---|---|---|---|
 | `data` | 1,048,576 | 67,108,864 (64 MiB) | bytes of `--input` and of output |
-| `list` | 65,536 | 16,777,216 | elements a list may grow to (`vec.range`, `vec.repeat`, `vec.push`, split, concat), and the largest `dict.empty` capacity |
+| `list` | 1,048,576 | 16,777,216 | elements a list may grow to (`vec.range`, `vec.repeat`, `vec.push`, split, concat), and the largest `dict.empty` capacity |
 | `loop` | 1,000,000 | 1,000,000,000 | `loop.while` fuel |
 | `depth` | 10,000 | 100,000 | nested calls of recursive functions |
 

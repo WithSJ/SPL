@@ -383,7 +383,7 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     }}
     let rust=if dict_enabled||refined{spl1d_emit::emit_project_moves(&checked,&project.source_map)}else if borrowed_calls_enabled{spl1d_emit::emit_project_borrowed_calls(&checked,&project.source_map)}else if fused_count_enabled{spl1d_emit::emit_project_fused_count(&checked,&project.source_map)}else if host_enabled{spl1d_emit::emit_project_host(&checked,&project.source_map)}else if borrowed_enabled{spl1d_emit::emit_project_borrowed(&checked,&project.source_map)}else if optimized_enabled{spl1d_emit::emit_project_optimized(&checked,&project.source_map)}else{spl1d_emit::emit_project(&checked,&project.source_map)};
     let rust=if crate::ai_view::enabled()&&(dict_enabled||refined){crate::ai_view::instrument(&rust,&checked,&project.display_names,&project.param_names)}else{rust};
-    let rust=limits.apply(rust);
+    let rust=if spl23{limits.apply(rust)}else{rust};
     let extension=if command=="expand"{"rs"}else{"exe"};
     let output=|out:&str|root.output(out,extension).map_err(Failure::Refused);
     let chosen=out.map(output).transpose()?;
@@ -487,6 +487,7 @@ fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
         manifest.entry
     };
     if !set.is_empty()&&!file.ends_with(".s23"){return Err(Failure::Refused("--limit requires dialect spl23".into()))}
+    if !file.ends_with(".s23"){limits=crate::spl23_limits::Limits::before_spl23()}
     for l in &set{limits.set(l).map_err(Failure::Refused)?}
     let (project,checked)=interpreted_entry(&root,&file)?;
     let extra=crate::interp::extra_stack(&checked,limits);

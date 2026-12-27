@@ -19,9 +19,9 @@ fn both(r:&Path,limits:&[&str],b:&str)->(common::Ran,common::Ran){
 }
 #[test]fn dictionaries_follow_the_list_limit(){
     let r=fresh_dir("in23-dict");put(&r,"in.txt","");
-    let prog="main args input = text.from_i64 dict.len fold vec.range 0 100000 dict.empty 100000 dict.set acc text.from_i64 it it";
+    let prog="main args input = text.from_i64 dict.len fold vec.range 0 1100000 dict.empty 1100000 dict.set acc text.from_i64 it it";
     let (n,_)=both(&r,&[],prog);assert_eq!(n.status,Some(101));assert!(n.stderr.contains("trap[limit]"),"{n:?}");
-    let (n,_)=both(&r,&["list=200000"],prog);assert_eq!(n.status,Some(0),"{n:?}");assert_eq!(n.stdout,"100000\n");
+    let (n,_)=both(&r,&["list=2000000"],prog);assert_eq!(n.status,Some(0),"{n:?}");assert_eq!(n.stdout,"1100000\n");
 }
 #[test]fn split_and_keep_of_big_input(){
     let r=fresh_dir("in23-split");
@@ -30,6 +30,6 @@ fn both(r:&Path,limits:&[&str],b:&str)->(common::Ran,common::Ran){
     text.push_str("bad line\n\n");
     put(&r,"in.txt",&text);
     let prog="ok f = == len f 3\nmain args input = let rows keep map keep text.split input \"\\n\" not text.eq it \"\" text.split it \",\" ok it text.join [text.from_i64 len rows at at rows 99999 1 text.join text.split \"a::b::c\" \"::\" \"-\"] \" \"";
-    let (n,_)=both(&r,&["list=1000000","data=4194304"],prog);
+    let (n,_)=both(&r,&["list=2000000","data=4194304"],prog);
     assert_eq!(n.status,Some(0),"{n:?}");assert_eq!(n.stdout,"100000 u4 a-b-c\n");
 }

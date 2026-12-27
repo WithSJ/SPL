@@ -347,6 +347,8 @@ struct Checker{
     float_ops:FloatMap,
     dict_ops:DictMap,
     elements:Vec<(Tid,Span)>,
+    /// Element types of empty `[]` literals, for a clearer message.
+    empty_seqs:Vec<Tid>,
     payloads:Vec<(Tid,Span)>,
     dict_values:Vec<(Tid,Span)>,
     /// SPL23 values shown as text by text.of and text.fmt.
@@ -382,6 +384,7 @@ impl Checker{
             ExprKind::Seq(xs)=>{
                 if xs.len()>4096{return Err(err(s,"array literal too large"))}
                 let t=self.types.fresh();self.require_element(t,s);
+                if xs.is_empty(){self.empty_seqs.push(t)}
                 let mut args=Vec::with_capacity(xs.len());
                 for x in xs{
                     let y=self.infer(x,env,next,calls)?;self.types.unify(y.ty,t,s)?;args.push(y)
@@ -918,7 +921,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
             return Err(err(&root,format!("invalid resolved dictionary operation '{name}'")))
         }
     }
-    let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),dict_ops:dict_ops.clone(),dict_values:Vec::new(),shown:Vec::new(),sort_keys:Vec::new(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),payloads:Vec::new()};
+    let mut c=Checker{types:Types::new(records,enable_vec,allow_vec_payload,allow_float),float_ops:float_ops.clone(),dict_ops:dict_ops.clone(),dict_values:Vec::new(),shown:Vec::new(),sort_keys:Vec::new(),sigs:Vec::new(),names:BTreeMap::new(),scalars:Vec::new(),projections:Vec::new(),record_ops:record_ops.clone(),adt_ops:adt_ops.clone(),text_ops:text_ops.clone(),vec_ops:vec_ops.clone(),control_ops:control_ops.clone(),elements:Vec::new(),empty_seqs:Vec::new(),payloads:Vec::new()};
     c.types.allow_float_vec=allow_float_vec;
     c.types.allow_dict=allow_dict;
     c.types.allow_nested=spl23;
@@ -1011,7 +1014,10 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     }
     c.resolve_projections()?;
     for (t,s) in &c.scalars{if c.types.scalar(*t).is_none(){return Err(err(s,"element/scalar type ambiguous or not scalar"))}}
-    for (t,s) in &c.elements{if !c.types.valid_element(*t){return Err(err(s,if allow_float_vec{"sequence element type ambiguous or not flat scalar/f64/text/nominal record"}else{"sequence element type ambiguous or not flat scalar/text/nominal record"}))}}
+    for (t,s) in &c.elements{if !c.types.valid_element(*t){
+        let empty=allow_float_vec&&c.empty_seqs.contains(t);
+        return Err(err(s,if empty{"sequence element type ambiguous or not flat scalar/f64/text/nominal record; nothing tells the type of this empty `[]`, so write `vec.repeat 0 0` for [i64] or `vec.repeat \"\" 0` for [text]"}else if allow_float_vec{"sequence element type ambiguous or not flat scalar/f64/text/nominal record"}else{"sequence element type ambiguous or not flat scalar/text/nominal record"}))
+    }}
     for (t,s) in &c.payloads{if c.types.payload(*t).is_none(){return Err(err(s,if allow_float{"ADT payload type ambiguous or not scalar/f64/nominal record/text/flat sequence"}else if allow_vec_payload{"ADT payload type ambiguous or not scalar/nominal record/text/flat sequence"}else if enable_text{"ADT payload type ambiguous or not scalar/nominal record/text"}else{"ADT payload type ambiguous or not scalar/nominal record"}))}}
     for (t,s) in &c.shown{if !matches!(c.types.resolved(*t),Some(Type::I64|Type::Bool|Type::Text|Type::F64)){return Err(err(s,"text.of and text.fmt show only i64, bool, text or f64"))}}
     for (t,s) in &c.sort_keys{if !matches!(c.types.resolved(*t),Some(Type::I64|Type::Bool|Type::Text|Type::F64)){return Err(err(s,"sort key must be i64, bool, text or f64"))}}

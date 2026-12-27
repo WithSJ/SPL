@@ -61,7 +61,7 @@ fn wrong_calls() {
     let ran = both(&dir, "main = gl.map \"int f(int i) { return i; }\" 1 []");
     assert_eq!(ran, Ran::new(101, "", "gl: the code must define float, vec2, vec3 or vec4 f(int i)\ntrap[gl] at app.s23:2:8\n"));
     assert_eq!(both(&dir, "main = gl.map \"float f(int i) { return 1.0; }\" -1 []"), Ran::new(101, "", "trap[domain] at app.s23:2:8\n"));
-    assert_eq!(both(&dir, "main = gl.map \"vec2 f(int i) { return vec2(1); }\" 32769 []"), Ran::new(101, "", "trap[limit] at app.s23:2:8\n"));
+    assert_eq!(both(&dir, "main = gl.map \"vec2 f(int i) { return vec2(1); }\" 524289 []"), Ran::new(101, "", "trap[limit] at app.s23:2:8\n"));
 }
 
 #[test]

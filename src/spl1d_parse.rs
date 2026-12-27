@@ -617,6 +617,10 @@ impl BodyParser<'_> {
                 let local = if self.fn_param(text).is_some() || is_qualified(text) { None } else { Some(text.strip_prefix("self.").unwrap_or(text)) };
                 let kinds = local.and_then(|name| self.fn_params.get(name)).cloned();
                 for i in 0..arity {
+                    // SPL23: name the operator whose operands run out (benchmark 3, 5).
+                    if self.allow_let && self.next >= self.def.body.len() {
+                        return fail(span, short_of(text, arity, i));
+                    }
                     if kinds.as_ref().is_some_and(|k| k.get(i).copied().flatten().is_some()) {
                         args.push(self.fn_ref()?);
                     } else {
@@ -658,6 +662,20 @@ impl BodyParser<'_> {
         }
         fail(open, unclosed)
     }
+}
+
+/// The message for `name`, which takes `arity` operands but has only `given`.
+fn short_of(name: &str, arity: usize, given: usize) -> String {
+    let shape = match name {
+        "fold" => " (LIST SEED BODY, as in `fold xs 0 + acc it`)",
+        "vec.fold_until" => " (LIST SEED STOP BODY)",
+        "loop.while" => " (FUEL SEED COND BODY)",
+        "map" | "keep" | "all" | "any" | "vec.find" | "vec.find_index" | "vec.sort_by" => " (LIST BODY)",
+        "if" => " (COND YES NO)",
+        "let" => " (NAME VALUE BODY)",
+        _ => "",
+    };
+    format!("`{name}` takes {arity} operands{shape}, but the definition ends after {given}")
 }
 
 fn check_projection(index: &Expr) -> Result<(), Diagnostic> {
