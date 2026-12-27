@@ -1,0 +1,12 @@
+name,note,kind,files,lines,bytes,o200k,cl100k,o200k_no_comments
+task,TASK.md (same for all),context,1,42,2705,795,791,
+SPL,reference solution,source,1,33,3261,1092,1094,1067
+SPL tuned,reference solution with tuned grid loop,source,1,37,3552,1177,1179,1107
+SPL (AI),fresh AI author from TASK.md and docs,source,1,29,3477,1121,1120,1120
+Python,reference solution,source,1,70,2661,898,892,898
+Python (AI),fresh AI author from TASK.md,source,1,111,3352,1066,1061,1064
+Rust,reference solution,source,1,96,3794,1288,1269,1288
+Rust (AI),fresh AI author from TASK.md,source,1,137,4497,1429,1423,1429
+SPL docs read by the AI author,SKILL.md and 8 references and SPEC_SPL23.md,context,10,278,23154,6381,6357,
+SPL minimal docs,SKILL.md and spl23 dict22 host-project refs,context,4,108,11296,2989,2973,
+SPL full AI reference,docs/SPL_AI_REFERENCE.md,context,1,539,45865,11538,11530,

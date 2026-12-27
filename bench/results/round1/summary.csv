@@ -1,0 +1,25 @@
+workload,lang,median_ms,min_ms,max_ms,median_cpu_ms,maxrss_kb,output_sha256,output_matches_python
+"startup (sample, N=1)",SPL,2.89,2.81,3.28,1.47,2320,bca9e4341a968c78,True
+"startup (sample, N=1)",SPL tuned,3.15,2.78,5.05,1.55,2316,bca9e4341a968c78,True
+"startup (sample, N=1)",SPL (AI),3.17,2.87,4.28,1.51,2320,bca9e4341a968c78,True
+"startup (sample, N=1)",Rust,3.39,3.1,5.13,1.55,2276,bca9e4341a968c78,True
+"startup (sample, N=1)",Rust (AI),3.09,2.76,3.37,1.26,2288,bca9e4341a968c78,True
+"startup (sample, N=1)",Python,27.42,23.31,36.15,25.43,11000,bca9e4341a968c78,True
+"startup (sample, N=1)",Python (AI),25.25,23.72,38.27,23.04,10900,bca9e4341a968c78,True
+ledger N=250,SPL,36.81,35.06,40.52,34.71,9652,037682dfbc98d8c1,True
+ledger N=250,SPL tuned,26.65,25.41,39.46,24.64,9588,037682dfbc98d8c1,True
+ledger N=250,SPL (AI),37.44,34.54,56.98,35.34,10936,037682dfbc98d8c1,True
+ledger N=250,Rust,9.55,9.17,10.21,7.83,3068,037682dfbc98d8c1,True
+ledger N=250,Rust (AI),11.43,9.94,12.87,9.85,3076,037682dfbc98d8c1,True
+ledger N=250,Python,93.74,90.65,100.37,91.72,14476,037682dfbc98d8c1,True
+ledger N=250,Python (AI),85.5,84.3,91.39,83.39,14460,037682dfbc98d8c1,True
+ledger N=2000,SPL,3379.49,3347.56,3464.77,3376.88,9864,e902b81f35119aa4,True
+ledger N=2000,SPL tuned,72.72,70.41,76.31,70.53,9596,e902b81f35119aa4,True
+ledger N=2000,SPL (AI),1327.77,1256.94,1557.32,1324.56,10952,e902b81f35119aa4,True
+ledger N=2000,Rust,34.98,30.91,36.45,32.72,3068,e902b81f35119aa4,True
+ledger N=2000,Rust (AI),32.26,31.64,40.44,29.98,3072,e902b81f35119aa4,True
+ledger N=2000,Python,1061.87,1048.8,1439.91,1057.03,14576,e902b81f35119aa4,True
+ledger N=2000,Python (AI),1107.8,1063.71,1241.68,1104.7,14460,e902b81f35119aa4,True
+raytracer 320x240,SPL,72.71,69.64,76.51,69.47,4444,2d6c4d45bbc4862b,True
+raytracer 320x240,Rust,33.62,33.33,47.78,30.61,7144,2d6c4d45bbc4862b,True
+raytracer 320x240,Python,2303.94,2242.1,2696.04,2297.26,16416,2d6c4d45bbc4862b,True
