@@ -1,0 +1,27 @@
+module fixed
+# Fixed-point decimal numbers: raw i64 = value * 10000 (4 decimal places).
+export one -> i64
+export of i64 -> i64
+export frac i64 i64 -> i64
+export mul i64 i64 -> i64
+export div i64 i64 -> i64
+export sqrt i64 -> i64
+export abs i64 -> i64
+export clamp i64 i64 i64 -> i64
+export lerp i64 i64 i64 -> i64
+export floor i64 -> i64
+export text i64 -> text
+one = 10000
+of n = * n 10000
+frac a b = / * a 10000 b
+mul a b = / * a b 10000
+div a b = / * a 10000 b
+seed n = loop.while 64 1 and < acc 3037000499 < * acc acc n * acc 2
+isqrt n = if <= n 1 n loop.while 64 self.seed n < / + acc / n acc 2 acc / + acc / n acc 2
+sqrt a = if < a 0 0 self.isqrt * a 10000
+abs a = if < a 0 - 0 a a
+clamp a lo hi = max lo min hi a
+lerp a b t = + a self.mul - b a t
+floor a = if < a 0 - 0 / - 9999 a 10000 / a 10000
+pad4 n = text.concat if < n 10 "000" if < n 100 "00" if < n 1000 "0" "" text.from_i64 n
+text a = text.concat if < a 0 "-" "" text.concat text.from_i64 / self.abs a 10000 text.concat "." self.pad4 % self.abs a 10000

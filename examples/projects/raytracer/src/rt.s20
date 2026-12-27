@@ -1,0 +1,55 @@
+module rt
+# A small fixed-point ray tracer: spheres, a checkered floor, one point light,
+# hard shadows, Lambert and Phong shading, one mirror bounce and 2x2
+# supersampling. No recursion: the bounce is an explicit second trace.
+import f pkg/fixed/fixed.s20
+import c pkg/vec3/vec3.s20
+import p pkg/ppm/ppm.s20
+record S x i64 y i64 z i64 r i64 cr i64 cg i64 cb i64 m i64
+record H t i64 i i64 k i64
+export render i64 i64 -> text
+eps = 10
+floor = -10000
+scene = [S.new 0 0 30000 10000 9000 2000 2000 0 S.new 22000 0 42000 10000 2000 8000 3000 5000 S.new -22000 0 40000 10000 2000 3000 9000 0 S.new 6000 -6000 18000 4000 9500 9500 9500 0]
+lamp = c.v -50000 40000 10000
+center s = c.v S.x s S.y s S.z s
+near t1 t2 = if > t1 eps t1 if > t2 eps t2 -1
+hitd b disc = if < disc 0 -1 self.near - - 0 b f.sqrt disc + - 0 b f.sqrt disc
+hitb b q r = self.hitd b - f.mul b b - q f.mul r r
+hitoc oc d r = self.hitb c.dot oc d c.dot oc oc r
+ts o d s = self.hitoc c.sub o self.center s d S.r s
+tplane o d = if >= c.y d 0 -1 self.near f.div - self.floor c.y o c.y d -1
+better t i h = if and > t 0 or == H.i h -1 < t H.t h H.new t i H.k h h
+next h = H.with_k h + H.k h 1
+spheres o d = fold self.scene H.new 0 -1 0 self.next self.better self.ts o d it H.k acc acc
+look o d = self.better self.tplane o d -2 self.spheres o d
+at_ o d h = c.add o c.scale d H.t h
+normal q h = if == H.i h -2 c.v 0 f.one 0 c.unit c.sub q self.center at self.scene H.i h
+checker q = if == % + f.floor c.x q f.floor c.z q 2 0 c.v 9000 9000 9000 c.v 2000 2000 2000
+albedo q h = if == H.i h -2 self.checker q self.tint at self.scene H.i h
+tint s = c.v S.cr s S.cg s S.cb s
+mirror h = if < H.i h 0 0 S.m at self.scene H.i h
+sky d = c.lerp c.v f.one f.one f.one c.v 5000 7000 f.one f.clamp c.y d 0 f.one
+blocked h dist = and != H.i h -1 < H.t h dist
+shadow q l dist = self.blocked self.look q l dist
+lit q d h = self.litn q d h self.normal q h
+litn q d h n = self.litu q d h n c.sub self.lamp q
+litu q d h n l = self.lits q d h n c.unit l self.shadow c.add q c.scale n 100 c.unit l c.norm l
+lits q d h n u s = c.add c.scale self.albedo q h + 1000 if s 0 f.mul 9000 max 0 c.dot n u if or s < H.i h 0 c.v 0 0 0 self.spec d n u
+spec d n u = self.grey f.mul 6000 self.pow16 max 0 c.dot c.reflect c.neg u n c.neg d
+grey k = c.v k k k
+sq a = f.mul a a
+pow16 a = self.sq self.sq self.sq self.sq a
+directh o d h = if == H.i h -1 self.sky d self.lit self.at_ o d h d h
+direct o d = self.directh o d self.look o d
+bounce o d h = self.bounceq self.at_ o d h d h
+bounceq q d h = self.bounceqn q d h self.normal q h
+bounceqn q d h n = c.lerp self.lit q d h self.direct c.add q c.scale n 100 c.reflect d n self.mirror h
+traceh o d h = if <= self.mirror h 0 self.directh o d h self.bounce o d h
+trace o d = self.traceh o d self.look o d
+eye = c.v 0 0 -30000
+ray x y a b w h = c.unit c.v f.frac - + * 4 x + * 2 a 1 * 2 w * 2 h - f.frac - - * 2 h * 4 y + * 2 b 1 * 2 h 1500 20000
+sample x y a b w h = self.trace self.eye self.ray x y a b w h
+px x y w h = p.pixel p.gamma c.scale c.add c.add self.sample x y 0 0 w h self.sample x y 1 0 w h c.add self.sample x y 0 1 w h self.sample x y 1 1 w h 2500
+row y w h = text.join map vec.range 0 w self.px it y w h "\n"
+render w h = p.image w h map vec.range 0 h self.row it w h
