@@ -168,8 +168,8 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
             // SPL23: what a job program may touch, asked of the user once
             // (docs/PERMISSIONS_AND_JSON_ERRORS.md): `allow read DIR` and so on.
             Some("allow") if spl23=>{
-                let (Some(kind),Some(value),None)=(words.next(),words.next(),words.next()) else{return Err(error(&shown,span,"expected allow read|write|run|net VALUE"))};
-                if !matches!(kind,"read"|"write"|"run"|"net"){return Err(error(&shown,span,format!("allow {kind}: expected read, write, run or net")))}
+                let (Some(kind),Some(value),None)=(words.next(),words.next(),words.next()) else{return Err(error(&shown,span,"expected allow read|write|run|net|listen VALUE"))};
+                if !matches!(kind,"read"|"write"|"run"|"net"|"listen"){return Err(error(&shown,span,format!("allow {kind}: expected read, write, run, net or listen")))}
                 if imported{return Err(error(&shown,span,"only the root module can declare `allow`; a package cannot ask for access"))}
                 allows.push((kind.to_owned(),value.to_owned()));body.push('\n');
             }

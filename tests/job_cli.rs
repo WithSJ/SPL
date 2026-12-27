@@ -160,7 +160,7 @@ fn exit_codes_and_mistakes() {
         assert_eq!(r.status, Some(3), "{wrong}: {r:?}");
         assert!(r.stderr.starts_with("host: job: `ask` returned an unknown or incomplete command: "), "{r:?}");
     }
-    for (option, message) in [("read=none", "`none` is not a directory"), ("all", "requires KIND=VALUE"), ("fly=x", "expected read, write, run or net")] {
+    for (option, message) in [("read=none", "`none` is not a directory"), ("all", "requires KIND=VALUE"), ("fly=x", "expected read, write, run, net or listen")] {
         let r = both(&dir, &["--allow", option, "--", "time"]);
         assert_eq!(r.status, Some(2));
         assert!(r.stderr.contains(message), "{r:?}");

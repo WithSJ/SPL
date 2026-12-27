@@ -2,7 +2,7 @@
 //! Safe Rust only, like every program without a window.
 use super::*;
 
-const IMPORTS:&str="use std::{ffi::OsString,io::{Read,Write},net::{TcpStream,ToSocketAddrs},path::{Component,Path,PathBuf},process::Stdio,sync::mpsc::{channel,Receiver},time::{Duration,Instant}};use super::spl_host_is_device;";
+const IMPORTS:&str="use std::{ffi::OsString,io::{Read,Write},net::{TcpListener,TcpStream,ToSocketAddrs},path::{Component,Path,PathBuf},process::Stdio,sync::mpsc::{channel,Receiver},time::{Duration,Instant}};use super::spl_host_is_device;";
 
 pub(super) fn entry(output:&mut String,module:&CheckedModule,[init,ask,reply]:[usize;3]){
     output.push('\n');

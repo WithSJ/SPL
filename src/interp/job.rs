@@ -3,7 +3,7 @@ use super::*;
 
 #[allow(dead_code)]
 mod spl_job{
-    use std::{ffi::OsString,io::{Read,Write},net::{TcpStream,ToSocketAddrs},path::{Component,Path,PathBuf},process::Stdio,sync::mpsc::{channel,Receiver},time::{Duration,Instant}};
+    use std::{ffi::OsString,io::{Read,Write},net::{TcpListener,TcpStream,ToSocketAddrs},path::{Component,Path,PathBuf},process::Stdio,sync::mpsc::{channel,Receiver},time::{Duration,Instant}};
     use crate::interp::host::spl_host_is_device;
     include!("../job_runtime.rs");
 }
