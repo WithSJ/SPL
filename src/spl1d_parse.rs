@@ -362,6 +362,15 @@ fn definitions(
         let Some(first) = head.first() else {
             continue;
         };
+        // SPL23: an indented line continues the definition above it. Its
+        // tokens keep their own line and column for diagnostics.
+        if floats && line.starts_with([' ', '\t']) {
+            let Some(last) = defs.last_mut() else {
+                return fail(first.span, "an indented line continues a definition, but none comes before it");
+            };
+            last.body.extend(head);
+            continue;
+        }
         let (name, span) = (first.text, first.span);
         let eq = match head.iter().position(|t| t.text == "=") {
             Some(eq) if eq > 0 => eq,
