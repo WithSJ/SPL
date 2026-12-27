@@ -154,4 +154,4 @@ grid w h = map vec.range 0 h map vec.range 0 w * it 10
 cell g x y = at at g y x
 ```
 
-Export signatures cannot name nested lists yet; use them inside a module.
+Export signatures may name them too: `export total [[i64]] -> i64`.

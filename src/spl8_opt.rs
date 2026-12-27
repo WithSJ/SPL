@@ -28,6 +28,34 @@ pub fn owned_text_suffix(body: &CheckedExpr, acc: LocalId) -> Option<&CheckedExp
     }
 }
 
+/// Direct operands of a node, in evaluation order.
+pub fn operands(n: &CheckedExpr) -> &[CheckedExpr] {
+    use CheckedKind::*;
+    match &n.kind {
+        Int(_) | Bool(_) | Text(_) | Float(_) | Local(_) => &[],
+        Seq(args) | Tuple(args) => args,
+        Apply { args, .. }
+        | RecordApply { args, .. }
+        | AdtApply { args, .. }
+        | TextApply { args, .. }
+        | VecApply { args, .. }
+        | VecFind { args, .. }
+        | ControlApply { args, .. }
+        | FloatApply { args, .. }
+        | DictApply { args, .. }
+        | ControlLoop { args, .. }
+        | AdtMatch { args, .. }
+        | Call { args, .. }
+        | Iterate { args, .. }
+        | Let { args, .. } => args,
+    }
+}
+
+/// Does evaluating `n` read the local `id`?
+pub fn reads(n: &CheckedExpr, id: LocalId) -> bool {
+    matches!(n.kind, CheckedKind::Local(x) if x == id) || operands(n).iter().any(|x| reads(x, id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
