@@ -36,6 +36,8 @@ NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
 opt/res/dict payloads; `cell g x y = at at g y x`; exports too: [[i64]] -> i64.
 RECORD LISTS: fields may be [i64]/[bool]/[text]/[f64]: `record Img w i64 px
 [i64]`, `Img.px m`, `Img.with_px m xs`.
+OUTPUT: text.fmt "lines {} valid {}" [a b] (one {} per item, else trap domain);
+text.of x for i64/bool/f64/text. Prefer these to text.concat + text.from_i64.
 RECURSION: allowed (direct or mutual), depth budget 10000, `limit depth N` up to
 100000: `fact n = if < n 2 1 * n fact - n 1`.
 STILL NOT: records inside records, lists inside tuples.

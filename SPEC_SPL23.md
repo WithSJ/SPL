@@ -222,3 +222,18 @@ fact n = if < n 2 1 * n fact - n 1
 even n = if == n 0 true odd - n 1
 odd n = if == n 0 false even - n 1
 ```
+
+## Output text
+
+`text.of x` gives the text of an `i64`, `bool`, `f64` or `text` value, as
+`text.from_i64`, `text.from_bool` and `float.to_text` do. `text.fmt T xs`
+fills the template T: each `{}` is replaced, in order, by the text of the next
+item of `xs`, a list of `i64`, `bool`, `f64` or `text`. Other braces stay as
+they are. When the number of `{}` and of items differ the program traps
+`domain`. One call replaces a chain of `text.concat` and `text.from_i64`:
+
+```text
+main args input = text.fmt "lines {}\nvalid {}\ninvalid {}" [a b - a b]
+```
+
+Mixed values go through `text.of`: `text.fmt "{} {}" [name text.of total]`.

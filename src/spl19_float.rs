@@ -62,6 +62,9 @@ pub enum FloatOp {
     // SPL23: fixed decimals and debug output.
     Fixed,
     Trace,
+    // SPL23: text of a value, and a template filled from a list.
+    TextOf,
+    TextFmt,
 }
 
 /// Resolved source name to operation.
@@ -89,7 +92,8 @@ impl FloatOp {
             | FloatOp::TextCodes
             | FloatOp::TextToBytes
             | FloatOp::TextFromBytes
-            | FloatOp::ErrorCustom => 1,
+            | FloatOp::ErrorCustom
+            | FloatOp::TextOf => 1,
             FloatOp::Add
             | FloatOp::Sub
             | FloatOp::Mul
@@ -115,7 +119,8 @@ impl FloatOp {
             | FloatOp::Ushr
             | FloatOp::TextCmp
             | FloatOp::Fixed
-            | FloatOp::Trace => 2,
+            | FloatOp::Trace
+            | FloatOp::TextFmt => 2,
         }
     }
 
@@ -167,6 +172,8 @@ impl FloatOp {
             FloatOp::ErrorCustom => "errorop23_custom",
             FloatOp::Fixed => "floatop23_fixed",
             FloatOp::Trace => "debugop23_trace",
+            FloatOp::TextOf => "textop23_of",
+            FloatOp::TextFmt => "textop23_fmt",
         }
     }
 }
@@ -231,6 +238,8 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("error.custom", FloatOp::ErrorCustom),
         ("float.fixed", FloatOp::Fixed),
         ("debug.trace", FloatOp::Trace),
+        ("text.of", FloatOp::TextOf),
+        ("text.fmt", FloatOp::TextFmt),
     ]);
     table
 }

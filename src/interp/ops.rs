@@ -140,6 +140,11 @@ pub(super) fn text(op:TextOp,[a,b,c]:[Value;3])->Value{
     }
 }
 
+/// The text form of an i64, bool, f64 or text value.
+fn shown(v:&Value)->String{
+    match v{Int(x)=>x.to_string(),Bool(x)=>x.to_string(),Float(x)=>x.to_string(),_=>v.string().to_owned()}
+}
+
 pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
     use FloatOp::*;
     let finite=|x|Value::res(spl_f64_finite(x).map(Float));
@@ -199,6 +204,19 @@ pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
             let d=b.int();
             if !(0..=17).contains(&d){site.trap("domain")}
             Value::text(format!("{:.*}",d as usize,a.float()))
+        }
+        TextOf=>Value::text(shown(&a)),
+        TextFmt=>{
+            let xs=b.list();
+            let mut parts=a.string().split("{}");
+            let mut out=parts.next().unwrap_or("").to_owned();
+            let mut k=0;
+            for p in parts{
+                if k>=xs.len(){site.trap("domain")}
+                out.push_str(&shown(&xs.get(k)));k+=1;out.push_str(p);
+            }
+            if k!=xs.len(){site.trap("domain")}
+            Value::text(out)
         }
         Trace=>{
             use std::io::Write as _;

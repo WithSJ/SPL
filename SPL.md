@@ -101,7 +101,9 @@ Errors: `error.zero` (code 1), `error.overflow` (2), `error.index` (3),
 `text.split t sep`, `text.join xs sep`, `text.trim_ascii`, `text.is_blank_ascii`,
 `text.from_i64`, `text.from_bool`, `text.parse_i64` (res), `text.from_code n`,
 `text.from_codes xs`, `text.codes t`, `text.to_bytes t`, `text.from_bytes xs`
-(res). Literals: `"a\n"` with escapes `\\ \" \n \r \t`.
+(res), `text.of x` (i64, bool, f64 or text as text), `text.fmt T xs` (each `{}`
+in T takes the next item of xs; counts must match or it traps domain):
+`text.fmt "lines {} valid {}" [n v]`. Literals: `"a\n"` with escapes `\\ \" \n \r \t`.
 
 ## 7. Floats
 
