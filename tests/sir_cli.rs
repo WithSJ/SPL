@@ -13,15 +13,32 @@ fn interpret(dir:&Path,sir:bool)->Ran{
     run(c.arg("main.s23"))
 }
 
-/// The three backends agree on `source`; returns what they printed.
+/// The native backend makes x86-64 code; elsewhere it says so and nothing runs.
+const NATIVE:bool=cfg!(target_arch="x86_64")&&(cfg!(target_os="linux")||cfg!(windows));
+
+/// Builds `main.s23` with the native backend and runs it; `None` where it cannot build yet.
+fn native(dir:&Path)->Option<Ran>{
+    let _=fs::remove_dir_all(dir.join("build"));
+    fs::write(dir.join("spl.project"),"spl-project 1\ndialect spl23\nentry main.s23\nbackend native\noutput build/native.exe\n").unwrap();
+    let built=spl(dir,&["project","build"]);
+    if !NATIVE{
+        assert_eq!(built,Ran::new(3,"","spl: backend native: this first version makes x86-64 code for Linux and Windows only\n"));
+        return None
+    }
+    assert_eq!(built.status,Some(0),"{built:?}");
+    Some(run(Command::new(dir.join("build/native.exe")).current_dir(dir)))
+}
+
+/// The interpreter, SIR, the Rust backend and the native backend agree on `source`.
 fn agree(dir:&Path,source:&str)->Ran{
     write(dir,source);
     let sir=interpret(dir,true);
     assert_eq!(sir,interpret(dir,false),"interpreter and SIR differ on\n{source}");
     let built=spl(dir,&["--dialect","spl23","compile","main.s23"]);
     assert_eq!(built.status,Some(0),"{source}\n{built:?}");
-    let native=run(Command::new(dir.join("build/app.exe")).current_dir(dir));
-    assert_eq!(sir,native,"compiled program and SIR differ on\n{source}");
+    let rust=run(Command::new(dir.join("build/app.exe")).current_dir(dir));
+    assert_eq!(sir,rust,"Rust backend and SIR differ on\n{source}");
+    if let Some(n)=native(dir){assert_eq!(sir,n,"native backend and SIR differ on\n{source}");}
     sir
 }
 
@@ -50,6 +67,10 @@ fn values_loops_and_traps(){
         ("main = and false == / 1 0 0","false\n"),
         ("main = or true == / 1 0 0","true\n"),
         ("main = if true 1 / 1 0","1\n"),
+        ("main = keep [true false true] it","[true, true]\n"),
+        ("main = map vec.range 0 3 > it 1","[false, false, true]\n"),
+        ("f n = if <= n 0 0 + 1 f - n 1\nmain = f 9999","9999\n"),
+        ("main = [fold [] 5 + acc it len keep [1 2] false sum map vec.range 3 1 it]","[5, 0, 0]\n"),
     ];
     for (source,stdout) in cases{
         let ran=agree(&dir,source);
@@ -142,6 +163,7 @@ fn random_programs_agree(){
         assert_eq!(checked.status,Some(0),"seed {seed} does not check:\n{source}\n{checked:?}");
         let sir=interpret(&dir,true);
         assert_eq!(sir,interpret(&dir,false),"seed {seed}:\n{source}");
+        if let Some(n)=native(&dir){assert_eq!(sir,n,"native backend, seed {seed}:\n{source}");}
         if sir.status==Some(101){traps+=1}else{values+=1}
     }
     // Both outcomes must be common for the comparison to mean much.
@@ -155,19 +177,24 @@ fn project_backends(){
     fs::write(dir.join("src/main.s23"),"module app\nxs = [7 8 9]\nmain = map vec.range 0 len xs * 2 at xs it\n").unwrap();
     fs::write(dir.join("out.txt"),"[14, 16, 18]\n").unwrap();
     let manifest=|backend:&str|fs::write(dir.join("spl.project"),format!("spl-project 1\ndialect spl23\nentry src/main.s23\n{backend}output build/app.exe\ntest one\nstdout out.txt\nend\n")).unwrap();
-    let both="backend rust:\nPASS one\n1/1 cases passed\nbackend native (SIR reference):\nPASS one\n1/1 cases passed\n";
+    let pass="PASS one\n1/1 cases passed\n";
+    let native_part=if NATIVE{pass.to_owned()}else{"not run: backend native: this first version makes x86-64 code for Linux and Windows only\n".to_owned()};
+    let both=format!("backend rust:\n{pass}backend native:\n{native_part}SIR reference:\n{pass}");
+    let both=both.as_str();
     manifest("");
     assert_eq!(spl(&dir,&["project","test","--backends"]),Ran::new(0,both,""));
     manifest("backend native\n");
-    // Until the native compiler exists, a native project's tests run on SIR and it does not build.
-    assert_eq!(spl(&dir,&["project","test"]),Ran::new(0,"PASS one\n1/1 cases passed\n",""));
+    // A native project builds and tests with the native backend.
     assert_eq!(spl(&dir,&["project","test","--backends"]),Ran::new(0,both,""));
-    let build=spl(&dir,&["project","build"]);
-    assert_eq!(build.status,Some(2),"{build:?}");
-    assert!(build.stderr.contains("backend native: the native compiler is not built yet"),"{build:?}");
+    if NATIVE{
+        assert_eq!(spl(&dir,&["project","test"]),Ran::new(0,pass,""));
+        assert_eq!(spl(&dir,&["project","build"]),Ran::new(0,"wrote build/app.exe\n",""));
+        assert_eq!(run(Command::new(dir.join("build/app.exe")).current_dir(&dir)),Ran::new(0,"[14, 16, 18]\n",""));
+    }
     // A program that SIR cannot express yet: the Rust backend runs, SIR says why not.
     fs::write(dir.join("src/main.s23"),"module app\nmain = \"[14, 16, 18]\"\n").unwrap();
     manifest("");
     let r=spl(&dir,&["project","test","--backends"]);
-    assert_eq!(r,Ran::new(0,"backend rust:\nPASS one\n1/1 cases passed\nbackend native (SIR reference):\nnot run: SIR does not support values of type text yet\n",""));
+    let not_yet="not run: SIR does not support values of type text yet\n";
+    assert_eq!(r,Ran::new(0,&format!("backend rust:\nPASS one\n1/1 cases passed\nbackend native:\n{not_yet}SIR reference:\n{not_yet}"),""));
 }

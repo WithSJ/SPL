@@ -563,6 +563,18 @@ optimisations, available on both backends.
 
 ### 9.6 First development steps
 
+Progress on 2026-12-27: steps 1 to 3 are in main or in review, and a first
+native backend runs. `backend native` builds verified SIR into SPL's own
+x86-64 code (`src/native/`), an ELF or COFF object linked by the system
+linker with a runtime that is built into `spl` (`src/native_rt.rs`, built by
+`build.rs`), so building needs no Rust toolchain. It covers what SIR covers
+(i64, bool, flat lists, calls, loops). Lists are never freed in this version,
+which rules out use-after-free while ownership is still to come. Tests check
+that the interpreter, SIR, the Rust backend and the native backend give the
+same output, trap and exit status on hand-written and 300 random programs.
+
+The plan as written:
+
 1. Merge this document (PR 66 and this update).
 2. SIR types and lowering for a first subset (i64, bool, let, if, calls,
    flat lists, `map`, `fold`, `keep`), with checked instructions and the

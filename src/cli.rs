@@ -534,7 +534,7 @@ fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
     }
 }
 
-const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project test --interpret [MANIFEST.project]\n       spl project test --backends | --backend rust|native [MANIFEST.project]\n       spl project --help | --version\n";
+const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project test --interpret [MANIFEST.project]\n       spl project test --backends | --backend rust|native|sir [MANIFEST.project]\n       spl project --help | --version\n";
 fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     use crate::spl12_runner;
     let (command,manifest_file)=match args{
@@ -544,8 +544,8 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
         ["test","--interpret",m]=>("interpret",*m),
         ["test","--backends"]=>("backends","spl.project"),
         ["test","--backends",m]=>("backends",*m),
-        ["test","--backend",b@("rust"|"native")]=>(if *b=="rust"{"test-rust"}else{"test-native"},"spl.project"),
-        ["test","--backend",b@("rust"|"native"),m]=>(if *b=="rust"{"test-rust"}else{"test-native"},*m),
+        ["test","--backend",b@("rust"|"native"|"sir")]=>(match *b{"rust"=>"test-rust","native"=>"test-native",_=>"test-sir"},"spl.project"),
+        ["test","--backend",b@("rust"|"native"|"sir"),m]=>(match *b{"rust"=>"test-rust","native"=>"test-native",_=>"test-sir"},*m),
         [c@("check"|"deps"|"build"|"test")] => (*c,"spl.project"),
         [c@("check"|"deps"|"build"|"test"),m] => (*c,*m),
         _=>return Err(Failure::Refused(PROJECT_TOOL_USAGE.into())),
@@ -579,7 +579,6 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     drop(output_path);
     match command{
         "check"|"deps"=>invoke(vec!["--dialect",&manifest.dialect,command,&manifest.entry]),
-        "build" if manifest.backend=="native"=>Err(Failure::Refused(NATIVE_NOT_YET.into())),
         "build"=>{
             // Unlike legacy direct compile, this project command never replaces an
             // existing target. Trusted-root policy; not concurrent race proof.
@@ -588,10 +587,11 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
                 Err(e) if e.kind()==io::ErrorKind::NotFound=>{},
                 Err(e)=>return Err(Failure::Failed(format!("cannot inspect project output: {e}"))),
             }
+            if manifest.backend=="native"{return native_build(&root,&manifest,&manifest.output)}
             invoke(vec!["--dialect",&manifest.dialect,"compile",&manifest.entry,"-o",&manifest.output])
         },
-        // Until the native compiler exists, a native project's tests run on SIR.
-        "test-native"=>{
+        // The program on SIR, the reference both backends must agree with.
+        "test-sir"=>{
             if manifest.cases.is_empty(){return Err(Failure::Refused("project test requires at least one case".into()));}
             if manifest.dialect!="spl23"{return Err(Failure::Refused("backend native requires dialect spl23".into()))}
             let (_,checked)=interpreted_entry(&root,&manifest.entry)?;
@@ -606,17 +606,20 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
             // The Rust backend: the same build and run as `project test`.
             let rust=run_project_tool(&[&["test","--backend","rust"],&args[2..]].concat(),refined);
             let (rust_ok,rust_report)=match rust{Ok(r)=>(true,r),Err(Failure::Rejected(r)|Failure::Failed(r)|Failure::Refused(r)|Failure::Format(r,_))=>(false,r)};
-            // SIR, the reference that the native backend is built from.
-            let (sir_ok,sir_report)=match run_project_tool(&[&["test","--backend","native"],&args[2..]].concat(),refined){
+            // The native backend, then SIR, the reference it is built from.
+            let other=|b:&str|match run_project_tool(&[&["test","--backend",b],&args[2..]].concat(),refined){
                 Ok(r)=>(true,r),
                 // A program SIR cannot express yet is reported, not failed.
                 Err(Failure::Rejected(r)) if r.contains("SIR does not support")=>(true,format!("not run: {}\n",r.split(": ").last().unwrap_or(&r))),
+                Err(Failure::Failed(r)) if r.contains(crate::native::X64_ONLY)=>(true,format!("not run: {}\n",crate::native::X64_ONLY)),
                 Err(Failure::Rejected(r)|Failure::Failed(r)|Failure::Refused(r)|Failure::Format(r,_))=>(false,r),
             };
-            let report=format!("backend rust:\n{rust_report}{}backend native (SIR reference):\n{sir_report}",if rust_report.ends_with('\n'){""}else{"\n"});
-            if rust_ok&&sir_ok{Ok(report)}else{Err(Failure::Failed(report.trim_end().to_owned()))}
+            let ((native_ok,native_report),(sir_ok,sir_report))=(other("native"),other("sir"));
+            let end=|r:&str|if r.ends_with('\n'){""}else{"\n"};
+            let report=format!("backend rust:\n{rust_report}{}backend native:\n{native_report}{}SIR reference:\n{sir_report}",end(&rust_report),end(&native_report));
+            if rust_ok&&native_ok&&sir_ok{Ok(report)}else{Err(Failure::Failed(report.trim_end().to_owned()))}
         },
-        "test"|"test-rust"|"interpret"=>{
+        "test"|"test-rust"|"test-native"|"interpret"=>{
             if manifest.cases.is_empty(){return Err(Failure::Refused("project test requires at least one case".into()));}
             if command=="interpret"{
                 interpreted_entry(&root,&manifest.entry)?;
@@ -637,7 +640,8 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
                 }
             };
             spl12_runner::preflight_cases(&root,&temp.0,&prepared).map_err(Failure::Refused)?;
-            invoke(vec!["--dialect",&manifest.dialect,"compile",&manifest.entry,"-o",&temp.0])?;
+            if command=="test-native"{native_build(&root,&manifest,&temp.0)?;}
+            else{invoke(vec!["--dialect",&manifest.dialect,"compile",&manifest.entry,"-o",&temp.0])?;}
             let report=spl12_runner::run_cases(&root,&temp.0,&prepared).map_err(Failure::Failed)?;
             Ok(report)
         },
@@ -645,8 +649,16 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     }
 }
 
-/// Why `backend native` cannot build yet, and what works today.
-const NATIVE_NOT_YET:&str="backend native: the native compiler is not built yet (docs/NATIVE_COMPILER_RESEARCH.md, stage 4); `spl project test` runs this project's tests on SIR, the reference it will be built from";
+/// `backend native`: verified SIR to SPL's own machine code, linked with the built-in runtime.
+fn native_build(root:&Root,manifest:&crate::spl12_manifest::Manifest,out:&str)->Result<String,Failure>{
+    if manifest.dialect!="spl23"{return Err(Failure::Refused("backend native requires dialect spl23".into()))}
+    let (project,checked)=interpreted_entry(root,&manifest.entry)?;
+    let sir=crate::sir::build(&checked).map_err(|e|Failure::Rejected(format!("spl23: {}: {e}",manifest.entry)))?;
+    let mut limits=crate::spl23_limits::Limits::default();
+    for l in &manifest.limits{limits.set(l).map_err(Failure::Refused)?;}
+    let output=root.output(out,"exe").map_err(Failure::Refused)?;
+    write(&output,|temp|crate::native::compile(&sir,&project.source_map,limits,temp))
+}
 
 struct ProjectTestExe(String);
 impl Drop for ProjectTestExe {fn drop(&mut self){let _=fs::remove_file(&self.0);}}
