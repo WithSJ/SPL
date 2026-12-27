@@ -1,0 +1,191 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/office-formats-selftest.exe
+# Inputs come from Python, pandoc, LibreOffice, Chromium, ReportLab and SQLite.
+test zip
+input fixtures/a.zip
+arg zip
+arg -
+stdout fixtures/zip.out.txt
+end
+test zip_read
+input fixtures/a.zip
+arg zipr
+arg d/né.txt
+stdout fixtures/zip_read.out.txt
+end
+test zip_missing
+input fixtures/a.zip
+arg zipr
+arg nope
+stdout fixtures/zip_missing.out.txt
+end
+test zip_damaged
+input fixtures/bad.zip
+arg zipr
+arg a.txt
+stdout fixtures/zip_damaged.out.txt
+end
+test zip_new
+input fixtures/a.txt
+arg newzip
+arg -
+stdout fixtures/zip_new.out.txt
+end
+test gzip
+input fixtures/a.gz
+arg gz
+arg -
+stdout fixtures/gzip.out.txt
+end
+test gzip_bad
+input fixtures/a.zip
+arg gz
+arg -
+stdout fixtures/gzip_bad.out.txt
+end
+test gzip_new
+input fixtures/a.txt
+arg newgz
+arg n.txt
+stdout fixtures/gzip_new.out.txt
+end
+test tar_gnu
+input fixtures/gnu.tar
+arg tar
+arg -
+stdout fixtures/tar_gnu.out.txt
+end
+test tar_pax
+input fixtures/pax.tar
+arg tar
+arg -
+stdout fixtures/tar_pax.out.txt
+end
+test tar_read
+input fixtures/pax.tar
+arg tarr
+arg long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/long/n.txt
+stdout fixtures/tar_read.out.txt
+end
+test tar_bad
+input fixtures/a.zip
+arg tar
+arg -
+stdout fixtures/tar_bad.out.txt
+end
+test tar_new
+input fixtures/a.txt
+arg newtar
+arg -
+stdout fixtures/tar_new.out.txt
+end
+test docx
+input fixtures/pandoc.docx
+arg docx
+arg -
+stdout fixtures/docx.out.txt
+end
+test docx_lo
+input fixtures/lo.docx
+arg docx
+arg -
+stdout fixtures/docx_lo.out.txt
+end
+test docx_bad
+input fixtures/a.zip
+arg docx
+arg -
+stdout fixtures/docx_bad.out.txt
+end
+test xlsx
+input fixtures/py.xlsx
+arg xlsx
+arg A & B
+stdout fixtures/xlsx.out.txt
+end
+test xlsx_lo
+input fixtures/lo.xlsx
+arg xlsx
+arg A & B
+stdout fixtures/xlsx_lo.out.txt
+end
+test xlsx_missing
+input fixtures/py.xlsx
+arg xlsx
+arg Nope
+stdout fixtures/xlsx_missing.out.txt
+end
+test pptx
+input fixtures/py.pptx
+arg pptx
+arg -
+stdout fixtures/pptx.out.txt
+end
+test epub
+input fixtures/p.epub
+arg epub
+arg EPUB/text/ch001.xhtml
+stdout fixtures/epub.out.txt
+end
+test pdf_chrome
+input fixtures/chrome.pdf
+arg pdfr
+arg 0
+stdout fixtures/pdf_chrome.out.txt
+end
+test pdf_reportlab
+input fixtures/reportlab.pdf
+arg pdfr
+arg 2
+stdout fixtures/pdf_reportlab.out.txt
+end
+test pdf_table
+input fixtures/table.pdf
+arg pdfr
+arg 0
+stdout fixtures/pdf_table.out.txt
+end
+test pdf_no_page
+input fixtures/reportlab.pdf
+arg pdfr
+arg 3
+stdout fixtures/pdf_no_page.out.txt
+end
+test pdf_encrypted
+input fixtures/encrypted.pdf
+arg pdfr
+arg 0
+stdout fixtures/pdf_encrypted.out.txt
+end
+test pdf_bad
+input fixtures/a.zip
+arg pdfr
+arg 0
+stdout fixtures/pdf_bad.out.txt
+end
+test pdf_write
+input fixtures/doc.txt
+arg pdf
+arg Tïtle (1)
+stdout fixtures/pdf_write.out.txt
+end
+test sqlite
+input fixtures/a.db
+arg db
+arg People
+stdout fixtures/sqlite.out.txt
+end
+test sqlite_without_rowid
+input fixtures/a.db
+arg db
+arg wo
+stdout fixtures/sqlite_without_rowid.out.txt
+end
+test sqlite_bad
+input fixtures/a.zip
+arg db
+arg x
+stdout fixtures/sqlite_bad.out.txt
+end

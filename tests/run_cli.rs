@@ -86,6 +86,21 @@ main = text.join [show ints yes bools show vecs show loops text.from_i64 stop sh
 }
 
 #[test]
+fn function_arguments_and_list_fields(){
+    let dir=fresh_dir("lists");
+    build(&dir,r#"record Bag name text xs [i64] ws [text] fs [f64] bs [bool]
+twice f/1 x = f f x
+inc x = + x 1
+pick cmp/2 a b = if cmp a b a b
+less a b = < a b
+fill n = Bag.new "p" [n 2] ["a" "b"] [1.5 2.0] [true false]
+grow bag = fold [1 2 3] bag Bag.with_xs acc vec.push Bag.xs acc twice inc it
+main = Bag.with_ws grow fill pick less 9 4 put Bag.ws fill 0 1 "é""#);
+    let ran=compare(&dir,&[],0);
+    assert_eq!(ran.stdout,"app.Bag { name: \"p\", xs: [4, 2, 3, 4, 5], ws: [\"a\", \"é\"], fs: [1.5, 2.0], bs: [true, false] }\n");
+}
+
+#[test]
 fn traps_and_operand_order(){
     let dir=fresh_dir("traps");
     fs::write(dir.join("lib.s23"),"module lib\nexport bad i64 -> i64\nbad n = / n 0\n").unwrap();

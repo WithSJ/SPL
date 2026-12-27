@@ -1,0 +1,15 @@
+module vcf
+#: vCard contacts (RFC 6350, also reads 2.1 and 3.0 without encoded values).
+import v pkg/msg/vobj.s23
+#: contacts as [name phone email org ...], four texts each; first phone and email only
+export read text -> [text]
+#: every value of property NAME (upper case) in contact number i
+export values text i64 text -> [text]
+#: vCard 4.0 text from the same four-text contacts
+export build [text] -> text
+names = ["FN" "TEL" "EMAIL" "ORG"]
+flat bs = map vec.range 0 * 4 len bs v.unesc v.prop at bs / it 4 at self.names % it 4
+read s = self.flat v.blocks s "VCARD"
+values s i q = res.match try.at v.blocks s "VCARD" i map v.props it q v.unesc it []
+card e i = text.join ["BEGIN:VCARD\r\nVERSION:4.0\r\n" text.join map vec.range 0 4 v.line at self.names it v.esc at e + * 4 i it "" "END:VCARD\r\n"] ""
+build e = text.join map vec.range 0 / len e 4 self.card e it ""

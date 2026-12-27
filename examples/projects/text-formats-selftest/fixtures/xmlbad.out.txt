@@ -1,0 +1,13 @@
+ERR
+ERR
+ERR
+ERR
+ERR
+ERR
+ERR
+ERR
+ERR
+ERR
+&lt; A₹ &bogus; & &#xZZ;
+<?xml version="1.0" encoding="UTF-8"?>
+<a k="&lt;&quot;&gt;&amp;"><b>1&lt;2</b></a>

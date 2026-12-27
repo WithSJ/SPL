@@ -1,0 +1,80 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/data-formats-selftest.exe
+# toml, yaml: expected values come from Python tomllib/PyYAML; the rest is hand-checked.
+test json
+input fixtures/in.json
+arg json
+stdout fixtures/json.out.txt
+end
+test jbad
+input fixtures/in.json
+arg jbad
+stdout fixtures/jbad.out.txt
+end
+test jsonl
+input fixtures/in.jsonl
+arg jsonl
+stdout fixtures/jsonl.out.txt
+end
+test geo
+input fixtures/in.json
+arg geo
+stdout fixtures/geo.out.txt
+end
+test toml
+input fixtures/in.toml
+arg toml
+stdout fixtures/toml.out.txt
+end
+test tbad
+input fixtures/in.json
+arg tbad
+stdout fixtures/tbad.out.txt
+end
+test yaml
+input fixtures/in.yaml
+arg yaml
+stdout fixtures/yaml.out.txt
+end
+test ybad
+input fixtures/in.json
+arg ybad
+stdout fixtures/ybad.out.txt
+end
+test toyaml
+input fixtures/in.yaml
+arg toyaml
+stdout fixtures/toyaml.out.txt
+end
+test totoml
+input fixtures/in.toml
+arg totoml
+stdout fixtures/totoml.out.txt
+end
+test env
+input fixtures/in.env.txt
+arg env
+stdout fixtures/env.out.txt
+end
+test props
+input fixtures/in.properties
+arg props
+stdout fixtures/props.out.txt
+end
+test logfmt
+input fixtures/in.logfmt
+arg logfmt
+stdout fixtures/logfmt.out.txt
+end
+test cut
+input fixtures/in.json
+arg cut
+stdout fixtures/cut.out.txt
+end
+test enc
+input fixtures/in.json
+arg enc
+stdout fixtures/enc.out.txt
+end

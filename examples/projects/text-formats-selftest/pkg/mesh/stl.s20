@@ -1,0 +1,14 @@
+module stl
+#: ASCII STL. A mesh is a list of "x y z" corners, three per triangle; numbers stay as text.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+#: corners of all triangles; invalid_text if not ASCII STL or not whole triangles
+export read text -> res [text]
+#: ASCII STL text from a name and corners; normals are 0 0 0, which readers recompute
+export build text [text] -> text
+norm l = text.join x.words l " "
+corners s = map keep map x.lines s self.norm it text.starts it "vertex " c.after it " "
+check v s = if and text.starts text.trim_ascii s "solid" and == % len v 3 0 all v == len text.split it " " 3 res.ok v res.err error.invalid_text
+read s = self.check self.corners s s
+tri v i = text.join ["  facet normal 0 0 0\n    outer loop\n      vertex " at v i "\n      vertex " at v + i 1 "\n      vertex " at v + i 2 "\n    endloop\n  endfacet\n"] ""
+build q v = text.join ["solid " q "\n" text.join map vec.range 0 / len v 3 self.tri v * 3 it "" "endsolid " q "\n"] ""

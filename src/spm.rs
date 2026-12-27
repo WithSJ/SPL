@@ -325,8 +325,8 @@ fn parse_package(text: &str, what: &str, name: &str, version: Version, dir: &Pat
     if !seen_version {
         return rejected(format!("{what}: missing version"));
     }
-    if !matches!(package.dialect.as_str(), "spl20" | "spl21" | "spl22") {
-        return rejected(format!("{what}: dialect must be spl20, spl21 or spl22"));
+    if !matches!(package.dialect.as_str(), "spl20" | "spl21" | "spl22" | "spl23") {
+        return rejected(format!("{what}: dialect must be spl20, spl21, spl22 or spl23"));
     }
     if package.files.is_empty() || package.files.len() > MAX_FILES {
         return rejected(format!("{what}: needs 1 to {MAX_FILES} files"));
@@ -358,11 +358,34 @@ fn versions(registry: &Path, name: &str) -> R<Vec<Version>> {
     Ok(found)
 }
 
-fn newest(registry: &Path, name: &str) -> R<Version> {
-    match versions(registry, name)?.last() {
-        Some(v) => Ok(*v),
-        None => rejected(format!("package {name} is not in the registry")),
+/// Dialect of the project in the current directory, if there is one.
+fn project_dialect() -> R<Option<String>> {
+    let path = Path::new("spl.project");
+    if !exists(path)? {
+        return Ok(None);
     }
+    let text = read_text(path)?;
+    Ok(text.lines().find_map(|l| l.trim_end().strip_prefix("dialect ").map(str::to_owned)))
+}
+
+/// Whether a project of dialect `project` can import a package of dialect `package`.
+fn usable(project: &str, package: &str) -> bool {
+    project == package || (project == "spl23" && matches!(package, "spl20" | "spl22"))
+}
+
+/// Newest version that the current project can import; outside a project, the newest.
+fn newest(registry: &Path, name: &str) -> R<Version> {
+    let all = versions(registry, name)?;
+    let Some(last) = all.last() else {
+        return rejected(format!("package {name} is not in the registry"));
+    };
+    let Some(project) = project_dialect()? else { return Ok(*last) };
+    for v in all.iter().rev() {
+        if usable(&project, &load_package(registry, name, *v)?.dialect) {
+            return Ok(*v);
+        }
+    }
+    rejected(format!("package {name} has no version for a {project} project"))
 }
 
 fn names(registry: &Path) -> R<Vec<String>> {

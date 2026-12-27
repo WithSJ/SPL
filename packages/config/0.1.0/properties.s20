@@ -1,0 +1,35 @@
+module properties
+#: Java .properties: = : or space separators, # ! comments, \ line continuation, \uXXXX escapes.
+import x pkg/strx/strx.s20
+import a pkg/ascii/ascii.s20
+import c pkg/cut/cut.s20
+import u pkg/uni/uni.s20
+record U pos i64 out text
+#: [key value ...]
+export read text -> [text]
+#: key=value lines, escaped
+export build [text] -> text
+trail s = - text.len s text.len self.rtrim s
+rtrim s = c.sub s 0 loop.while 65536 text.len s and > acc 0 text.eq c.sub s - acc 1 1 "\\" - acc 1
+odd s = == 1 % self.trail s 2
+ltrim s = c.drop s loop.while 65536 0 and < acc text.len s text.contains " \t" c.sub s acc 1 + acc 1
+comment s = or text.starts s "#" text.starts s "!"
+last v = if == len v 0 "" at v - len v 1
+open st = self.odd self.last st
+glue st l = put st - len st 1 text.concat c.sub self.last st 0 - text.len self.last st 1 l
+add st l = if self.open st self.glue st l if self.comment l st vec.push st l
+logical s = keep fold x.lines s [] self.add acc self.ltrim it not text.eq it ""
+sep_at l = loop.while 65536 0 and < acc text.len l not text.contains "=: \t" c.sub l acc 1 + acc if text.eq c.sub l acc 1 "\\" 2 1
+unsep s = if or text.starts s "=" text.starts s ":" self.ltrim c.drop s 1 s
+hex2 s = opt.match a.unhex s it -1
+uni4 s = if or < self.hex2 c.sub s 0 2 0 < self.hex2 c.sub s 2 2 0 "" u.text [+ * 256 self.hex2 c.sub s 0 2 self.hex2 c.sub s 2 2]
+named t = if text.eq t "n" "\n" if text.eq t "t" "\t" if text.eq t "r" "\r" t
+step s v p t = if text.eq t "\\" if text.eq c.sub v + p 1 1 "u" U.new + p 6 text.concat U.out s self.uni4 c.sub v + p 2 4 U.new + p 2 text.concat U.out s self.named c.sub v + p 1 1 U.new + p 1 text.concat U.out s t
+unesc v = if text.contains v "\\" U.out loop.while 65536 U.new 0 "" < U.pos acc text.len v self.step acc v U.pos acc c.sub v U.pos acc 1 v
+pair l n = [self.unesc c.sub l 0 n self.unesc self.unsep self.ltrim c.drop l n]
+read s = fold self.logical s [] vec.concat acc self.pair it self.sep_at it
+esc s = x.replace x.replace x.replace x.replace s "\\" "\\\\" "\n" "\\n" "\t" "\\t" "\r" "\\r"
+esck s = x.replace x.replace x.replace x.replace x.replace self.esc s "=" "\\=" ":" "\\:" " " "\\ " "#" "\\#" "!" "\\!"
+escv s = if text.starts s " " text.concat "\\" self.esc s self.esc s
+item kv i = text.concat self.esck at kv * 2 i text.concat "=" self.escv at kv + 1 * 2 i
+build kv = text.join map vec.range 0 / len kv 2 self.item kv it "\n"

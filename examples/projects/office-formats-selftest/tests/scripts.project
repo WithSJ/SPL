@@ -1,0 +1,23 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/office-scripts.exe
+# Hindi, Chinese, Japanese, Korean: python-docx, Chromium and ReportLab files.
+test docx_scripts
+input fixtures/scripts.docx
+arg docx
+arg 0
+stdout fixtures/docx_scripts.out.txt
+end
+test pdf_scripts
+input fixtures/scripts.pdf
+arg pdfr
+arg 0
+stdout fixtures/pdf_scripts.out.txt
+end
+test pdf_cjk
+input fixtures/cjk.pdf
+arg pdfr
+arg 0
+stdout fixtures/pdf_cjk.out.txt
+end

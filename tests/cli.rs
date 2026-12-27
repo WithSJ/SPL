@@ -79,7 +79,7 @@ fn bad_usage_is_refused_with_help() {
     for args in [
         &[][..],
         &["check"],
-        &["run", "good.spl"],
+        &["start", "good.spl"],
         &["check", "good.spl", "good.spl"],
         &["check", "good.spl", "-o", "x.exe"],
         &["expand", "good.spl", "-o"],

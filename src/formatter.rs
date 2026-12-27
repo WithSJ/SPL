@@ -152,12 +152,16 @@ fn format_source(source: &str, version: u8) -> Option<String> {
         }
         let start = out.len();
         let mut space = false;
+        // Before `=`, SPL23 writes a function parameter as NAME/N.
+        let mut head = version == 23 && before[0].0 == Kind::Code;
         for &(_, text) in &before {
-            if space && !matches!(text, "]" | "}") {
+            head = head && text != "=";
+            let slash = head && text == "/";
+            if space && !slash && !matches!(text, "]" | "}") {
                 out.push(' ');
             }
             out.push_str(text);
-            space = !matches!(text, "[" | "{");
+            space = !slash && !matches!(text, "[" | "{");
         }
         if tokens(&out[start..], version).ok()? != before {
             return None;

@@ -1,0 +1,7 @@
+512 7 3 0
+people|wo
+CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT, score REAL, -- a, b
+ raw BLOB, "last, one" DEFAULT (1+2), later)
+CREATE TABLE wo(k primary key) without rowid
+k
+ERR4

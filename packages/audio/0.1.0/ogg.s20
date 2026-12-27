@@ -1,0 +1,26 @@
+module ogg
+#: OGG headers: codec, rate, duration, tags of Vorbis and Opus streams. No sound decoding.
+import b pkg/bytes/bytes.s20
+import f pkg/audio/flac.s20
+#: codec name: vorbis, opus, flac, theora, speex or unknown; "" if not OGG
+export codec [i64] -> text
+#: [rate channels ms pages] of a Vorbis or Opus stream; ms needs the last page inside the data
+export info [i64] -> res [i64]
+#: comments as "NAME=value"; the comment packet must fit in one page
+export tags [i64] -> [text]
+last v = at v - len v 1
+segs d i n = fold vec.range + i 27 + + i 27 n 0 + acc at d it
+size d i = if < + i 27 len d if <= + + i 27 at d + i 26 len d + + 27 at d + i 26 self.segs d i at d + i 26 0 0
+walk d = loop.while 65536 [0] and < + self.last acc 27 len d and b.is_at d self.last acc [79 103 103 83] > self.size d self.last acc 0 vec.push acc + self.last acc self.size d self.last acc
+pages d = keep self.walk d and < + it 27 len d b.is_at d it [79 103 103 83]
+data d i = + + i 27 at d + i 26
+is_ogg d = and b.is_at d 0 [79 103 103 83] < + 28 at d 26 len d
+name d i = if b.is_at d i [1 118 111 114 98 105 115] "vorbis" if b.is_at d i [79 112 117 115 72 101 97 100] "opus" if b.is_at d i [127 70 76 65 67] "flac" if b.is_at d i [128 116 104 101 111 114 97] "theora" if b.is_at d i [83 112 101 101 120] "speex" "unknown"
+codec d = if self.is_ogg d self.name d self.data d 0 ""
+gran d i = if >= at d + i 13 128 0 + * 4294967296 b.le d + i 10 4 b.le d + i 6 4
+top d = fold self.pages d 0 max acc self.gran d it
+vorbis d i = [b.le d + i 12 4 at d + i 11 / * 1000 min 9000000000000000 self.top d max 1 b.le d + i 12 4 len self.pages d]
+opus d i = [48000 at d + i 9 / max 0 - self.top d b.le d + i 10 2 48 len self.pages d]
+info d = if text.eq self.codec d "vorbis" res.ok self.vorbis d self.data d 0 if text.eq self.codec d "opus" res.ok self.opus d self.data d 0 res.err error.invalid_text
+tag_at d i = if b.is_at d i [3 118 111 114 98 105 115] + i 7 if b.is_at d i [79 112 117 115 84 97 103 115] + i 8 -1
+tags d = opt.match vec.find map self.pages d self.tag_at d self.data d it >= it 0 f.comments d it []

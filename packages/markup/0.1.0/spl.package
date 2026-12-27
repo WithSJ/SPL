@@ -1,0 +1,15 @@
+spl-package 1
+name markup
+version 0.1.0
+dialect spl20
+summary Markup: XML, HTML, Markdown, SVG, RSS/Atom feeds and sitemaps.
+file xml.s20
+file html.s20
+file md.s20
+file svg.s20
+file feed.s20
+require strx 0.1.0
+require ascii 0.1.0
+require cut 0.1.0
+require kv 0.1.0
+require uni 0.1.0

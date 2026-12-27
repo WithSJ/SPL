@@ -25,10 +25,15 @@ text.codes t -> [i64]; text.to_bytes t -> [i64] UTF-8; text.from_bytes [i64]
 GENERIC: one definition works at many types; each call needing another type
 gets a checked copy. `first xs = at xs 0` then `first [3 4]` and
 `first ["a" "b"]`. Exports keep declared types. Max 64 copies per project.
+FNARG: param `f/N` takes a function by name (local, a.f, builtin like < max,
+or passed on): `twice f/1 x = f f x`, `twice inc 5`, `sortby < xs`. Not on
+exported functions or main.
 ERROR: error.custom N (N >= 100, else trap domain) for res.err; error.code
 returns N. `res.err error.custom 101`.
 NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
 opt/res/dict payloads; `cell g x y = at at g y x`; exports too: [[i64]] -> i64.
-STILL NOT: recursion, vectors inside records/tuples. Use fold/loop.while and
+RECORD LISTS: fields may be [i64]/[bool]/[text]/[f64]: `record Img w i64 px
+[i64]`, `Img.px m`, `Img.with_px m xs`.
+STILL NOT: recursion, records inside records, lists inside tuples. Use fold/loop.while and
 records of scalars.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).

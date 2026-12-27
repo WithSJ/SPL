@@ -1,0 +1,18 @@
+512 7 3 0
+people|wo
+CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT, score REAL, -- a, b
+ raw BLOB, "last, one" DEFAULT (1+2), later)
+CREATE TABLE wo(k primary key) without rowid
+id|name|score|raw|last, one|later
+[-3,"name é 0 ",1.5,null,9223372036854775807,null]
+[-2,"name é 1 ",2.0,"01ff",-1,null]
+[1,"name é 2 ",-0.1,null,null,null]
+[6,"name é 3 ",1.0e300,"03ff",-1099511627776,null]
+[13,"name é 4 ",5.0e-324,null,9223372036854775807,null]
+[22,"name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 name é 5 ",1.5,"05ff",-1,null]
+[33,"name é 6 ",2.0,null,null,null]
+[46,"name é 7 ",-0.1,"07ff",-1099511627776,null]
+[61,"name é 8 ",1.0e300,null,9223372036854775807,null]
+[78,"name é 9 ",5.0e-324,"09ff",-1,null]
+[97,"name é 10 ",1.5,null,null,null]
+[118,"name é 11 ",2.0,"0bff",-1099511627776,null]

@@ -1,0 +1,60 @@
+module eml
+#: Email messages (RFC 5322, MIME). UTF-8 and US-ASCII text; other charsets decode as UTF-8.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import u pkg/uni/uni.s20
+import a pkg/ascii/ascii.s20
+import b pkg/enc/base64.s20
+import h pkg/msg/head.s20
+#: decoded header NAME of a message or part, "" if missing
+export header text text -> text
+#: [name value ...] of all headers, not decoded
+export headers text -> [text]
+#: body with base64 or quoted-printable undone
+export body text -> text
+#: raw parts of a multipart message; the message itself if it is not multipart
+export parts text -> [text]
+#: decoded body of the first part of a type such as "text/plain", nested parts included
+export find text text -> opt text
+#: file names of the attachments
+export files text -> [text]
+#: undo =?utf-8?B?..?= and =?utf-8?Q?..?= words
+export words text -> text
+#: plain-text message from [name value ...] headers and body
+export build [text] text -> text
+#: decode quoted-printable
+export unqp text -> text
+esc_piece p = opt.match a.unhex c.sub p 0 2 vec.concat [it] u.enc c.drop p 2 vec.concat [61] u.enc p
+soft s = x.replace h.lf s "=\n" ""
+unqp_v v = u.dec fold vec.range 1 len v u.enc at v 0 vec.concat acc self.esc_piece at v it
+unqp s = if text.contains self.soft s "=" self.unqp_v text.split self.soft s "=" self.soft s
+unb s = res.match b.to_text s it s
+word enc t = if text.eq x.lower enc "b" self.unb t self.unqp x.replace t "_" " "
+wordp p = self.word at text.split p "?" 1 at text.split p "?" 2
+is_word p = >= len text.split p "?" 4
+after_word p = c.drop p + 2 text.len text.join res.match vec.slice text.split p "?" 0 3 it [] "?"
+tail t = if text.is_blank_ascii t "" t
+one p = if self.is_word p text.concat self.wordp p self.tail self.after_word p text.concat "=?" p
+words_v v = text.join map vec.range 0 len v if == it 0 at v 0 self.one at v it ""
+words s = if text.contains s "=?" self.words_v text.split s "=?" s
+headers s = h.fields h.top s
+header s q = self.words h.val self.headers s q
+undo e t = if text.eq e "base64" self.unb t if text.eq e "quoted-printable" self.unqp t t
+body s = self.undo x.lower h.val self.headers s "content-transfer-encoding" h.body s
+mark s = if text.starts x.lower h.val self.headers s "content-type" "multipart/" h.param h.val self.headers s "content-type" "boundary" ""
+piece p = c.sub p + 1 text.len c.before p "\n" - text.len p + 1 text.len c.before p "\n"
+split_at s m = keep text.split text.concat "\n" h.body s text.concat "\n--" m not text.starts it "--"
+inner v = map vec.range 1 len v self.piece at v it
+parts s = if text.eq self.mark s "" [s] self.inner self.split_at s self.mark s
+sep = "﷐"
+open_ v = text.split text.join map v text.join self.parts it self.sep self.sep self.sep
+leaves s = self.open_ self.open_ self.open_ [s]
+type s = x.lower text.trim_ascii c.before text.concat h.val self.headers s "content-type" ";" ";"
+is_type s q = or text.eq self.type s q and text.eq self.type s "" text.eq q "text/plain"
+find s q = opt.match vec.find self.leaves s self.is_type it q opt.some self.body it opt.none
+fname s = h.param h.val self.headers s "content-disposition" "filename"
+files s = keep map self.leaves s self.words self.fname it not text.eq it ""
+ascii s = == text.len s text.bytes s
+headw v i = if or == % i 2 0 self.ascii at v i at v i text.join ["=?utf-8?B?" b.of_text at v i "?="] ""
+lines76 s = text.join map vec.range 0 / + text.len s 75 76 c.sub s * it 76 76 "\r\n"
+build v t = text.join [h.build map vec.range 0 len v self.headw v it "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" self.lines76 b.of_text t "\r\n"] ""

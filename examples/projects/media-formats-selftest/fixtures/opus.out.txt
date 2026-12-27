@@ -1,0 +1,3 @@
+opus
+48000 1 500 3
+encoder=Lavc60.31.102 libopus|title=Título|artist=Asha|album=ABC

@@ -79,6 +79,15 @@ packages under `pkg/`. Imports must resolve from the current directory.
 each file that needs formatting. It exits 1 for changes or syntax errors and
 0 when clean.
 
+### Running without Rust
+
+`spl run src/main.s23 [--input FILE] [--output FILE] [-- ARG...]` runs an SPL20 to
+SPL23 program at once, with no Rust toolchain and no files written; without an
+entry it runs the one in `spl.project`. Output, traps and exit codes are those of
+the compiled program, and window programs open their window. `spl project test
+--interpret` runs a project's cases the same way. Compile what has to be fast: the
+ray tracer example takes 1.5 s interpreted and 0.1 s compiled.
+
 ## Source build and verification
 
 With required local Windows GNU toolchain installed:

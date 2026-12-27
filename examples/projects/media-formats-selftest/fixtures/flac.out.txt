@@ -1,0 +1,2 @@
+22050 1 16 11025 500
+title=Título|artist=Asha|album=ABC|encoder=Lavf60.16.101

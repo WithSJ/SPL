@@ -1,0 +1,8 @@
+HTTP/1.1|200|OK
+text/plain
+Wikipedia in 
+chunks.
+GET|/a?b=1|HTTP/1.1
+ERR
+HTTP/1.1|404|Not Found
+ERR

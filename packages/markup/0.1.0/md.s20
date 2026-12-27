@@ -1,0 +1,57 @@
+module md
+#: Markdown to HTML: # headings, paragraphs, - * + and 1. lists (one level), > quotes, ``` code, ---, tables, `code`, **bold**, *italic*, [links](url), ![images](url).
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import m pkg/markup/xml.s20
+record S out text mode text para text
+#: HTML of a document; raw HTML in it is escaped
+export to_html text -> text
+#: HTML of one line of inline markup
+export inline text -> text
+#: heading lines as "LEVEL TEXT"
+export headings text -> [text]
+# links: a piece after "[" that holds "](" ... ")" is a link, an image if "!" came before
+anchor p img = if img text.join ["<img src=\"" c.between p "](" ")" "\" alt=\"" c.before p "](" "\">"] "" text.join ["<a href=\"" c.between p "](" ")" "\">" c.before p "](" "</a>"] ""
+is_link p = and text.contains p "](" text.contains c.after p "](" ")"
+safe p = not text.starts x.lower text.trim_ascii c.between p "](" ")" "javascript:"
+linkp st p = if and self.is_link p self.safe p text.join [if text.ends st "!" c.sub st 0 - text.len st 1 st self.anchor p text.ends st "!" c.after c.after p "](" ")"] "" text.join [st "[" p] ""
+links_v v = fold vec.range 1 len v at v 0 self.linkp acc at v it
+links s = if text.contains s "](" self.links_v text.split s "[" s
+# markers pair up; an odd last marker stays literal
+mark v i q mk = if == % i 2 0 at v i if == i - len v 1 text.concat mk at v i text.join ["<" q ">" at v i "</" q ">"] ""
+pairs v q mk = text.join map vec.range 0 len v self.mark v it q mk ""
+wrap s mk q = self.pairs text.split s mk q mk
+ital s = if text.contains s " * " s self.wrap s "*" "em"
+span s = self.ital self.wrap self.links m.esc s "**" "strong"
+code v i = if == % i 2 0 self.span at v i if == i - len v 1 self.span text.concat "`" at v i text.join ["<code>" m.esc at v i "</code>"] ""
+codes v = text.join map vec.range 0 len v self.code v it ""
+inline s = self.codes text.split s "`"
+# blocks
+level s = text.len c.before s " "
+is_head s = and and text.starts s "#" text.contains s " " and <= self.level s 6 c.only c.before s " " "#"
+head s = text.join ["<h" text.from_i64 self.level s ">" self.inline text.trim_ascii c.after s " " "</h" text.from_i64 self.level s ">\n"] ""
+is_ul s = any ["- " "* " "+ "] text.starts s it
+is_ol s = and c.only c.before s ". " "0123456789" text.contains s ". "
+is_hr s = and >= text.len s 3 or or c.only s "-" c.only s "*" c.only s "_"
+is_row s = and text.starts s "|" text.ends s "|"
+is_rule s = and self.is_row s c.only s "|-: "
+closer md = if text.eq md "ul" "</ul>\n" if text.eq md "ol" "</ol>\n" if text.eq md "quote" "</blockquote>\n" if text.eq md "table" "</table>\n" ""
+flush s = if text.eq S.para s "" s S.new text.join [S.out s "<p>" self.inline S.para s "</p>\n"] "" S.mode s ""
+shut s = S.new text.concat S.out s self.closer S.mode s "" ""
+end s = self.shut self.flush s
+opener md = if text.eq md "ul" "<ul>\n" if text.eq md "ol" "<ol>\n" if text.eq md "quote" "<blockquote>\n" "<table>\n"
+into s md = if text.eq S.mode s md self.flush s S.new text.concat S.out self.end s self.opener md md ""
+emit s t = S.new text.concat S.out s t S.mode s ""
+li t = text.join ["<li>" self.inline text.trim_ascii t "</li>\n"] ""
+cells t q = text.join map text.split c.sub t 1 - text.len t 2 "|" text.join ["<" q ">" self.inline text.trim_ascii it "</" q ">"] "" ""
+row s t = if text.eq S.mode s "table" self.emit s text.join ["<tr>" self.cells t "td" "</tr>\n"] "" self.emit self.into s "table" text.join ["<tr>" self.cells t "th" "</tr>\n"] ""
+para s t = S.new S.out s S.mode s if text.eq S.para s "" t text.join [S.para s t] "\n"
+quoted s t = self.para if text.eq S.mode s "quote" s self.into s "quote" text.trim_ascii c.drop t 1
+plain s t = self.para if or text.eq S.mode s "" text.eq S.mode s "quote" s self.end s t
+fence s t = S.new text.concat S.out s if text.eq S.mode s "code" "</code></pre>\n" "<pre><code>" if text.eq S.mode s "code" "" "code" ""
+block s t = if text.eq t "" self.end s if self.is_head t self.emit self.end s self.head t if self.is_hr t self.emit self.end s "<hr>\n" if self.is_ul t self.emit self.into s "ul" self.li c.drop t 2 if self.is_ol t self.emit self.into s "ol" self.li c.after t ". " if self.is_rule t s if self.is_row t self.row s t if text.starts t ">" self.quoted s t self.plain s t
+line s raw t = if text.starts t "```" self.fence if text.eq S.mode s "code" s self.end s t if text.eq S.mode s "code" S.with_out s text.join [S.out s m.esc raw "\n"] "" self.block s t
+to_html s = S.out self.end fold x.lines s S.new "" "" "" self.line acc it text.trim_ascii it
+unfenced s = text.join self.evens text.split text.concat "\n" s "\n```" "\n"
+evens v = map vec.range 0 / + len v 1 2 at v * it 2
+headings s = map keep x.lines self.unfenced s self.is_head it text.join [text.from_i64 self.level it text.trim_ascii c.after it " "] " "

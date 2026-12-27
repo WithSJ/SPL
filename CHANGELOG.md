@@ -6,6 +6,10 @@
   `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
   builds the view, `--input events.txt` replays events without a window for project
   tests, and `SPL_GUI_SHOT=shot.png` saves a picture. See docs/GUI.md.
+- `spl run` interprets SPL20 to SPL23 programs, window programs included, without a
+  Rust toolchain, and `spl project test --interpret` runs project cases that way.
+  Output, traps and exit codes are those of the compiled program; compute-heavy
+  programs are many times slower.
 - `spl fmt` formats named sources or a project's reachable modules in place.
   Project formatting skips `pkg/`. Use `spl fmt --check` to check without writing.
 - `--refine` (SPL20, SPL21) and SPL22 onwards build a loop's next state by

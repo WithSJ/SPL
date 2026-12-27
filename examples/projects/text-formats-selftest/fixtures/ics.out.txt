@@ -1,0 +1,26 @@
+1@x|20260131T090000|20260131T100000Z|Plan, review; go \o/||A long line that was folded
+second line with many words so that the writer has to fold it again नमस्ते|2@x|20260201||All day||
+FREQ=DAILY|
+2026-01-31 09:00:00
+2026-01-31
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//SPL//ics//EN
+BEGIN:VEVENT
+DTSTAMP:20260101T000000Z
+UID:1@x
+DTSTART:20260131T090000
+DTEND:20260131T100000Z
+SUMMARY:Plan\, review\; go \\o/
+DESCRIPTION:A long line that was folded\nsecond line with many words so th
+ at the writer has to fold it again नमस्ते
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20260101T000000Z
+UID:2@x
+DTSTART:20260201
+SUMMARY:All day
+END:VEVENT
+END:VCALENDAR
+
+true

@@ -1,0 +1,13 @@
+digraph "g" {
+  "a \"x\"" [shape="box"];
+  "a" -> "b" [label="1\n2"];
+  "b" -> "c";
+  subgraph "cluster_k" {
+  label="In";
+  "z";
+}
+}
+graph "u" {
+  "a" -- "b";
+}
+

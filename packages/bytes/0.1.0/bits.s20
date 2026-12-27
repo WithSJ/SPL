@@ -1,0 +1,36 @@
+module bits
+#: Bit operations on non-negative i64, plus CRC-32 and Adler-32 checksums.
+record B a i64 b i64 out i64 p i64
+record A a i64 b i64
+#: bitwise and
+export and_ i64 i64 -> i64
+#: bitwise or
+export or_ i64 i64 -> i64
+#: bitwise xor
+export xor i64 i64 -> i64
+#: a shifted left by n bits (traps on overflow)
+export shl i64 i64 -> i64
+#: a shifted right by n bits
+export shr i64 i64 -> i64
+#: n bits of a starting at bit i (0 = lowest)
+export field i64 i64 i64 -> i64
+#: CRC-32 as used by ZIP, GZIP and PNG
+export crc32 [i64] -> i64
+#: Adler-32 as used by zlib
+export adler32 [i64] -> i64
+pow n = fold vec.range 0 n 1 * acc 2
+half s = B.new / B.a s 2 / B.b s 2 + B.out s * B.p s * % B.a s 2 % B.b s 2 if > / B.a s 2 0 * B.p s 2 1
+and_ a b = B.out loop.while 64 B.new a b 0 1 and > B.a acc 0 > B.b acc 0 self.half acc
+or_ a b = - + a b self.and_ a b
+xor a b = - + a b * 2 self.and_ a b
+shl a n = * a self.pow n
+shr a n = / a self.pow n
+field a i n = % / a self.pow i self.pow n
+crcbit c = if == % c 2 1 self.xor 3988292384 / c 2 / c 2
+entry n = fold vec.range 0 8 n self.crcbit acc
+table = map vec.range 0 256 self.entry it
+crcs t v = fold v 4294967295 self.xor at t self.xor % acc 256 it / acc 256
+crc32 v = self.xor 4294967295 self.crcs self.table v
+sums v = fold v A.new 1 0 A.new % + A.a acc it 65521 % + A.b acc + A.a acc it 65521
+pair s = + * 65536 A.b s A.a s
+adler32 v = self.pair self.sums v

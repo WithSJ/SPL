@@ -1,0 +1,14 @@
+title = "T # x"
+n = 1000
+p = [{"x" = {"a" = 1,"b" = ["z",{"q" = 2}]}},{"x" = 31,"sub" = {"y" = 1.5}}]
+
+[owner]
+name = "Asha \"q\""
+dob = "1979-05-27T07:32:00Z"
+pts = [1,2,3]
+
+[owner."a b"]
+c = true
+
+[owner.more]
+t = "line \"one\"\ntwo\\n"

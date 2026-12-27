@@ -1,0 +1,16 @@
+module enc_cases
+# Base64, URL, hex dump, Unicode, byte and bit helpers.
+import b pkg/enc/base64.s23
+import u pkg/enc/url.s23
+import h pkg/enc/hexdump.s23
+import y pkg/bytes/bytes.s23
+import e pkg/uni/uni.s23
+import t pkg/bytes/bits.s23
+export report -> text
+ob r = res.match r y.to_hex it "ERR"
+ot r = res.match r it "ERR"
+report = text.join [b.encode [] b.encode [0] b.encode [0 255] b.encode [251 255 254] b.encode_url [251 255] b.of_text "नमस्ते" self.ot b.to_text "4KSo4KSu4KS4\n4KWN4KSk4KWH" self.ob b.decode "-_8" self.ob b.decode "+/8=" self.ob b.decode "A" self.ob b.decode "A=BC" u.encode "a b/é~&" u.decode "a%20b%2F%C3%A9+%zz%" text.join u.query "?q=a+b&x=%26&flag&e=" "|" u.build_query ["a b" "1&2" "c" ""] text.join u.split "https://ex.org:8080/a/b?x=1#top" "|" text.join u.split "/a?b" "|" text.join u.split "http://h?x=http://z/y" "|" u.join u.split "https://ex.org:8080/a/b?x=1#top" h.dump e.enc "Hello, wörld 0123456789" self.ob h.read h.dump e.enc "Hello, wörld 0123456789" self.byte_cases self.bit_cases self.uni_cases] "\n"
+nums v = text.join map v text.from_i64 it " "
+byte_cases = text.join [y.to_hex y.put_le -2 4 y.to_hex y.put_be 258 4 y.to_hex y.cut [1 2 3 4] 1 9 self.ob y.from_hex "00ff\n 1A 2b" self.ob y.from_hex "0" y.tag [82 73 0 70] 0 4 text.from_bool y.is_at [1 2 3] 1 [2 3] y.to_hex y.zeros 2 self.nums [y.signed 65534 2 y.signed 5 1 y.find [1 2 3 1 2] [1 2] 1 y.find [1] [2] 0 y.le [1 2 3] 0 3 y.be [1 2 3] 1 2 y.be [1 2 3] 1 3]] "\n"
+bit_cases = self.nums [t.and_ 12 10 t.or_ 12 10 t.xor 12 10 t.shl 3 4 t.shr 255 4 t.field 180 2 4 t.crc32 e.enc "123456789" t.adler32 e.enc "Wikipedia"]
+uni_cases = text.join [opt.match e.chr 8377 it "none" opt.match e.chr 26085 it "none" e.text [72 105 128512] self.nums e.codes "é₹" y.to_hex e.enc "é😀₹" e.dec [104 200 105 226 130] e.dec e.enc "héllo नमस्ते 😀 ₹"] "\n"

@@ -1,0 +1,55 @@
+isom
+500
+vide avc1 500 64 48|soun mp4a 546 0 0
+title|Título|artist|Asha|album|ABC|tool|Lavf60.16.101
+ftyp 0 32
+free 32 8
+mdat 40 5650
+moov 5690 1661
+moov/mvhd 5698 108
+moov/trak 5806 696
+moov/trak/tkhd 5814 92
+moov/trak/edts 5906 36
+moov/trak/edts/elst 5914 28
+moov/trak/mdia 5942 560
+moov/trak/mdia/mdhd 5950 32
+moov/trak/mdia/hdlr 5982 45
+moov/trak/mdia/minf 6027 475
+moov/trak/mdia/minf/vmhd 6035 20
+moov/trak/mdia/minf/dinf 6055 36
+moov/trak/mdia/minf/dinf/dref 6063 28
+moov/trak/mdia/minf/stbl 6091 411
+moov/trak/mdia/minf/stbl/stsd 6099 191
+moov/trak/mdia/minf/stbl/stts 6290 24
+moov/trak/mdia/minf/stbl/stss 6314 20
+moov/trak/mdia/minf/stbl/ctts 6334 56
+moov/trak/mdia/minf/stbl/stsc 6390 40
+moov/trak/mdia/minf/stbl/stsz 6430 40
+moov/trak/mdia/minf/stbl/stco 6470 32
+moov/trak[2] 6502 665
+moov/trak[2]/tkhd 6510 92
+moov/trak[2]/edts 6602 36
+moov/trak[2]/edts/elst 6610 28
+moov/trak[2]/mdia 6638 529
+moov/trak[2]/mdia/mdhd 6646 32
+moov/trak[2]/mdia/hdlr 6678 45
+moov/trak[2]/mdia/minf 6723 444
+moov/trak[2]/mdia/minf/smhd 6731 16
+moov/trak[2]/mdia/minf/dinf 6747 36
+moov/trak[2]/mdia/minf/dinf/dref 6755 28
+moov/trak[2]/mdia/minf/stbl 6783 384
+moov/trak[2]/mdia/minf/stbl/stsd 6791 126
+moov/trak[2]/mdia/minf/stbl/stts 6917 32
+moov/trak[2]/mdia/minf/stbl/stsc 6949 64
+moov/trak[2]/mdia/minf/stbl/stsz 7013 68
+moov/trak[2]/mdia/minf/stbl/stco 7081 32
+moov/trak[2]/mdia/minf/stbl/sgpd 7113 26
+moov/trak[2]/mdia/minf/stbl/sbgp 7139 28
+moov/udta 7167 184
+moov/udta/meta 7175 176
+moov/udta/meta/hdlr 7187 33
+moov/udta/meta/ilst 7220 131
+moov/udta/meta/ilst/.nam 7228 31
+moov/udta/meta/ilst/.ART 7259 28
+moov/udta/meta/ilst/.alb 7287 27
+moov/udta/meta/ilst/.too 7314 37

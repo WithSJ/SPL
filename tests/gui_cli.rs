@@ -41,6 +41,10 @@ fn replay(dir: &Path, events: &str, args: &[&str]) -> Ran {
     fs::write(dir.join("events.txt"), events).unwrap();
     let args = [&["--input", "events.txt"], args].concat();
     let ran = app(dir, false, &args);
+    // `spl run` needs no compiler and must give the same.
+    let mut run = Command::new(env!("CARGO_BIN_EXE_spl"));
+    run.env_remove("SPL_GUI").env("PATH", "").current_dir(dir).args(["run", "app.s23"]).args(&args);
+    assert_eq!(common::run(&mut run), ran, "interpreted replay of {events:?}");
     if has_window() { assert_eq!(app(dir, true, &args), ran, "window replay of {events:?}"); }
     ran
 }

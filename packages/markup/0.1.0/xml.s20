@@ -1,0 +1,127 @@
+module xml
+#: XML. read gives nodes [path value ...]: an element is [/a/b[2] "<"], its attributes [/a/b[2]/@id v], each text run [/a/b[2]/# t]. Only repeats carry [n]. Not a validator: some malformed input is accepted.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import k pkg/kv/kv.s20
+import u pkg/uni/uni.s20
+record P next i64 text text
+record E up text path text kind i64 attrs text after text
+record A pos i64 k text v text
+#: checked parse to nodes; whitespace-only text is dropped, comments and <?..?> skipped
+export read text -> res [text]
+#: joined direct text of the element at path
+export val [text] text -> text
+#: joined text of the element and everything inside it
+export deep [text] text -> text
+#: attribute NAME of the element at path, "" if missing
+export attr [text] text text -> text
+#: paths of all elements called NAME, any depth
+export all_ [text] text -> [text]
+#: paths of the child elements of path
+export kids [text] text -> [text]
+#: element name of a path, without [n]
+export name text -> text
+#: element <name k="v">inner</name>; attrs [k v ...], inner is markup
+export el text [text] text -> text
+#: element with only escaped text inside
+export leaf text text -> text
+#: escape text or an attribute value
+export esc text -> text
+#: decode &amp; &#39; &#x27; and the other standard entities
+export unesc text -> text
+#: XML declaration plus the root element markup
+export doc text -> text
+#: markup pieces: each starts just after a "<"; comments and CDATA stay whole
+export pieces text -> [text]
+#: length of the tag at the start of a piece, up to its ">" (quotes respected)
+export tag_len text -> i64
+#: [name value ...] of the attributes in the inside of a tag
+export attrs text -> [text]
+esc s = x.replace x.replace x.replace x.replace s "&" "&amp;" "<" "&lt;" ">" "&gt;" "\"" "&quot;"
+hexd h = fold text.split x.lower h "" 0 + * acc 16 x.find "0123456789abcdef" it
+codep n = if or or < n 1 > n 1114111 and >= n 55296 <= n 57343 "�" u.text [n]
+numref e = if and c.only c.drop e 2 "0123456789abcdefABCDEF" and < text.len e 9 or text.starts e "#x" text.starts e "#X" self.codep self.hexd c.drop e 2 if and c.only c.drop e 1 "0123456789" < text.len e 9 self.codep res.match text.parse_i64 c.drop e 1 it 0 text.join ["&" e ";"] ""
+names = ["amp" "lt" "gt" "quot" "apos" "nbsp" "copy" "reg" "hellip" "mdash" "ndash" "lsquo" "rsquo" "ldquo" "rdquo" "bull" "middot" "times" "euro" "trade"]
+chars = ["&" "<" ">" "\"" "'" " " "©" "®" "…" "—" "–" "‘" "’" "“" "”" "•" "·" "×" "€" "™"]
+ent e = if text.starts e "#" self.numref e opt.match vec.find_index self.names text.eq it e at self.chars it text.join ["&" e ";"] ""
+entp p = if text.contains p ";" text.concat self.ent c.before p ";" c.after p ";" text.concat "&" p
+unesc_v v = text.join map vec.range 0 len v if == it 0 at v it self.entp at v it ""
+unesc s = if text.contains s "&" self.unesc_v text.split s "&" s
+# pieces
+stop_of p = if text.starts p "!--" "-->" if text.starts p "![CDATA[" "]]>" if text.starts p "?" "?>" if and text.starts p "!DOCTYPE" text.contains p "[" "]>" ""
+glue_end v i e = loop.while 65536 + i 1 and < acc len v not text.contains at v - acc 1 e + acc 1
+join_to v i j = P.new j if == j + i 1 at v i text.join res.match vec.slice v i - j i it [] "<"
+piece v i = if text.eq self.stop_of at v i "" P.new + i 1 at v i self.join_to v i self.glue_end v i self.stop_of at v i
+plast ps = if == len ps 0 1 P.next at ps - len ps 1
+pieces_v v = map loop.while 65536 [] < self.plast acc len v vec.push acc self.piece v self.plast acc P.text it
+pieces s = if text.eq s "" [] self.pieces_v text.split s "<"
+scan p i = loop.while 65536 i and < acc text.len p not text.eq c.sub p acc 1 ">" self.next_i p acc c.sub p acc 1
+next_i p i q = if or text.eq q "\"" text.eq q "'" + 2 + i text.len c.before c.drop p + i 1 q + i 1
+tag_len p = if or text.contains c.before p ">" "\"" text.contains c.before p ">" "'" min text.len p self.scan p 0 text.len c.before p ">"
+# attributes
+space t = text.contains " \t\r\n/" t
+skip s i = loop.while 65536 i and < acc text.len s self.space c.sub s acc 1 + acc 1
+kend s i = loop.while 65536 i and < acc text.len s not text.contains " \t\r\n/=" c.sub s acc 1 + acc 1
+blank_end s i = loop.while 65536 i and < acc text.len s text.contains " \t\r\n" c.sub s acc 1 + acc 1
+vend s i = loop.while 65536 i and < acc text.len s not text.contains " \t\r\n" c.sub s acc 1 + acc 1
+quoted s i kk q = A.new + 2 + i text.len c.before c.drop s + i 1 q kk self.unesc c.before c.drop s + i 1 q
+bare s i kk e = A.new e kk self.unesc c.sub s i - e i
+value s i kk = if or text.eq c.sub s i 1 "\"" text.eq c.sub s i 1 "'" self.quoted s i kk c.sub s i 1 self.bare s i kk self.vend s i
+after_k s i kk = if text.eq c.sub s i 1 "=" self.value s self.blank_end s + i 1 kk A.new max i 1 kk ""
+attr_e s i e = self.after_k s self.blank_end s e c.sub s i - e i
+attr_at s i = if >= i text.len s A.new i "" "" self.attr_e s i max + i 1 self.kend s i
+alast v = A.pos at v - len v 1
+attrs_v s = keep loop.while 65536 [A.new 0 "" ""] < self.alast acc text.len s vec.push acc self.attr_at s self.skip s self.alast acc not text.eq A.k it ""
+flat v = map vec.range 0 * 2 len v if == % it 2 0 A.k at v / it 2 A.v at v / it 2
+attrs s = if text.is_blank_ascii s [] self.flat self.attrs_v s
+# element paths
+base p = c.before c.after_last p "/" "["
+name p = self.base p
+up p = c.before_last p "/"
+nth p = if text.ends p "]" res.match text.parse_i64 c.unquote c.before c.after_last p "[" "]" it 1 1
+prev es up q = loop.while 65536 - len es 1 and >= acc 0 not self.twin at es acc up q - acc 1
+twin e up q = or == E.kind e 0 and or == E.kind e 1 == E.kind e 3 or text.eq E.path e up and text.eq self.up E.path e up text.eq self.base E.path e q
+number p n = if == n 1 p text.join [p "[" text.from_i64 n "]"] ""
+place es up q j = if or == E.kind at es j 0 text.eq E.path at es j up text.join [up "/" q] "" self.number text.join [up "/" q] "" + 1 self.nth E.path at es j
+tname t = c.sub t 0 self.kend t 0
+ok_name t = not or text.eq t "" text.contains "0123456789-.<>\"'&" c.sub t 0 1
+start es cur t after = if and self.ok_name self.tname t not self.second es cur self.opened self.place es cur self.tname t self.prev es cur self.tname t cur t after text.ends t "/" E.new cur "" 9 "" ""
+second es cur = and text.eq cur "" any es or == E.kind it 1 == E.kind it 3
+opened p cur t after closed = if closed E.new cur p 3 c.drop c.sub t 0 - text.len t 1 text.len self.tname c.sub t 0 - text.len t 1 after E.new p p 1 c.drop t text.len self.tname t after
+finish cur t after = if text.eq self.base cur text.trim_ascii c.drop t 1 E.new self.up cur cur 2 "" after E.new cur "" 9 "" ""
+cdata cur p = E.new cur cur 4 c.sub p 8 - self.cend p 8 c.drop p + 3 self.cend p
+cend p = text.len c.before p "]]>"
+skipd cur p e = E.new cur cur 5 "" c.after p e
+tag es cur p n = if >= n text.len p E.new cur "" 9 "" "" if text.starts p "/" self.finish cur c.sub p 0 n c.drop p + n 1 self.start es cur c.sub p 0 n c.drop p + n 1
+doctype cur p = E.new cur cur 5 "" if text.contains p "[" c.after p "]>" c.after p ">"
+event es cur p = if text.starts p "![CDATA[" self.cdata cur p if text.starts p "!--" self.skipd cur p "-->" if text.starts p "?" self.skipd cur p "?>" if text.starts p "!" self.doctype cur p self.tag es cur p self.tag_len p
+last es = at es - len es 1
+events ps = loop.while 65537 [E.new "" "" 0 "" ""] and < - len acc 1 len ps != E.kind self.last acc 9 vec.push acc self.event acc E.up self.last acc at ps - len acc 1
+# flattening joins with U+FDD0, a code point that valid text never holds
+sep = "﷐"
+astr p v = map vec.range 0 len v if == % it 2 0 text.join [p "/@" at v it] "" at v it
+otext up t = if text.is_blank_ascii t [] [text.concat up "/#" self.unesc t]
+ctext e = if == E.kind e 4 [text.concat E.path e "/#" E.attrs e] []
+enode e = if or == E.kind e 1 == E.kind e 3 vec.concat [E.path e "<"] self.astr E.path e self.attrs E.attrs e self.ctext e
+chunk e = text.join vec.concat self.enode e self.otext E.up e E.after e self.sep
+gather v = text.split text.join keep map v self.chunk it not text.eq it "" self.sep self.sep
+bad es = or == E.kind self.last es 9 or not text.eq E.up self.last es "" not any es or == E.kind it 1 == E.kind it 3
+stray es = any es and and text.eq E.up it "" not text.is_blank_ascii E.after it != E.kind it 0
+result es s = if or or self.bad es self.stray es not text.is_blank_ascii c.strip c.before s "<" "﻿" res.err error.invalid_text res.ok self.gather es
+read s = self.result self.events self.pieces s s
+# queries
+pick n q = map keep vec.range 0 / len n 2 text.eq at n * 2 it q at n + 1 * 2 it
+val n p = text.join self.pick n text.concat p "/#" ""
+in_ q p = or text.eq q text.concat p "/#" and text.starts q text.concat p "/" text.ends q "/#"
+deep n p = text.join map keep vec.range 0 / len n 2 self.in_ at n * 2 it p at n + 1 * 2 it ""
+attr n p a = opt.match k.val n text.join [p "/@" a] "" it ""
+elems n = map keep vec.range 0 / len n 2 text.eq at n + 1 * 2 it "<" at n * 2 it
+is_el p = not or text.ends p "/#" text.starts c.after_last p "/" "@"
+all_ n q = keep self.elems n and self.is_el it text.eq self.base it q
+kids n p = keep self.elems n and self.is_el it text.eq self.up it p
+# writing
+attrw v i = text.join [" " at v * 2 i "=\"" self.esc at v + 1 * 2 i "\""] ""
+open q v = text.concat q text.join map vec.range 0 / len v 2 self.attrw v it ""
+el q v inner = if text.eq inner "" text.join ["<" self.open q v "/>"] "" text.join ["<" self.open q v ">" inner "</" q ">"] ""
+leaf q t = self.el q [] self.esc t
+doc r = text.concat "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" r

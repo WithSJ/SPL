@@ -1,0 +1,16 @@
+module vtt
+#: WebVTT subtitles, as srt.Cue. Reading drops NOTE, STYLE, REGION blocks, cue ids and settings.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import s pkg/subs/srt.s20
+#: cues; invalid_text without the WEBVTT line or with a bad time line
+export read text -> res [s.Cue]
+#: WebVTT text
+export build [s.Cue] -> text
+skip b = or or text.is_blank_ascii b text.starts b "NOTE" or text.starts b "STYLE" text.starts b "REGION"
+blocks v = map vec.range 1 len v at v it
+lf t = x.replace c.strip t "﻿" "\r\n" "\n"
+cues v = if any v < s.stop it 0 res.err error.invalid_text res.ok v
+read t = if text.starts self.lf t "WEBVTT" self.cues map keep map self.blocks text.split self.lf t "\n\n" text.trim_ascii it not self.skip it s.block it res.err error.invalid_text
+item q = text.join ["\n" s.clock s.start q "." " --> " s.clock s.stop q "." "\n" s.body q "\n"] ""
+build v = text.concat "WEBVTT\n" text.join map v self.item it ""

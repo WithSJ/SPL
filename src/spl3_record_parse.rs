@@ -89,16 +89,24 @@ pub fn parse_record_with_text(
     })
 }
 
-/// SPL23: like [`parse_record_with_text`], plus finite `f64` fields.
+/// SPL23: like [`parse_record_with_text`], plus finite `f64` fields and flat
+/// list fields such as `[i64]`.
 pub fn parse_record_with_float(
     line: &str,
     span: Span,
 ) -> Result<(String, Vec<(String, FieldType)>), Diagnostic> {
-    parse_fields(line, span, "i64, bool, text or f64", |ty| match ty {
+    use crate::spl3_record::ListElem;
+    // List field types `[i64]` etc. become one identifier-shaped word for the lexer.
+    let line = ["i64", "bool", "text", "f64"].iter().fold(line.to_owned(), |l, t| l.replace(&format!("[{t}]"), &format!("__list_{t}")));
+    parse_fields(&line, span, "i64, bool, text, f64 or a list of them like [i64]", |ty| match ty {
         "i64" => Some(FieldType::I64),
         "bool" => Some(FieldType::Bool),
         "text" => Some(FieldType::Text),
         "f64" => Some(FieldType::F64),
+        "__list_i64" => Some(FieldType::List(ListElem::I64)),
+        "__list_bool" => Some(FieldType::List(ListElem::Bool)),
+        "__list_text" => Some(FieldType::List(ListElem::Text)),
+        "__list_f64" => Some(FieldType::List(ListElem::F64)),
         _ => None,
     })
 }

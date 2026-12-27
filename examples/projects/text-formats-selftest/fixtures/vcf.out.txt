@@ -1,0 +1,15 @@
+Asha Rao|+91 98 1|asha@example.org|Acme, Inc.|Bo|||
++91 98 1 +91 11 2
+0
+BEGIN:VCARD
+VERSION:4.0
+FN:Asha Rao
+TEL:+91 98 1
+EMAIL:asha@example.org
+ORG:Acme\, Inc.
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+FN:Bo
+END:VCARD
+

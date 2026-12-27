@@ -377,6 +377,7 @@ fn check_current(project:&mut spl2_project::Project,dialect:&str)->Result<spl1d_
     if dialect=="spl23"{
         // Generic functions: give a call that uses a function at a second type
         // its own copy, then check again. On failure report the first error.
+        project.expand_fn_args()?;
         let mut first=None;let mut reordered=false;
         for copies in 1..=MAX_GENERIC_COPIES+1{
             match check_dict(project){

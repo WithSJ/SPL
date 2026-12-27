@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!DOCTYPE r [ <!ENTITY a "b"> ]>
+<!-- c <x> -->
+<r a='1 > 0' b="&lt;q&#39;">
+ hi &amp; <i>x</i><i/><b><![CDATA[<raw> & ]]></b><i z="2">y<i>n</i></i > tail
+</r>

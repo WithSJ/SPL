@@ -1,0 +1,24 @@
+module gif
+#: GIF headers: size, frames, delays, comments. No pixel decoding.
+import b pkg/bytes/bytes.s23
+#: [width height frames total_ms loops], loops -1 when not looping, 0 forever; error if damaged
+export info [i64] -> res [i64]
+#: comment texts (ASCII)
+export comments [i64] -> [text]
+p2 n = fold vec.range 0 n 1 * acc 2
+table f = if >= f 128 * 3 self.p2 + 1 % f 8 0
+skip d i = loop.while 65536 i and < acc len d > at d acc 0 + + acc 1 at d acc
+after d i = + 1 self.skip d i
+next d i = if == at d i 33 self.after d + i 2 if and == at d i 44 < + i 10 len d self.after d + + i 11 self.table at d + i 9 -1
+last v = at v - len v 1
+walk d = loop.while 65536 [+ 13 self.table at d 10] and and >= self.last acc 0 < self.last acc len d != at d self.last acc 59 vec.push acc self.next d self.last acc
+ext d v k = keep v and and >= it 0 < + it 1 len d and == at d it 33 == at d + it 1 k
+frames d v = len keep v and and >= it 0 < it len d == at d it 44
+delay d v = fold self.ext d v 249 0 + acc * 10 max 0 b.le d + it 4 2
+loops d v = opt.match vec.find self.ext d v 255 b.is_at d + it 3 [78 69 84 83] b.le d + it 16 2 -1
+ended d v = and and >= self.last v 0 < self.last v len d == at d self.last v 59
+infov d v = if self.ended d v res.ok [b.le d 6 2 b.le d 8 2 self.frames d v self.delay d v self.loops d v] res.err error.invalid_text
+is_gif d = and >= len d 14 or b.is_at d 0 [71 73 70 56 57 97] b.is_at d 0 [71 73 70 56 55 97]
+info d = if self.is_gif d self.infov d self.walk d res.err error.invalid_text
+comment d i = b.tag d + i 1 at d i
+comments d = if self.is_gif d map self.ext d self.walk d 254 self.comment d + it 2 []

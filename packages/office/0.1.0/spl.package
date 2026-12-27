@@ -1,0 +1,24 @@
+spl-package 1
+name office
+version 0.1.0
+dialect spl20
+summary Read documents: DOCX, XLSX, PPTX, EPUB, PDF text, SQLite tables. Write simple PDF.
+file part.s20
+file docx.s20
+file xlsx.s20
+file pptx.s20
+file epub.s20
+file pdf.s20
+file pdfraw.s20
+file pdftext.s20
+file sqlite.s20
+require strx 0.1.0
+require ascii 0.1.0
+require cut 0.1.0
+require uni 0.1.0
+require bytes 0.1.0
+require deflate 0.1.0
+require markup 0.1.0
+require enc 0.1.0
+require archive 0.1.0
+require json 0.2.0

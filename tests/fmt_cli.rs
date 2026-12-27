@@ -27,6 +27,7 @@ fn whitespace_comments_and_literal_spellings() {
         "pair  v={ at v  0   <=   2 len v  }\r\n",
         "msg=text.concat\"  #  \\\"\\\\\\n\\r\\t 雪  \"\"#\"#  tail   #\t\r\n",
         "grid=[ [ 007 -0 ][ ]  ] \t\r\n",
+        "pick  cmp / 2  a b=if cmp a b/ a 2 b\r\n",
         "main=let x -0.50E+03 +. x 1.00\r\n\r\n \t\r\n",
     );
     let expected = concat!(
@@ -34,7 +35,7 @@ fn whitespace_comments_and_literal_spellings() {
         "export pair [i64] -> {i64 bool} # sig\n\n#  \" # [   ] =\n",
         "pair v = {at v 0 <= 2 len v}\n",
         "msg = text.concat \"  #  \\\"\\\\\\n\\r\\t 雪  \" \"#\" #  tail   #\n",
-        "grid = [[007 -0] []]\nmain = let x -0.50E+03 +. x 1.00\n",
+        "grid = [[007 -0] []]\npick cmp/2 a b = if cmp a b / a 2 b\nmain = let x -0.50E+03 +. x 1.00\n",
     );
     put(&dir, "app.s23", input);
     for _ in 0..2 {

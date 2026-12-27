@@ -1,0 +1,36 @@
+module pix
+#: Pixels shared by the image modules: [i64], rows top to bottom, each 0xRRGGBB plus 2^24 * transparency (0 opaque, 255 clear).
+#: pixel from red green blue 0..255
+export rgb i64 i64 i64 -> i64
+#: pixel from red green blue alpha (255 opaque)
+export rgba i64 i64 i64 i64 -> i64
+#: red
+export red i64 -> i64
+#: green
+export green i64 -> i64
+#: blue
+export blue i64 -> i64
+#: alpha, 255 opaque
+export alpha i64 -> i64
+#: true if every pixel is opaque
+export opaque [i64] -> bool
+#: w*h pixels of one colour
+export fill i64 i64 i64 -> [i64]
+#: image of width w with pixel x y replaced
+export set [i64] i64 i64 i64 i64 -> [i64]
+#: brightness 0..255
+export gray i64 -> i64
+#: rows of an image of width w in reverse order
+export flip [i64] i64 -> [i64]
+rgb r g b = + * 65536 r + * 256 g b
+rgba r g b a = + * 16777216 - 255 a self.rgb r g b
+red p = % / p 65536 256
+green p = % / p 256 256
+blue p = % p 256
+alpha p = - 255 / p 16777216
+opaque v = all v < it 16777216
+fill w h p = vec.repeat p * w h
+set v w x y p = put v + x * y w p
+gray p = / + + * 299 self.red p * 587 self.green p * 114 self.blue p 1000
+row v w i = - - / len v w 1 / i w
+flip v w = map vec.range 0 len v at v + * w self.row v w it % it w

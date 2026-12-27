@@ -1,0 +1,6 @@
+spl-package 1
+name strx
+version 0.1.0
+dialect spl20
+summary text helpers: repeat pad replace find count upper lower reverse words lines
+file strx.s20

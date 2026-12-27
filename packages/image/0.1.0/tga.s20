@@ -1,0 +1,30 @@
+module tga
+#: TGA pixels: true-colour 24/32-bit and 8-bit gray, plain or RLE. Pixels: see pix.
+import b pkg/bytes/bytes.s20
+import p pkg/image/pix.s20
+#: [width height bits type]; TGA has no signature, so only field ranges are checked
+export info [i64] -> res [i64]
+#: pixels, top row first
+export read [i64] -> res [i64]
+#: uncompressed file from width and pixels; 32-bit if any pixel is transparent
+export build i64 [i64] -> [i64]
+info d = if and >= len d 18 and and any [2 3 10 11] == it at d 2 any [8 24 32] == it at d 16 and > b.le d 12 2 0 > b.le d 14 2 0 res.ok [b.le d 12 2 b.le d 14 2 at d 16 at d 2] res.err error.invalid_text
+px d i n = if == n 1 p.rgb at d i at d i at d i if == n 3 p.rgb at d + i 2 at d + i 1 at d i p.rgba at d + i 2 at d + i 1 at d i at d + i 3
+# RLE items: source offset + 2^20*(pixels left after it) + 2^28*(1 if repeating)
+item o left run = + o + * 1048576 left * 268435456 run
+packet d i n = if > + + i 1 n len d -1 self.item + i 1 % at d i 128 / at d i 128
+step d e n = if == % / e 1048576 256 0 self.packet d + % e 1048576 n n self.fits d self.item if == / e 268435456 1 % e 1048576 + % e 1048576 n - % / e 1048576 256 1 / e 268435456 n
+fits d e n = if > + % e 1048576 n len d -1 e
+last v = at v - len v 1
+runs d i n count = loop.while 65537 [self.packet d i n] and < len acc count >= self.last acc 0 vec.push acc self.step d self.last acc n
+rle d v n count = if < self.last v 0 res.err error.invalid_text res.ok map v self.px d % it 1048576 n
+start d = + 18 at d 0
+body d f n = if >= at f 3 10 self.rle d self.runs d self.start d n * at f 0 at f 1 n * at f 0 at f 1 if > + self.start d * n * at f 0 at f 1 len d res.err error.invalid_text res.ok map vec.range 0 * at f 0 at f 1 self.px d + self.start d * n it n
+turn v w d = if == % / at d 17 32 2 1 v p.flip v w
+right d = == % / at d 17 16 2 1
+readv d f = if or or self.right d != at d 1 0 > * at f 0 at f 1 65536 res.err error.invalid_text res.match self.body d f / at f 2 8 res.ok self.turn it at f 0 d res.err it
+read d = res.match self.info d self.readv d it res.err it
+byte c k = if == k 0 p.blue c if == k 1 p.green c if == k 2 p.red c p.alpha c
+head w h n = vec.concat vec.concat [0 0 2 0 0 0 0 0 0 0 0 0] vec.concat b.put_le w 2 b.put_le h 2 [* 8 n if == n 4 40 32]
+file w v n = vec.concat self.head w / len v w n map vec.range 0 * n len v self.byte at v / it n % it n
+build w v = self.file w v if p.opaque v 3 4

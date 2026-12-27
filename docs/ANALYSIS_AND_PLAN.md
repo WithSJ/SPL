@@ -70,12 +70,11 @@ What is weak:
 ## 4. Tooling and platform gaps
 
 - Compiling needs a Rust toolchain on the user's machine (0.44 s and 145 MB per
-  compile). An interpreter mode (`spl run`) would give instant results with no
-  Rust, and native builds would stay for speed.
+  compile). `spl run` starts at once without Rust; native builds stay for speed.
 - No language server or REPL.
 - CI covers Linux and Windows x86-64 only; macOS and ARM are untested.
-- SPM is offline with exact versions; packages are SPL20, so they cannot use
-  generics, floats or nested lists yet.
+- SPM is offline with exact versions; the packages that
+  handle bytes are SPL23, the rest are still SPL20.
 
 ## 5. Prioritized plan
 
@@ -101,8 +100,11 @@ What is weak:
 9. One spec: `SPEC.md` for SPL23 as "the language", older specs moved to
    `reference/`. The AI skill stays one short file plus references.
 10. **Formatter done** (`spl fmt`, `spl fmt --check`). A small language server is next.
-11. **PC, in progress:** interpreter mode `spl run` (no Rust needed).
+11. **Interpreter done** (`spl run`, `spl project test --interpret`; no Rust needed).
 12. Move SPM packages to SPL23 and merge type-specific copies into generic ones.
+    Taken by the formats session. Done: SPM accepts SPL23 packages, the 13 packages
+    that handle bytes or Unicode are SPL23, and binary files need no hex text.
+    Next: large real files once item 1 lands, then the remaining packages.
 
 **P3: reach and speed**
 
@@ -112,6 +114,7 @@ What is weak:
 
 ## 6. What not to change
 
-Keep: checked arithmetic, no unsafe code, immutable values, confined file
+Keep: checked arithmetic, no unsafe code (window programs carry one small fixed
+runtime that calls the system's widget library), immutable values, confined file
 access, exact-output project tests, and the prefix syntax that keeps programs
 short for AI.
