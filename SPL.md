@@ -71,6 +71,8 @@ inferred; one function can serve several types.
   skip the right side when the left decides, so `and < i len xs > at xs i 0`
   is safe. `if COND YES NO` runs only the taken branch.
 - `let NAME VALUE BODY` names a value inside BODY.
+- `enum Tok num name sym` (before the functions) makes `Tok.num` 0, `Tok.name`
+  1 and `Tok.sym` 2; a definition with no parameters is a constant: `max_len = 80`.
 - `'a'` is the code point 97 as i64 (escapes `'\n' '\t' '\r' '\\' '\''`).
 - Numbers: `-1` is a literal; `- 0 x` negates. `[]` is an empty list when its
   use fixes the type (`vec.push [] "a"`, a fold seed), else `vec.repeat 0 0`.
