@@ -87,7 +87,15 @@ impl Frame<'_, '_> {
             Inst::Bool { value, .. } => Value::Bool(*value),
             Inst::Arith { op, a, b, guard, .. } => {
                 let (x, y) = (self.v(*a).int(), self.v(*b).int());
-                let Guard::Check(site) = *guard else { unreachable!("verified: arithmetic keeps its check") };
+                let site = match *guard {
+                    Guard::Check(site) => site,
+                    // Verified: a constant divisor other than 0 and -1.
+                    Guard::Proven(_) => {
+                        let r = if *op == Arith::Div { x.checked_div(y) } else { x.checked_rem(y) };
+                        self.set(inst.dst(), Value::I64(r.expect("proof: the divisor cannot trap")));
+                        return Ok(());
+                    }
+                };
                 let r = match op {
                     Arith::Add => x.checked_add(y), Arith::Sub => x.checked_sub(y), Arith::Mul => x.checked_mul(y),
                     Arith::Div | Arith::Rem => {

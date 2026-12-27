@@ -53,3 +53,32 @@ fn walk(b: &mut Block, defs: &HashMap<Var, Def>, loops: &mut Vec<(Var, Var)>) {
         }
     }
 }
+
+/// `/ a c` and `% a c` with a constant `c` other than 0 and -1 cannot trap.
+pub fn prove_divisors(module: &mut Module) {
+    fn constants(b: &Block, out: &mut HashMap<Var, i64>) {
+        for inst in &b.insts {
+            if let Inst::Int { dst, value } = inst { out.insert(*dst, *value); }
+            for inner in inst.blocks() { constants(inner, out); }
+        }
+    }
+    fn walk(b: &mut Block, k: &HashMap<Var, i64>) {
+        for inst in &mut b.insts {
+            match inst {
+                Inst::Arith { op: Arith::Div | Arith::Rem, b, guard, .. } => {
+                    if let Some(&value) = k.get(b) && value != 0 && value != -1 {
+                        *guard = Guard::Proven(Proof::ConstantDivisor { value });
+                    }
+                }
+                Inst::If { then, other, .. } => { walk(then, k); walk(other, k); }
+                Inst::Each { body, .. } | Inst::Fold { body, .. } => walk(body, k),
+                _ => {}
+            }
+        }
+    }
+    for f in &mut module.funcs {
+        let mut k = HashMap::new();
+        constants(&f.body, &mut k);
+        walk(&mut f.body, &k);
+    }
+}

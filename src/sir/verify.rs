@@ -94,7 +94,10 @@ impl<'a> Verifier<'a> {
                 self.read(*a, Some(Ty::I64))?;
                 self.read(*b, Some(Ty::I64))?;
                 if let Guard::Proven(p) = guard {
-                    return Err(format!("v{dst}: {op:?} cannot drop its check with {p:?}"));
+                    let constant = |v: Var| match self.defs.get(&v) { Some(Inst::Int { value, .. }) => Some(*value), _ => None };
+                    let ok = matches!((op, p), (Arith::Div | Arith::Rem, Proof::ConstantDivisor { value })
+                        if constant(*b) == Some(*value) && *value != 0 && *value != -1);
+                    if !ok { return Err(format!("v{dst}: {op:?} cannot drop its check with {p:?}")); }
                 }
                 Ty::I64
             }
@@ -164,7 +167,7 @@ impl<'a> Verifier<'a> {
     }
     /// Re-checks a proof that `at list index` cannot fail.
     fn proof(&self, p: Proof, list: Var, index: Var) -> Result<(), String> {
-        let Proof::IndexInRange { range, list: of } = p;
+        let Proof::IndexInRange { range, list: of } = p else { return Err(format!("{p:?} is not a proof about an index")) };
         let bad = |why: &str| Err(format!("proof {p:?} for at v{list} v{index} does not hold: {why}"));
         if of != list { return bad("it is about another list"); }
         if !self.loops.iter().any(|&(item, walked)| item == index && walked == range) {
@@ -246,6 +249,26 @@ mod tests {
         // A variable defined twice.
         let mut m = indexed(Guard::Check(S));
         m.funcs[0].body.insts[1] = Inst::Int { dst: 0, value: 8 };
+        assert!(verify(&m).is_err());
+    }
+
+    #[test]
+    fn constant_divisors() {
+        let div = |value: i64, claim: i64| {
+            let mut m = indexed(Guard::Check(S));
+            m.funcs[0].body.insts.push(Inst::Int { dst: 10, value });
+            m.funcs[0].body.insts.push(Inst::Arith { dst: 11, op: Arith::Rem, a: 0, b: 10, guard: Guard::Proven(Proof::ConstantDivisor { value: claim }) });
+            m.funcs[0].vars.extend([Ty::I64, Ty::I64]);
+            verify(&m)
+        };
+        assert_eq!(div(7, 7), Ok(()));
+        assert!(div(7, 8).is_err(), "the claim must be the constant");
+        assert!(div(0, 0).is_err(), "zero divides by zero");
+        assert!(div(-1, -1).is_err(), "-1 overflows on the smallest i64");
+        // Not a constant: the divisor is a length.
+        let mut m = indexed(Guard::Check(S));
+        m.funcs[0].body.insts.push(Inst::Arith { dst: 10, op: Arith::Div, a: 0, b: 5, guard: Guard::Proven(Proof::ConstantDivisor { value: 3 }) });
+        m.funcs[0].vars.push(Ty::I64);
         assert!(verify(&m).is_err());
     }
 

@@ -18,6 +18,7 @@
 //! [`lower::lower`] names the first feature it does not support yet.
 
 pub mod eval;
+pub mod inline;
 pub mod lower;
 pub mod prove;
 pub mod verify;
@@ -70,6 +71,9 @@ pub enum Proof {
     /// `at list idx` where `idx` is the item of a loop over `range`, and
     /// `range` is `vec.range 0 (len list)`: every index is below the length.
     IndexInRange { range: Var, list: Var },
+    /// `/ a b` or `% a b` where `b` is the constant `value`, neither 0 nor -1:
+    /// it can neither divide by zero nor overflow.
+    ConstantDivisor { value: i64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +120,42 @@ impl Inst {
     }
 }
 
+impl Inst {
+    /// The variables this instruction reads directly (not those inside its blocks).
+    pub fn reads(&self) -> Vec<Var> {
+        match self {
+            Inst::Int { .. } | Inst::Bool { .. } => vec![],
+            Inst::Arith { a, b, .. } | Inst::Range { a, b, .. } => vec![*a, *b],
+            Inst::Pure { op: Pure::Not, a, .. } => vec![*a],
+            Inst::Pure { a, b, .. } => vec![*a, *b],
+            Inst::List { items, .. } => items.clone(),
+            Inst::Len { list, .. } | Inst::Sum { list, .. } => vec![*list],
+            Inst::At { list, index, .. } => vec![*list, *index],
+            Inst::If { cond, .. } => vec![*cond],
+            Inst::Call { args, .. } => args.clone(),
+            Inst::Each { list, .. } => vec![*list],
+            Inst::Fold { list, seed, .. } => vec![*list, *seed],
+        }
+    }
+    /// The blocks inside this instruction.
+    pub fn blocks(&self) -> Vec<&Block> {
+        match self {
+            Inst::If { then, other, .. } => vec![then, other],
+            Inst::Each { body, .. } | Inst::Fold { body, .. } => vec![body],
+            _ => vec![],
+        }
+    }
+}
+
+/// How often each variable is read in `b`, including block results.
+pub fn read_counts(b: &Block, counts: &mut std::collections::HashMap<Var, usize>) {
+    for inst in &b.insts {
+        for v in inst.reads() { *counts.entry(v).or_default() += 1; }
+        for inner in inst.blocks() { read_counts(inner, counts); }
+    }
+    *counts.entry(b.result).or_default() += 1;
+}
+
 /// Instructions run in order; the block's value is `result`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block { pub insts: Vec<Inst>, pub result: Var }
@@ -154,7 +194,10 @@ impl fmt::Display for Unsupported {
 pub fn build(module: &crate::spl1d_check::CheckedModule) -> Result<Module, String> {
     let mut sir = lower::lower(module).map_err(|e| e.to_string())?;
     verify::verify(&sir).map_err(|e| format!("SIR verifier rejected the lowered program: {e}"))?;
+    inline::inline_small(&mut sir);
+    verify::verify(&sir).map_err(|e| format!("SIR verifier rejected inlined code: {e}"))?;
     prove::prove_indexes(&mut sir);
+    prove::prove_divisors(&mut sir);
     verify::verify(&sir).map_err(|e| format!("SIR verifier rejected a proof: {e}"))?;
     Ok(sir)
 }
