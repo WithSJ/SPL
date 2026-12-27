@@ -215,7 +215,7 @@ fn is_seq(t:&Type)->bool{matches!(t,Type::Seq(_)|Type::OwnedSeq(_))}
 fn is_dict(t:&Type)->bool{matches!(t,Type::Dict(_))}
 /// Text/record elements are cloned or borrowed while iterating. SPL20 [f64]
 /// is also an OwnedSeq, but its Copy elements lower exactly like [i64].
-fn owned_seq(t:&Type)->bool{matches!(t,Type::OwnedSeq(x) if matches!(x.as_ref(),Type::Text|Type::Record{..}))}
+fn owned_seq(t:&Type)->bool{matches!(t,Type::OwnedSeq(x) if matches!(x.as_ref(),Type::Text|Type::Record{..}|Type::Seq(_)|Type::OwnedSeq(_)))}
 fn is_local(n:&CheckedExpr,id:LocalId)->bool{matches!(n.kind,CheckedKind::Local(x) if x==id)}
 fn noncopy_record(module:&CheckedModule,t:&Type)->bool{
     matches!(t,Type::Record{id,..} if !module.records[*id].is_copy())
@@ -284,6 +284,8 @@ impl Emit<'_>{
                     Type::Text=>format!("(*{v}).clone()"),
                     Type::Record{..} if self.needs_owned_clone(&n.ty)=>format!("(*{v}).clone()"),
                     Type::Record{..}=>format!("(*{v})"),
+                    // SPL23 nested lists: borrow the inner list or copy it out.
+                    Type::Seq(_)|Type::OwnedSeq(_)=>if borrow{format!("&{v}[..]")}else{format!("(*{v}).clone()")},
                     _=>unreachable!("checked borrowed owned-sequence element"),
                 }
             }
