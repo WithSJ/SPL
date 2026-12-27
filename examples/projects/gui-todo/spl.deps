@@ -1,0 +1,3 @@
+spm-deps 1
+registry ../../../packages
+require gui 0.1.0

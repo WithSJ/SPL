@@ -1,0 +1,9 @@
+# Two tasks: one by the button, one by Enter.
+new Buy milk
+add
+new Call Asha
+new.enter
+done-1 1
+new Read a \\ b
+new.enter
+drop-2

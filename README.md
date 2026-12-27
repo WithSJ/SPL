@@ -24,6 +24,8 @@ SPL20 and SPL22. Read it first; the per-dialect `SPEC_SPL*.md` files are referen
 - SPM, an offline package manager built for AI: `spm search|info|add|install|verify|list`
   plus token-cheap docs `spm guide`, `spm index`, `spm doc NAME[.FN]`. See SPM.md,
   packages/llms.txt and docs/SPM_AI_DOCS.md.
+- Window programs with the native widgets of Windows and Linux (SPL23, package gui):
+  see docs/GUI.md and examples/projects/gui-todo.
 - Packages (0.1.0, SPL20): fixed, vec3, ppm, sort, rand, strx, json, stats, kv, csv, ascii, ini.
 - Ray tracer examples: examples/projects/raytracer (SPL20) and raytracer23 (SPL23),
   with a benchmark against Python and Rust in benchmarks/raytracer.
@@ -69,6 +71,25 @@ Import paths are invocation-root-relative, not source-file-relative. From the
 root, src/main.s20 imports src/helper.s20 with import h src/helper.s20, never
 import h helper.s20. Project operations read the manifest dialect. Both
 V20 and optional V21 documentation fixture projects passed 1/1 native tests.
+
+### Formatting
+
+Run `spl fmt src/main.s23 src/helper.s23` to format named files in place
+(`.s2` through `.s23`, including compact SPL21). Run `spl fmt` from the project
+root to format the `spl.project` entry and its imports, skipping installed
+packages under `pkg/`. Imports must resolve from the current directory.
+`spl fmt --check [FILE...]` writes nothing and prints `would change PATH` for
+each file that needs formatting. It exits 1 for changes or syntax errors and
+0 when clean.
+
+### Running without Rust
+
+`spl run src/main.s23 [--input FILE] [--output FILE] [-- ARG...]` runs an SPL20 to
+SPL23 program at once, with no Rust toolchain and no files written; without an
+entry it runs the one in `spl.project`. Output, traps and exit codes are those of
+the compiled program, and window programs open their window. `spl project test
+--interpret` runs a project's cases the same way. Compile what has to be fast: the
+ray tracer example takes 1.5 s interpreted and 0.1 s compiled.
 
 ## Source build and verification
 

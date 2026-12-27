@@ -10,5 +10,7 @@ publish = false
 [workspace]
 
 # Applies to the library, the command-line tool and the tests.
+# `deny` instead of `forbid` for one module: src/interp/window.rs calls the
+# system's widget library.
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"

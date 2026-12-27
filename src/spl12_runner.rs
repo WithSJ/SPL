@@ -127,6 +127,18 @@ pub fn preflight_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result
 pub fn run_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result<String,String>{
     let path=root.confined(executable)?;
     let executable=fs::canonicalize(path).map_err(|e|format!("cannot resolve built executable: {}",e.kind()))?;
+    run_all(&executable,&[],cases)
+}
+
+pub(crate) fn interpret_cases(entry:&str,limits:&[String],cases:&[PreparedCase])->Result<String,String>{
+    let spl=std::env::current_exe().map_err(|e|format!("cannot resolve spl: {}",e.kind()))?;
+    let mut words=vec!["run"];
+    for l in limits{words.extend(["--limit",l])}
+    words.push(entry);
+    run_all(&spl,&words,cases)
+}
+
+fn run_all(executable:&Path,prefix:&[&str],cases:&[PreparedCase])->Result<String,String>{
     let cwd=std::env::current_dir().map_err(|e|format!("cannot resolve project directory: {}",e.kind()))?;
     let results:Vec<OnceLock<Result<Vec<String>,String>>>=cases.iter().map(|_|OnceLock::new()).collect();
     let next=AtomicUsize::new(0);
@@ -135,7 +147,7 @@ pub fn run_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result<Strin
     let work=||while !stop.load(Ordering::Relaxed){
         let i=next.fetch_add(1,Ordering::Relaxed);
         let Some(case)=cases.get(i) else{break};
-        let result=run_case(case,&executable,&cwd);
+        let result=run_case(case,executable,prefix,&cwd);
         if result.is_err(){stop.store(true,Ordering::Relaxed)}
         let _=results[i].set(result);
     };
@@ -164,9 +176,9 @@ pub fn run_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result<Strin
 }
 
 /// What differs from the expected result.
-fn run_case(c:&PreparedCase,executable:&Path,cwd:&Path)->Result<Vec<String>,String>{
+fn run_case(c:&PreparedCase,executable:&Path,prefix:&[&str],cwd:&Path)->Result<Vec<String>,String>{
     let mut command=Command::new(executable);
-    command.current_dir(cwd);
+    command.current_dir(cwd).args(prefix);
     if let Some(input)=&c.input{command.arg("--input").arg(input);}
     command.arg("--").args(&c.args);
     let captured=run_command(command,TEST_TIMEOUT,STDOUT_LIMIT.max(c.stdout.len()+1),STDERR_LIMIT.max(c.stderr.len()+1))?;

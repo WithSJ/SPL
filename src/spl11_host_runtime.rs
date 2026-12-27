@@ -27,6 +27,11 @@ const SPL_HOST_MAX_ARG_BYTES: usize = 4096;
 const SPL_HOST_MAX_ARGS_TOTAL: usize = 65_536;
 const SPL_HOST_MAX_PATH_BYTES: usize = 512;
 const SPL_HOST_MAX_DATA_BYTES: usize = 1_048_576;
+/// The limit in force. Compiled programs have it built in; `spl run` sets it.
+pub static SPL_HOST_DATA_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(SPL_HOST_MAX_DATA_BYTES);
+fn spl_host_data_limit() -> usize {
+    SPL_HOST_DATA_LIMIT.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub struct SplHostInput {
     pub args: Vec<String>,
@@ -38,9 +43,9 @@ pub struct SplHostInput {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct SplHostError {
-    status: i32,
-    message: String,
+pub struct SplHostError {
+    pub status: i32,
+    pub message: String,
 }
 
 // A parsed command line. Paths are lists of validated plain components.
@@ -57,7 +62,14 @@ pub fn spl_host_input(main_arity: usize, output_text: bool) -> SplHostInput {
 
 // `output_mode`: 0 no --output, 1 text, 2 raw bytes (SPL23 `[i64]` result).
 pub fn spl_host_input_mode(main_arity: usize, output_mode: usize, input_bytes: bool) -> SplHostInput {
-    match spl_host_prepare(main_arity, output_mode != 0, input_bytes) {
+    spl_host_input_args(main_arity, output_mode != 0, input_bytes, std::env::args_os().skip(1))
+}
+
+pub fn spl_host_input_args(
+    main_arity: usize, output_text: bool, input_bytes: bool,
+    raw: impl Iterator<Item = std::ffi::OsString>,
+) -> SplHostInput {
+    match spl_host_prepare(main_arity, output_text, input_bytes, raw) {
         Ok(host) => host,
         Err(error) => spl_host_fail(error),
     }
@@ -84,7 +96,7 @@ pub fn spl_host_finish(value: String, output: Option<std::path::PathBuf>) {
     }
 }
 
-fn spl_host_fail(error: SplHostError) -> ! {
+pub fn spl_host_fail(error: SplHostError) -> ! {
     // `eprintln!` would panic if stderr were unusable and hide the exit status.
     let _ = std::io::Write::write_fmt(
         &mut std::io::stderr(),
@@ -93,7 +105,7 @@ fn spl_host_fail(error: SplHostError) -> ! {
     std::process::exit(error.status)
 }
 
-fn spl_host_invalid(message: impl Into<String>) -> SplHostError {
+pub fn spl_host_invalid(message: impl Into<String>) -> SplHostError {
     SplHostError { status: 2, message: message.into() }
 }
 
@@ -105,8 +117,11 @@ fn spl_host_io(action: &str, error: std::io::Error) -> SplHostError {
     spl_host_failure(format!("{action}: {}", error.kind()))
 }
 
-fn spl_host_prepare(main_arity: usize, output_text: bool, input_bytes: bool) -> Result<SplHostInput, SplHostError> {
-    let plan = spl_host_parse(std::env::args_os().skip(1), main_arity, output_text)?;
+fn spl_host_prepare(
+    main_arity: usize, output_text: bool, input_bytes: bool,
+    raw: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<SplHostInput, SplHostError> {
+    let plan = spl_host_parse(raw, main_arity, output_text)?;
     // Report an unusable output before running the program, without creating it.
     if let Some(parts) = &plan.output {
         spl_host_output_target(parts)?;
@@ -217,7 +232,7 @@ fn spl_host_payload(
 // every platform. The character set excludes drives, alternate data streams,
 // short names and spaces; the dot and empty-component rules exclude absolute,
 // UNC, current-directory and parent paths.
-fn spl_host_path_parts(path: &str) -> Result<Vec<String>, SplHostError> {
+pub fn spl_host_path_parts(path: &str) -> Result<Vec<String>, SplHostError> {
     if path.len() > SPL_HOST_MAX_PATH_BYTES {
         return Err(spl_host_invalid("path is too long (limit 512 bytes)"));
     }
@@ -333,18 +348,18 @@ fn spl_host_read_text(reader: impl std::io::Read) -> Result<String, SplHostError
 // Reads one byte past the limit so that oversized data is rejected, never cut.
 fn spl_host_read_bytes(reader: impl std::io::Read) -> Result<Vec<u8>, SplHostError> {
     let mut bytes = Vec::new();
-    let mut limited = std::io::Read::take(reader, SPL_HOST_MAX_DATA_BYTES as u64 + 1);
+    let mut limited = std::io::Read::take(reader, spl_host_data_limit() as u64 + 1);
     std::io::Read::read_to_end(&mut limited, &mut bytes)
         .map_err(|e| spl_host_io("cannot read input", e))?;
-    if bytes.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure(format!("input is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
+    if bytes.len() > spl_host_data_limit() {
+        return Err(spl_host_failure(format!("input is too large (limit {} bytes)", spl_host_data_limit())));
     }
     Ok(bytes)
 }
 
 // Checks the parent directory and that nothing, not even a dangling link, has the
 // output name. Creates nothing.
-fn spl_host_output_target(parts: &[String]) -> Result<std::path::PathBuf, SplHostError> {
+pub fn spl_host_output_target(parts: &[String]) -> Result<std::path::PathBuf, SplHostError> {
     let (name, directories) = spl_host_split_last(parts)?;
     let root = spl_host_root()?;
     let path = spl_host_directory(&root, directories)?.join(name);
@@ -373,8 +388,8 @@ fn spl_host_deliver(value: &str, output: Option<&std::path::Path>) -> Result<(),
 }
 
 fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), SplHostError> {
-    if value.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure(format!("output is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
+    if value.len() > spl_host_data_limit() {
+        return Err(spl_host_failure(format!("output is too large (limit {} bytes)", spl_host_data_limit())));
     }
     let text = output.to_str().ok_or_else(|| spl_host_invalid("path is not valid Unicode"))?;
     let path = spl_host_output_target(&spl_host_path_parts(text)?)?;
@@ -389,8 +404,8 @@ fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), 
 }
 
 fn spl_host_check_output_size(value: &str) -> Result<(), SplHostError> {
-    if value.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure(format!("output is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
+    if value.len() > spl_host_data_limit() {
+        return Err(spl_host_failure(format!("output is too large (limit {} bytes)", spl_host_data_limit())));
     }
     Ok(())
 }

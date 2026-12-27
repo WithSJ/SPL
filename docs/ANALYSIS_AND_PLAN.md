@@ -72,7 +72,7 @@ What is weak:
 - Compiling needs a Rust toolchain on the user's machine (0.44 s and 145 MB per
   compile). An interpreter mode (`spl run`) would give instant results with no
   Rust, and native builds would stay for speed.
-- No formatter, language server or REPL.
+- No language server or REPL (a formatter exists: `spl fmt`).
 - CI covers Linux and Windows x86-64 only; macOS and ARM are untested.
 - SPM is offline with exact versions; the packages that
   handle bytes are SPL23, the rest are still SPL20.
@@ -84,7 +84,7 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 
 | # | Item | Owner | Status |
 |---|---|---|---|
-| 1 | Project-level limits (64 MiB data, 16M lists, 1e9 loop fuel) | C | done (#29) |
+| 1 | Project-level limits (64 MiB data, 16M lists, 1e9 loop fuel) | C | done (this PR) |
 | 2 | Compact bytes in memory | C | deferred (8 bytes per byte is fine up to 64 MiB) |
 | 3 | Bigger list literals for tables | C | planned |
 | 4 | Error messages that name the function and argument | C | planned |
@@ -92,15 +92,15 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | 6 | Records with list fields; record fields later | C | list fields done (#34) |
 | 7 | Bounded recursion with a depth budget | C | done (#35) |
 | 8 | `trace`, `float.fixed`, byte helpers | C | planned |
-| 9 | One spec: SPL.md is the language; per-dialect specs kept as reference | C | done (this PR) |
-| 10 | Formatter `spl fmt`, then a language server | P | assigned |
-| 11 | `spl run` without Rust | P | assigned |
+| 9 | One spec: SPL.md is the language; per-dialect specs kept as reference | C | done (#42) |
+| 10 | Formatter `spl fmt`, then a language server | P | formatter done |
+| 11 | `spl run` without Rust | P | done, also `spl project test --interpret` |
 | 12 | Move SPM packages to SPL23, bigger files | F | in progress: SPM takes SPL23 packages, 13 byte/Unicode packages moved; big files after 1 |
-| 13 | macOS and ARM CI | P | assigned |
-| 14 | Parallel `map` | P | assigned |
+| 13 | macOS and ARM CI | P | in progress (`platforms.yml`) |
+| 14 | Parallel `map` and `keep` | P | done |
 | 15 | Remote SPM index with hash-locked downloads | open | later |
 | - | Loop and copy speed (`perf/moves-and-borrows`) | P | in progress |
-| - | GUI and graphics libraries | P | in progress |
+| - | GUI and graphics libraries | P | `gui` and `gpu` (OpenGL canvases) done; GPU computing in progress |
 | - | 57 file format libraries | F | in progress |
 
 ## 6. What not to change

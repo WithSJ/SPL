@@ -1,0 +1,8 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package gui 0.1.0
+file pkg/gui/spl.package 06bb795bb1ca989a65c05d1e0e72ee3043e79a894e5b449e08bf924569dd8103
+file pkg/gui/gui.s20 65f0df9f3d5c45b3d2c8e031fa428eb4ab0dd42b1524b0c626f2bf597787d815
+package gpu 0.1.0
+file pkg/gpu/spl.package 679d0235282f9cb12ec8634be97f3b7e98a99c791c72c1f2c3efca8fbf810b47
+file pkg/gpu/gpu.s23 371aa78ad286a36d68169fd8090266713e914d9cecf0e352ca14908735e5e9ec

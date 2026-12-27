@@ -1,0 +1,10 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/todo.exe
+# A window program is tested without a window: its input is a list of events
+# (id, space, value), its output the view after the last one.
+test tasks
+input fixtures/events.txt
+stdout fixtures/view.txt
+end

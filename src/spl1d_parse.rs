@@ -81,12 +81,12 @@ pub enum ExprKind {
 }
 
 #[derive(Clone)]
-struct Token<'a> {
+pub(crate) struct Token<'a> {
     /// Source spelling. A text literal keeps its quotes here, so it can never
     /// be mistaken for a name or a delimiter.
-    text: &'a str,
+    pub(crate) text: &'a str,
     /// Decoded value if this is a text literal.
-    literal: Option<String>,
+    pub(crate) literal: Option<String>,
     span: Span,
 }
 
@@ -295,14 +295,14 @@ fn lex_text(rest: &str, open: Span) -> Result<(usize, String), Diagnostic> {
 }
 
 /// Quotes start a text literal only if `text_literals` is set; otherwise they
-/// are invalid characters.
-fn lex(
+/// are invalid characters. The remaining slice is empty or starts at the comment.
+pub(crate) fn lex(
     line: &str,
     row: usize,
     qualified: bool,
     text_literals: bool,
     floats: bool,
-) -> Result<Vec<Token<'_>>, Diagnostic> {
+) -> Result<(Vec<Token<'_>>, &str), Diagnostic> {
     let mut tokens = Vec::new();
     let mut rest = line;
     let mut col = 1;
@@ -346,7 +346,7 @@ fn lex(
         rest = tail;
         col += len;
     }
-    Ok(tokens)
+    Ok((tokens, rest))
 }
 
 /// First pass: split into definitions and validate their left-hand sides.
@@ -358,7 +358,7 @@ fn definitions(
 ) -> Result<Vec<Definition<'_>>, Diagnostic> {
     let mut defs: Vec<Definition<'_>> = Vec::new();
     for (index, line) in split_lines(source).into_iter().enumerate() {
-        let mut head = lex(line, index + 1, qualified, text_literals, floats)?;
+        let (mut head, _) = lex(line, index + 1, qualified, text_literals, floats)?;
         let Some(first) = head.first() else {
             continue;
         };

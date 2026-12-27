@@ -1,0 +1,9 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/cube.exe
+# Click the cube, then turn it with the arrow keys; move the mouse over the bar.
+test turn
+input fixtures/events.txt
+stdout fixtures/view.txt
+end
