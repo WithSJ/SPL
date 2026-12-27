@@ -10,6 +10,11 @@ pub const RSI: u8 = 6;
 pub const RDI: u8 = 7;
 pub const R8: u8 = 8;
 pub const R9: u8 = 9;
+pub const RBX: u8 = 3;
+pub const R12: u8 = 12;
+pub const R13: u8 = 13;
+pub const R14: u8 = 14;
+pub const R15: u8 = 15;
 
 /// A place in the code that a jump can target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +39,7 @@ pub enum Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reloc { pub at: u32, pub target: Target }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Asm {
     pub code: Vec<u8>,
     labels: Vec<Option<usize>>,
@@ -42,12 +47,15 @@ pub struct Asm {
     pub relocs: Vec<Reloc>,
 }
 
-/// A memory operand: `[base + disp]` or `[base + index*8 + disp]`.
-#[derive(Clone, Copy)]
-pub struct Mem { pub base: u8, pub index: Option<u8>, pub disp: i32 }
+/// An operand: memory at `[base + disp]` or `[base + index*8 + disp]`, or,
+/// with `reg`, a register in its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mem { pub base: u8, pub index: Option<u8>, pub disp: i32, pub reg: Option<u8> }
 
-pub fn at(base: u8, disp: i32) -> Mem { Mem { base, index: None, disp } }
-pub fn item(base: u8, index: u8, disp: i32) -> Mem { Mem { base, index: Some(index), disp } }
+pub fn at(base: u8, disp: i32) -> Mem { Mem { base, index: None, disp, reg: None } }
+pub fn item(base: u8, index: u8, disp: i32) -> Mem { Mem { base, index: Some(index), disp, reg: None } }
+/// A register used where a memory operand could be.
+pub fn reg(r: u8) -> Mem { Mem { base: 0, index: None, disp: 0, reg: Some(r) } }
 
 impl Asm {
     pub fn label(&mut self) -> Label {
@@ -70,6 +78,12 @@ impl Asm {
     }
     /// `op reg, r/m` with a memory operand (always disp32).
     fn rm(&mut self, op: &[u8], reg: u8, m: Mem) {
+        if let Some(r) = m.reg {
+            self.rex(reg, 0, r);
+            self.b(op);
+            self.b(&[0xC0 | (reg & 7) << 3 | (r & 7)]);
+            return;
+        }
         assert!(m.base != RSP || m.index.is_none(), "no index with rsp");
         self.rex(reg, m.index.unwrap_or(0), m.base);
         self.b(op);
@@ -132,6 +146,9 @@ impl Asm {
         self.b(&[0x0F, 0x90 | c as u8, 0xC0]); // setcc al
         self.b(&[0x0F, 0xB6, 0xC0]); // movzx eax, al
     }
+    pub fn push(&mut self, r: u8) { if r >= 8 { self.b(&[0x41]); } self.b(&[0x50 | (r & 7)]); }
+    pub fn pop(&mut self, r: u8) { if r >= 8 { self.b(&[0x41]); } self.b(&[0x58 | (r & 7)]); }
+    pub fn lea(&mut self, r: u8, m: Mem) { self.rm(&[0x8D], r, m); }
     pub fn push_rbp(&mut self) { self.b(&[0x55]); }
     pub fn pop_rbp(&mut self) { self.b(&[0x5D]); }
     pub fn ret(&mut self) { self.b(&[0xC3]); }
@@ -186,6 +203,12 @@ mod tests {
         a.idiv(RCX); // idiv rcx
         a.cmp_i(R9, 7); // cmp r9,7
         a.mov(RDI, RAX); // mov rdi,rax
+        a.load(RAX, reg(R12)); // mov rax,r12
+        a.store(reg(RBX), RCX); // mov rbx,rcx
+        a.add_m(RDX, reg(R15)); // add rdx,r15
+        a.push(R13); // push r13
+        a.pop(RBX); // pop rbx
+        a.lea(RSP, at(RBP, -16)); // lea rsp,[rbp-16]
         let (code, _) = a.finish();
         let want: &[u8] = &[
             0x48, 0x8B, 0x85, 0xF8, 0xFF, 0xFF, 0xFF,
@@ -197,6 +220,12 @@ mod tests {
             0x48, 0xF7, 0xF9,
             0x49, 0x81, 0xF9, 0x07, 0x00, 0x00, 0x00,
             0x48, 0x89, 0xC7,
+            0x49, 0x8B, 0xC4,
+            0x48, 0x89, 0xCB,
+            0x49, 0x03, 0xD7,
+            0x41, 0x55,
+            0x5B,
+            0x48, 0x8D, 0xA5, 0xF0, 0xFF, 0xFF, 0xFF,
         ];
         assert_eq!(code, want);
     }

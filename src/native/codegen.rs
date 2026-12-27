@@ -10,7 +10,7 @@
 //! uses only rax, rcx, rdx and r8 to r11, which both the System V and the
 //! Windows conventions let a function change, so the runtime can call into it.
 
-use super::x64::{self, at, item, Asm, Cond, Label, Target, RAX, RBP, RCX, RDX, RSP, R8, R9};
+use super::x64::{self, at, item, reg, Asm, Cond, Label, Target, RAX, RBP, RBX, RCX, RDX, RSP, R12, R13, R14, R15, R8, R9};
 use crate::sir::{Arith, Block, Each, Func, Guard, Inst, Module, Proof, Pure, Site, Trap, Ty, Var};
 use std::collections::HashMap;
 
@@ -33,7 +33,7 @@ const BASE_STACK: i64 = 64 << 20;
 const DEPTH: Target = Target::Data(0);
 
 pub fn generate(module: &Module, files: &[(usize, String)], s: Settings) -> Code {
-    let mut g = Gen { a: Asm::default(), s, files, rodata: Vec::new(), traps: HashMap::new(), stubs: Vec::new(), funcs: Vec::new(), hidden: 0, nvars: 0, fused: Default::default(), ranges: HashMap::new() };
+    let mut g = Gen { a: Asm::default(), s, files, rodata: Vec::new(), traps: HashMap::new(), stubs: Vec::new(), funcs: Vec::new(), hidden: 0, nvars: 0, fused: Default::default(), ranges: HashMap::new(), regs: HashMap::new(), saved: Vec::new(), consts: HashMap::new(), bare: Default::default(), weights: Default::default(), depth: Default::default() };
     g.funcs = module.funcs.iter().map(|_| g.a.label()).collect();
     let mut max_frame = 0i64;
     for (i, f) in module.funcs.iter().enumerate() {
@@ -77,14 +77,54 @@ struct Gen<'a> {
     fused: std::collections::HashSet<Var>,
     /// For a fused range: slots holding its start and its length.
     ranges: HashMap<Var, (x64::Mem, x64::Mem)>,
+    /// Slots (variables, then hidden slots) kept in a register for the whole function.
+    regs: HashMap<i32, u8>,
+    /// Registers saved by the function being generated, in push order.
+    saved: Vec<u8>,
+    /// Variables defined by an integer constant: used as immediates, not read from slots.
+    consts: HashMap<Var, i64>,
+    /// Constants read only as operands of arithmetic and comparisons: never stored.
+    bare: std::collections::HashSet<Var>,
+    /// While counting: how often each slot is used, weighted by loop depth.
+    weights: std::cell::RefCell<HashMap<i32, u64>>,
+    depth: std::cell::Cell<u32>,
 }
 
+/// Registers that both calling conventions let a function keep, if it saves them.
+const KEEP: [u8; 5] = [RBX, R12, R13, R14, R15];
+
 impl Gen<'_> {
-    fn slot(&self, v: Var) -> x64::Mem { at(RBP, -8 * (v as i32 + 1)) }
+    /// Where slot `index` lives: its register, or its place below the saved registers.
+    fn place(&self, index: i32) -> x64::Mem {
+        *self.weights.borrow_mut().entry(index).or_default() += 8u64.pow(self.depth.get().min(6));
+        match self.regs.get(&index) {
+            Some(&r) => reg(r),
+            None => at(RBP, -8 * (self.saved.len() as i32 + index + 1)),
+        }
+    }
+    fn slot(&self, v: Var) -> x64::Mem { self.place(v as i32) }
+    /// An operand to read: a constant is put into `scratch`, anything else is its slot.
+    fn read(&mut self, v: Var, scratch: u8) -> x64::Mem {
+        match self.consts.get(&v) {
+            Some(&c) => { self.a.imm(scratch, c); reg(scratch) }
+            None => self.slot(v),
+        }
+    }
     fn hidden_slot(&mut self) -> x64::Mem {
         self.hidden += 1;
-        at(RBP, -8 * (self.nvars + self.hidden))
+        self.place(self.nvars + self.hidden - 1)
     }
+    /// Counts one more use of a slot already placed, at the current loop depth.
+    fn place_again(&self, m: x64::Mem) -> x64::Mem {
+        let index = match m.reg {
+            Some(r) => *self.regs.iter().find(|&(_, &x)| x == r).expect("assigned register").0,
+            None => -(m.disp / 8) - 1 - self.saved.len() as i32,
+        };
+        self.place(index)
+    }
+    /// Code generated inside a loop counts more when registers are chosen.
+    fn in_loop(&self) { self.depth.set(self.depth.get() + 1); }
+    fn out_of_loop(&self) { self.depth.set(self.depth.get() - 1); }
     /// The label of the stub that reports `trap` at `site`.
     fn trap(&mut self, trap: Trap, site: Site) -> Label {
         let (start, file) = self.files.iter().rev().find(|(line, _)| *line <= site.line).expect("source file");
@@ -124,20 +164,42 @@ impl Gen<'_> {
     }
 
     /// Generates one function; returns its frame size.
+    /// Generates one function; returns its frame size. A first run only counts
+    /// how often each slot is used; the busiest slots then get registers.
     fn func(&mut self, index: usize, f: &Func) -> i64 {
+        let snapshot = (self.a.clone(), self.rodata.clone(), self.traps.clone(), self.stubs.clone());
+        self.regs.clear();
+        self.saved.clear();
+        self.weights.borrow_mut().clear();
+        self.func_once(index, f);
+        (self.a, self.rodata, self.traps, self.stubs) = snapshot;
+        let mut busy: Vec<(i32, u64)> = self.weights.borrow().iter().map(|(&k, &w)| (k, w)).collect();
+        busy.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+        self.regs = busy.iter().filter(|(_, w)| *w >= 2).take(KEEP.len()).zip(KEEP).map(|(&(k, _), r)| (k, r)).collect();
+        let mut saved: Vec<u8> = self.regs.values().copied().collect();
+        saved.sort_unstable();
+        self.saved = saved;
+        self.func_once(index, f)
+    }
+
+    fn func_once(&mut self, index: usize, f: &Func) -> i64 {
         self.nvars = f.vars.len() as i32;
         self.hidden = 0;
-        // Generate the body first into a separate assembler would need relocation merging;
-        // instead count hidden slots with a dry run.
+        self.depth.set(0);
         let hidden = count_hidden(&f.body);
         self.fused = fusable(&f.body);
         self.ranges.clear();
-        let frame = ((8 * (self.nvars + hidden) + 15) / 16 * 16).max(16);
+        self.consts.clear();
+        constants(&f.body, &mut self.consts);
+        self.bare = bare_constants(&f.body, &self.consts);
+        let pushed = 8 * self.saved.len() as i32;
+        let total = ((pushed + 8 * (self.nvars + hidden) + 15) / 16 * 16).max(16);
         let lf = self.funcs[index];
         self.a.bind(lf);
         self.a.push_rbp();
         self.a.mov(RBP, RSP);
-        self.grow_stack(frame);
+        for r in self.saved.clone() { self.a.push(r); }
+        self.grow_stack(total - pushed);
         for (i, &p) in f.params.iter().enumerate() {
             self.a.load(RAX, at(RBP, 16 + 8 * i as i32));
             let s = self.slot(p);
@@ -160,11 +222,12 @@ impl Gen<'_> {
             self.a.sub_i(RCX, 1);
             self.a.store_rip(DEPTH, RCX);
         }
-        self.a.mov(RSP, RBP);
+        self.a.lea(RSP, at(RBP, -pushed));
+        for r in self.saved.clone().into_iter().rev() { self.a.pop(r); }
         self.a.pop_rbp();
         self.a.ret();
         assert_eq!(self.hidden, hidden, "hidden slot count");
-        i64::from(frame)
+        i64::from(total)
     }
 
     /// rax = n / d or n % d for a constant d (not 0, not -1), by multiplying
@@ -223,6 +286,7 @@ impl Gen<'_> {
     }
 
     fn inst(&mut self, f: &Func, inst: &Inst) {
+        if matches!(inst, Inst::Int { dst, .. } if self.bare.contains(dst)) { return; }
         let dst = self.slot(inst.dst());
         match inst {
             Inst::Int { value, .. } => { self.a.imm(RAX, *value); self.a.store(dst, RAX); }
@@ -234,7 +298,7 @@ impl Gen<'_> {
             }
             Inst::Arith { op, a, b, guard, .. } => {
                 let Guard::Check(site) = *guard else { unreachable!("verified: only a constant divisor drops its checks") };
-                let (sa, sb) = (self.slot(*a), self.slot(*b));
+                let (sa, sb) = (self.read(*a, RAX), self.read(*b, R8));
                 match op {
                     Arith::Add | Arith::Sub | Arith::Mul => {
                         let over = self.trap(Trap::Overflow, site);
@@ -264,7 +328,7 @@ impl Gen<'_> {
                 self.a.store(dst, RAX);
             }
             Inst::Pure { op, a, b, .. } => {
-                let (sa, sb) = (self.slot(*a), self.slot(*b));
+                let (sa, sb) = (self.read(*a, RAX), if *op == Pure::Not { reg(RAX) } else { self.read(*b, R8) });
                 self.a.load(RAX, sa);
                 match op {
                     Pure::Not => self.a.xor_i(RAX, 1),
@@ -361,10 +425,12 @@ impl Gen<'_> {
                 self.a.store(dst, RAX);
                 self.a.imm(RAX, 0);
                 self.a.store(i, RAX);
+                self.in_loop();
                 self.a.bind(top);
                 self.a.load(RAX, i);
                 self.a.cmp_m(RAX, n);
                 self.a.jcc(Cond::Ge, done);
+                let (dst, sa) = (self.slot(inst.dst()), self.slot(*a));
                 self.a.load(RCX, dst);
                 self.a.load(RDX, sa);
                 self.a.add(RDX, RAX);
@@ -372,6 +438,7 @@ impl Gen<'_> {
                 self.a.add_i(RAX, 1);
                 self.a.store(i, RAX);
                 self.a.jmp(top);
+                self.out_of_loop();
                 self.a.bind(done);
             }
             Inst::If { cond, then, other, .. } => {
@@ -403,7 +470,7 @@ impl Gen<'_> {
             Inst::Each { op, list, item: it, body, .. } => {
                 let (i, k) = (self.hidden_slot(), self.hidden_slot());
                 let sl = self.slot(*list);
-                let si = self.slot(*it);
+                let _ = self.slot(*it);
                 let (top, next, done, decided) = (self.a.label(), self.a.label(), self.a.label(), self.a.label());
                 let range = self.ranges.get(list).copied();
                 match op {
@@ -417,10 +484,14 @@ impl Gen<'_> {
                 self.a.imm(RAX, 0);
                 self.a.store(i, RAX);
                 self.a.store(k, RAX);
+                self.in_loop();
                 self.a.bind(top);
+                let (sl, si, i, k) = (self.slot(*list), self.slot(*it), self.place_again(i), self.place_again(k));
+                let range = range.map(|(s0, n0)| (self.place_again(s0), self.place_again(n0)));
                 self.next_item(range, sl, i, si, done);
                 self.block(f, body);
                 let sr = self.slot(body.result);
+                let dst = self.slot(inst.dst());
                 match op {
                     Each::Map => {
                         self.a.load(RCX, dst);
@@ -450,6 +521,7 @@ impl Gen<'_> {
                 self.a.add_i(RAX, 1);
                 self.a.store(i, RAX);
                 self.a.jmp(top);
+                self.out_of_loop();
                 self.a.bind(decided);
                 self.a.imm(RAX, i64::from(*op == Each::Any));
                 self.a.store(dst, RAX);
@@ -462,13 +534,16 @@ impl Gen<'_> {
             }
             Inst::Fold { list, seed, item: it, acc, body, .. } => {
                 let i = self.hidden_slot();
-                let (sl, si, sa) = (self.slot(*list), self.slot(*it), self.slot(*acc));
+                let sa = self.slot(*acc);
                 let (top, done) = (self.a.label(), self.a.label());
                 self.copy(*acc, *seed);
                 self.a.imm(RAX, 0);
                 self.a.store(i, RAX);
                 let range = self.ranges.get(list).copied();
+                self.in_loop();
                 self.a.bind(top);
+                let (sl, si, i) = (self.slot(*list), self.slot(*it), self.place_again(i));
+                let range = range.map(|(s0, n0)| (self.place_again(s0), self.place_again(n0)));
                 self.next_item(range, sl, i, si, done);
                 self.block(f, body);
                 self.copy(*acc, body.result);
@@ -476,6 +551,7 @@ impl Gen<'_> {
                 self.a.add_i(RAX, 1);
                 self.a.store(i, RAX);
                 self.a.jmp(top);
+                self.out_of_loop();
                 self.a.bind(done);
                 self.a.load(RAX, sa);
                 self.a.store(dst, RAX);
@@ -564,4 +640,31 @@ mod tests {
             }
         }
     }
+}
+
+/// Variables defined by an integer constant, anywhere in the function.
+fn constants(b: &Block, out: &mut HashMap<Var, i64>) {
+    for inst in &b.insts {
+        if let Inst::Int { dst, value } = inst { out.insert(*dst, *value); }
+        for inner in inst.blocks() { constants(inner, out); }
+    }
+}
+
+/// Constants whose every read is an operand of `Arith` (without a proof) or `Pure`.
+fn bare_constants(body: &Block, consts: &HashMap<Var, i64>) -> std::collections::HashSet<Var> {
+    fn operand_reads(b: &Block, out: &mut HashMap<Var, usize>) {
+        for inst in &b.insts {
+            match inst {
+                Inst::Arith { a, b, guard: Guard::Check(_), .. } => { *out.entry(*a).or_default() += 1; *out.entry(*b).or_default() += 1; }
+                Inst::Pure { op: Pure::Not, a, .. } => *out.entry(*a).or_default() += 1,
+                Inst::Pure { a, b, .. } => { *out.entry(*a).or_default() += 1; *out.entry(*b).or_default() += 1; }
+                _ => {}
+            }
+            for inner in inst.blocks() { operand_reads(inner, out); }
+        }
+    }
+    let (mut all, mut ops) = (HashMap::new(), HashMap::new());
+    crate::sir::read_counts(body, &mut all);
+    operand_reads(body, &mut ops);
+    consts.keys().copied().filter(|v| all.get(v) == ops.get(v)).collect()
 }
