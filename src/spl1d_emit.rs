@@ -116,7 +116,10 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         output.push_str("#[cold] #[inline(never)] fn trap(k:&str,l:u32,c:u32)->!{eprintln!(\"trap[{}] at {}:{}\",k,l,c);std::process::exit(101)}\n");
     }
     if module.adt{
-        if module.text{
+        if module.spl23{
+            // SPL23 adds the program's own codes; the built-in four keep 1 to 4.
+            output.push_str("#[derive(Clone,Copy,Debug,PartialEq,Eq)] pub enum SplError{Zero,Overflow,Index,InvalidText,Custom(i64)}\nimpl SplError{pub fn code(self)->i64{match self{Self::Zero=>1,Self::Overflow=>2,Self::Index=>3,Self::InvalidText=>4,Self::Custom(c)=>c}}}\n");
+        }else if module.text{
             output.push_str("#[derive(Clone,Copy,Debug,PartialEq,Eq)] pub enum SplError{Zero,Overflow,Index,InvalidText}\nimpl SplError{pub fn code(self)->i64{match self{Self::Zero=>1,Self::Overflow=>2,Self::Index=>3,Self::InvalidText=>4}}}\n");
         }else{
             output.push_str("#[derive(Clone,Copy,Debug,PartialEq,Eq)] pub enum SplError{Zero,Overflow,Index}\nimpl SplError{pub fn code(self)->i64{match self{Self::Zero=>1,Self::Overflow=>2,Self::Index=>3}}}\n");
@@ -672,6 +675,7 @@ impl Emit<'_>{
             // Any element outside 0..=255 or invalid UTF-8 is error.invalid_text.
             F::TextFromBytes=>format!("{{let xs:&[i64]={};xs.iter().map(|&b|u8::try_from(b).ok()).collect::<Option<Vec<u8>>>().and_then(|v|String::from_utf8(v).ok()).ok_or(SplError::InvalidText)}}",self.expr(&args[0],true)),
             F::TextCmp=>format!("{{let l:&str={};let r:&str={};l.cmp(r) as i64}}",self.text_ref(&args[0]),self.text_ref(&args[1])),
+            F::ErrorCustom=>format!("{{let c:i64={};if c<100{{{};}}SplError::Custom(c)}}",v(0),self.trap(n,"domain")),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

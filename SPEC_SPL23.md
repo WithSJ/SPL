@@ -131,3 +131,13 @@ main = text.concat text.from_i64 first [3 4] first ["a" "b"]
 signatures stay exactly as declared. A project may make at most 64 copies. A
 real type error is reported at the place it first appears, and traps in copies
 show the original line and column.
+
+## Errors
+
+`error.custom N` makes an `error` with the program's own code N, for use with
+`res.err`. N must be 100 or more (smaller values trap `domain`), so it never
+clashes with the built-in codes 1 to 4. `error.code` returns N.
+
+```text
+age t = res.match text.parse_i64 t if < it 0 res.err error.custom 101 res.ok it res.err it
+```
