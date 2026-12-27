@@ -1,12 +1,16 @@
 module rand
-# Deterministic pseudo-random numbers (Park-Miller minimal standard, period
-# 2^31-2). The state is itself the random number: s2 = next s1, then read it
-# with int or unit. Not for secrets.
+#: Deterministic Park-Miller random numbers; the state is the number. Not for secrets.
+#: any i64 to a valid state 1..2147483646
 export seed i64 -> i64
+#: next state
 export next i64 -> i64
+#: state mapped to lo..hi inclusive
 export int i64 i64 i64 -> i64
+#: state mapped to fixed 0..0.9999
 export unit i64 -> i64
+#: n successive states after s
 export states i64 i64 -> [i64]
+#: n numbers in lo..hi from s
 export ints i64 i64 i64 i64 -> [i64]
 seed n = + 1 % + % n 2147483646 2147483646 2147483646
 next s = % * s 48271 2147483647

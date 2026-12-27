@@ -191,3 +191,37 @@ fn repository_registry_is_valid() {
     assert_eq!(ran.status, Some(0), "{ran:?}");
     assert!(ran.stdout.contains("vec3 0.1.0 spl20"), "{ran:?}");
 }
+
+#[test]
+fn ai_docs_index_doc_and_function() {
+    let dir = fresh_dir("spm-ai-docs");
+    write(&dir.join("reg/geo/1.0.0/spl.package"), "spl-package 1\nname geo\nversion 1.0.0\ndialect spl20\nsummary fallback\nfile geo.s20\n");
+    write(
+        &dir.join("reg/geo/1.0.0/geo.s20"),
+        "module geo\n#: Tiny geometry.\nrecord P x i64 y i64\nexport record P\n#: point from x y\nexport p i64 i64 -> P\n#: x*x+y*y\nexport len2 P -> i64\np a b = P.new a b\nlen2 q = + * P.x q P.x q * P.y q P.y q\n",
+    );
+    let ran = spm(&dir, &["--registry", "reg", "index"]);
+    assert_eq!(ran.stdout, "# SPL packages. spm doc NAME: functions. spm doc NAME.FN: one function.\ngeo: Tiny geometry.\n");
+    assert_eq!(
+        spm(&dir, &["--registry", "reg", "doc", "geo"]),
+        Ran::new(0, "geo 1.0.0: Tiny geometry.\nimport ALIAS pkg/geo/geo.s20\nrecord P\np i64 i64 -> P: point from x y\nlen2 P -> i64: x*x+y*y\n", "")
+    );
+    assert_eq!(
+        spm(&dir, &["--registry", "reg", "doc", "geo.len2"]),
+        Ran::new(0, "geo.len2 P -> i64\nx*x+y*y\nlen2 q = + * P.x q P.x q * P.y q P.y q\n", "")
+    );
+    let ran = spm(&dir, &["--registry", "reg", "doc", "geo.nope"]);
+    assert_eq!(ran, Ran::new(1, "", "spm: geo has no exported `nope`; run spm doc geo\n"));
+    assert!(spm(&dir, &["guide"]).stdout.starts_with("SPM: SPL libraries for AI."));
+}
+
+/// packages/llms.txt is the generated guide plus index.
+#[test]
+fn repository_llms_txt_is_current() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let reg = root.join("packages");
+    let guide = run(Command::new(env!("CARGO_BIN_EXE_spm")).arg("guide")).stdout;
+    let index = run(Command::new(env!("CARGO_BIN_EXE_spm")).arg("--registry").arg(&reg).arg("index")).stdout;
+    let file = fs::read_to_string(reg.join("llms.txt")).unwrap().replace("\r\n", "\n");
+    assert_eq!(file, format!("{guide}\n{index}"), "regenerate packages/llms.txt");
+}

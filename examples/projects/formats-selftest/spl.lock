@@ -2,16 +2,16 @@ spm-lock 1
 # Written by spm install. Do not edit.
 package kv 0.1.0
 file pkg/kv/spl.package 1277f90eee97e9dcc11539f0d54c8b7b277b7bb2ddd2bc2185ad47a7a52603f3
-file pkg/kv/kv.s20 77e590f40afb115c7d1621928c54ea15f8e67d4be1aee896a81b73b6f2364e9f
+file pkg/kv/kv.s20 7a8c4bdf3ec23cf942ea5c4606f9a9784c5d8e66d63c0ec8264e45eab8556524
 package strx 0.1.0
 file pkg/strx/spl.package 74400a0b4405d1d068003616d3aee1c1fb5521ab32c7baeab75b7064f18542fa
-file pkg/strx/strx.s20 27da9033d6bdc5cfe9088a1dd6f49f9f3dc74ac560bca8ce2a94e99a3fcfde4a
+file pkg/strx/strx.s20 4d0de014acf562c68d9d89611fd55d326b2ff9911412b8e0e42cd8bcbb80736f
 package csv 0.1.0
 file pkg/csv/spl.package ce4e8d848d2bb742125b1258ce9d220418f3f1160961da78979cac95a643023e
-file pkg/csv/csv.s20 95b0d06d8c363fe7a160fbf53d38af42efdf8facb68235463ced710fff66e6f7
+file pkg/csv/csv.s20 f3bd0a62405a85d1a99980f3d1118a7cfbd0752a1cc32dd7d327d63809eb455b
 package ascii 0.1.0
 file pkg/ascii/spl.package 19f59cf4625a3fc600059a3fa28bc6ef4276debff72d8bd04ed4cfed7c0f11bb
-file pkg/ascii/ascii.s20 c418adff8a94123a7df3357bc7ad505077a114986bfb60dc8d427cc22834a561
+file pkg/ascii/ascii.s20 9865adddd63df2d034f516ab40128b2411deed8869f175e1cf8b1dc123068cd3
 package ini 0.1.0
 file pkg/ini/spl.package e5eaffe12883192aac04b65f684b399361727e2e693e9ac3d2d97279aa974bd8
-file pkg/ini/ini.s20 42b3e56797c65f6264cfff9435c9d47812d9a3b4d5d4a8900a8e0a3730a1653e
+file pkg/ini/ini.s20 5b81af8089465cf0636e3933f5b8cec3ebdae0b38cbc7a7f53d8eaaa41301372

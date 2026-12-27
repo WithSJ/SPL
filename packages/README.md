@@ -19,5 +19,7 @@ operation returns `res f64`, so a vector type over `f64` is not expressible and
 float code is several times longer. Checked `i64` fixed point keeps the code
 short and traps on overflow instead of silently losing precision.
 
-To publish a version, add `NAME/VERSION/spl.package` plus its sources, add a
-case to `examples/projects/pkg-selftest`, and never change a published version.
+To publish a version, add `NAME/VERSION/spl.package` plus its sources with a
+`#:` package line and a `#:` line before every export, add a case to a selftest
+project, regenerate `llms.txt` (`spm guide` then `spm --registry packages
+index`), and never change a published version.

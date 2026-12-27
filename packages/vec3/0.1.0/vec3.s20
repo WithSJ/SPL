@@ -1,23 +1,39 @@
 module vec3
-# 3D vectors of fixed-point numbers (see the fixed package).
+#: 3D vectors of fixed-point numbers (see fixed).
 import f pkg/fixed/fixed.s20
 record V x i64 y i64 z i64
 export record V
+#: make V from x y z
 export v i64 i64 i64 -> V
+#: x component
 export x V -> i64
+#: y component
 export y V -> i64
+#: z component
 export z V -> i64
+#: a+b
 export add V V -> V
+#: a-b
 export sub V V -> V
+#: componentwise a*b
 export mul V V -> V
+#: a*k for fixed k
 export scale V i64 -> V
+#: -a
 export neg V -> V
+#: dot product
 export dot V V -> i64
+#: cross product
 export cross V V -> V
+#: length
 export norm V -> i64
+#: a/length; zero stays zero
 export unit V -> V
+#: a+(b-a)*t
 export lerp V V i64 -> V
+#: reflect d about unit normal n
 export reflect V V -> V
+#: "x y z" with 4 places
 export text V -> text
 v a b c = V.new a b c
 x p = V.x p

@@ -1,14 +1,21 @@
 module json
-# Build JSON text: escaped strings, numbers, booleans, arrays and objects.
-# Objects take [key value key value ...] with values already rendered.
+#: Build JSON text. Values are rendered text; obj takes [key value ...] with plain keys.
 import x pkg/strx/strx.s20
+#: quoted, escaped string
 export str text -> text
+#: integer
 export num i64 -> text
+#: true/false
 export bool bool -> text
+#: null
 export null -> text
+#: array of rendered values
 export arr [text] -> text
+#: object from [key value ...]
 export obj [text] -> text
+#: array of strings
 export strs [text] -> text
+#: array of integers
 export nums [i64] -> text
 esc s = x.replace x.replace x.replace x.replace x.replace s "\\" "\\\\" "\"" "\\\"" "\n" "\\n" "\r" "\\r" "\t" "\\t"
 str s = text.concat "\"" text.concat self.esc s "\""
