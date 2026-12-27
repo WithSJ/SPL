@@ -36,6 +36,7 @@ commands:
   info NAME [VERSION]  show a package's manifest and exported signatures
   add NAME [VERSION]   require a package in spl.deps (newest if no version)
   install              copy required packages into pkg/ and write spl.lock
+  update NAME...       install, accepting new registry contents of NAME
   verify               check pkg/ files against spl.lock
   list                 list installed packages from spl.lock
   --version            print the SPM version";
@@ -104,7 +105,8 @@ pub fn run(args: Vec<OsString>, out: &mut String) -> R<()> {
         ["info", name, version] => info(&registry(registry_flag)?, name, Some(version), out),
         ["add", name] => add(registry_flag, name, None, out),
         ["add", name, version] => add(registry_flag, name, Some(version), out),
-        ["install"] => install(registry_flag, out),
+        ["install"] => install(registry_flag, &[], out),
+        ["update", names @ ..] if !names.is_empty() => install(registry_flag, names, out),
         ["verify"] => verify(out),
         ["list"] => list(out),
         _ => Err(Fail(2, USAGE.into())),
@@ -503,6 +505,34 @@ pub fn resolve(registry: &Path, roots: &[(String, Version)]) -> R<Vec<Package>> 
     Ok(order.into_iter().map(|n| chosen.remove(&n).unwrap()).collect())
 }
 
+/// Are `a` and `b` one insertion, deletion, change or swap of neighbours apart?
+fn one_edit(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    match long.len() - short.len() {
+        0 => {
+            let diff: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+            diff.len() == 1 || diff.len() == 2 && diff[1] == diff[0] + 1 && a[diff[0]] == b[diff[1]] && a[diff[1]] == b[diff[0]]
+        }
+        1 => (0..long.len()).any(|i| long[..i] == short[..i] && long[i + 1..] == short[i..]),
+        _ => false,
+    }
+}
+
+/// Before a build: the installed packages still match `spl.lock`. A project
+/// without `spl.lock` has nothing to check.
+pub fn check_before_build() -> Result<(), String> {
+    match read_lock() {
+        Ok(None) => Ok(()),
+        Ok(Some(lock)) => match drift(&lock) {
+            Ok(p) if p.is_empty() => Ok(()),
+            Ok(p) => Err(format!("installed packages differ from {LOCK_FILE}: {}; restore them with spm install", p.join(", "))),
+            Err(Fail(_, m)) => Err(m),
+        },
+        Err(Fail(_, m)) => Err(m),
+    }
+}
+
 // ------------------------------------------------------------------- lock
 
 /// One locked file: project-relative path and SHA-256.
@@ -827,6 +857,12 @@ fn add(flag: Option<PathBuf>, name: &str, version: Option<&str>, out: &mut Strin
         None => newest(&registry, name)?,
     };
     load_package(&registry, name, version)?;
+    // A name one letter away from another package may be a fake.
+    for other in names(&registry)? {
+        if other != name && one_edit(&other, name) {
+            let _ = writeln!(out, "note: `{name}` is one letter away from `{other}`; make sure `{name}` is the package you mean");
+        }
+    }
     let path = Path::new(DEPS_FILE);
     let mut text = match &deps {
         Some(d) => {
@@ -852,7 +888,7 @@ fn add(flag: Option<PathBuf>, name: &str, version: Option<&str>, out: &mut Strin
     Ok(())
 }
 
-fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
+fn install(flag: Option<PathBuf>, accept: &[&str], out: &mut String) -> R<()> {
     let Some(deps) = read_deps()? else {
         return rejected(format!("no {DEPS_FILE} here; run spm add NAME first"));
     };
@@ -878,6 +914,20 @@ fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
     }
     let text = render_lock(&lock);
     check_size(Path::new(LOCK_FILE), &text)?;
+
+    // A locked version is pinned: if the registry now holds other contents
+    // for it, someone changed a published package (docs/SPM_SECURITY.md).
+    for p in &lock {
+        let Some(was) = old.iter().find(|o| o.name == p.name && o.version == p.version) else { continue };
+        // A file the old lock leaves out is not a change: the lock may have been cut.
+        let changed = was.files.iter().any(|f| p.files.iter().find(|n| n.path == f.path).is_none_or(|n| n.sha256 != f.sha256));
+        if changed && !accept.contains(&p.name.as_str()) {
+            return rejected(format!(
+                "the registry copy of {} {} differs from {LOCK_FILE}; it may have been changed. Check it, then run spm update {}",
+                p.name, p.version, p.name
+            ));
+        }
+    }
 
     // Refuse to touch files that were edited by hand. A file that already holds
     // the new contents is fine: an earlier install may have stopped half-way.

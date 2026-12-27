@@ -478,6 +478,7 @@ fn interpreted_entry(root:&Root,file:&str)->Result<(spl2_project::Project,spl1d_
 
 fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
     let root=Root::current().map_err(Failure::Failed)?;
+    crate::spm::check_before_build().map_err(Failure::Rejected)?;
     let mut args=args.peekable();
     // `spl run --sir`: the same program through SPL's own intermediate language.
     let sir=args.next_if(|a|a=="--sir").is_some();
@@ -544,6 +545,8 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     };
     let root=Root::current().map_err(Failure::Failed)?;
     let manifest=read_manifest(&root,manifest_file)?;
+    // A changed package in pkg/ stops the work (docs/SPM_SECURITY.md).
+    if command!="deps"{crate::spm::check_before_build().map_err(Failure::Rejected)?}
     if refined&&!matches!(manifest.dialect.as_str(),"spl20"|"spl21"|"spl22"|"spl23"){return Err(Failure::Refused("--refine project requires dialect spl20, spl21, spl22 or spl23".into()));}
     root.fixture(&manifest.entry).map_err(Failure::Refused)?;
     // The generated build area must never double as test inputs/expected fixtures.
