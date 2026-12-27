@@ -625,6 +625,14 @@ impl Emit<'_>{
                 let e=match op{F::Shl=>"l<<r",F::Shr=>"l>>r",_=>"((l as u64)>>r) as i64"};
                 format!("{{let l:i64={};let r:i64={};if !(0..=63).contains(&r){{{};}}{e}}}",v(0),v(1),self.trap(n,"domain"))
             }
+            // Code points outside Unicode scalar values trap `domain`.
+            F::TextFromCode=>format!("{{let c:i64={};match u32::try_from(c).ok().and_then(char::from_u32){{Some(ch)=>ch.to_string(),None=>{{{}}}}}}}",v(0),self.trap(n,"domain")),
+            F::TextFromCodes=>format!("{{let xs:&[i64]={};let mut s=String::with_capacity(xs.len());for &c in xs{{match u32::try_from(c).ok().and_then(char::from_u32){{Some(ch)=>s.push(ch),None=>{{{}}}}}}}s}}",self.expr(&args[0],true),self.trap(n,"domain")),
+            F::TextCodes=>format!("{{let s:&str={};s.chars().map(|ch|i64::from(u32::from(ch))).collect::<Vec<i64>>()}}",self.text_ref(&args[0])),
+            F::TextToBytes=>format!("{{let s:&str={};s.bytes().map(i64::from).collect::<Vec<i64>>()}}",self.text_ref(&args[0])),
+            // Any element outside 0..=255 or invalid UTF-8 is error.invalid_text.
+            F::TextFromBytes=>format!("{{let xs:&[i64]={};xs.iter().map(|&b|u8::try_from(b).ok()).collect::<Option<Vec<u8>>>().and_then(|v|String::from_utf8(v).ok()).ok_or(SplError::InvalidText)}}",self.expr(&args[0],true)),
+            F::TextCmp=>format!("{{let l:&str={};let r:&str={};l.cmp(r) as i64}}",self.text_ref(&args[0]),self.text_ref(&args[1])),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }

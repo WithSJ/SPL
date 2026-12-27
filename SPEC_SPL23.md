@@ -92,4 +92,18 @@ Binary files in and out, without changing text programs.
 
 ```text
 main args bytes = map bytes bit.xor it 255
+## Text
+
+Code points, UTF-8 bytes and ordering. Code points and bytes are `i64`.
+
+- `text.from_code n` and `text.from_codes [n ...]` build text from Unicode
+  code points; a value that is not a Unicode scalar value traps `domain`.
+- `text.codes t` gives the code points, `text.to_bytes t` the UTF-8 bytes.
+- `text.from_bytes xs` returns `res text`: invalid UTF-8 or an element outside
+  0 to 255 is `error.invalid_text` (code 4).
+- `text.cmp a b` returns -1, 0 or 1, comparing by code point (byte) order.
+
+```text
+low a b = if < text.cmp a b 0 a b
+main = text.from_codes [72 105 9731]
 ```
