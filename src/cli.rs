@@ -3,7 +3,7 @@
 use crate::check::Checked;
 use crate::lexer::MAX_SOURCE_BYTES;
 use crate::paths::{Output, Root, TempDir};
-use crate::{analyze, codegen, rustc};
+use crate::{analyze, codegen, rustc, spl1d_check, spl2_project};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -15,6 +15,7 @@ usage: spl check   FILE.spl
        spl expand  FILE.spl [-o OUT.rs]
        spl compile FILE.spl [-o OUT.exe]
        spl fmt [--check] [FILE...]
+       spl run [ENTRY] [--input PATH] [--output PATH] [-- ARG...]
        spl --help | --version
 ";
 
@@ -66,6 +67,9 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
 /// SPL23: at most this many generic copies per project.
 const MAX_GENERIC_COPIES:usize=64;
 fn run(args: Vec<OsString>) -> Result<String, Failure> {
+    if args.first().is_some_and(|s|s=="run") {
+        return interpret(args.into_iter().skip(1));
+    }
     let args: Result<Vec<String>, _> = args.into_iter().map(OsString::into_string).collect();
     let args = args.map_err(|_| Failure::Refused("arguments must be Unicode".to_owned()))?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -328,33 +332,11 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     };
     let root=Root::current().map_err(Failure::Failed)?;
     let shown=|e:spl2_project::ProjectError|Failure::Rejected(if spl23{e.show().replacen("spl2:","spl23:",1)}else if dict_enabled{e.show().replacen("spl2:","spl22:",1)}else if compact_enabled{e.show().replacen("spl2:","spl21:",1)}else if float_vec_enabled{e.show().replacen("spl2:","spl20:",1)}else if float_enabled{e.show().replacen("spl2:","spl19:",1)}else if borrowed_calls_enabled{e.show().replacen("spl2:","spl18:",1)}else if fused_count_enabled{e.show().replacen("spl2:","spl17:",1)}else if text_fields_enabled{e.show().replacen("spl2:","spl16:",1)}else if vector_payload_enabled{e.show().replacen("spl2:","spl15:",1)}else if native_text_enabled{e.show().replacen("spl2:","spl14:",1)}else if host_enabled{e.show().replacen("spl2:","spl11:",1)}else if borrowed_enabled{e.show().replacen("spl2:","spl10:",1)}else if scoped_enabled{e.show().replacen("spl2:","spl9:",1)}else if optimized_enabled{e.show().replacen("spl2:","spl8:",1)}else if control_enabled{e.show().replacen("spl2:","spl7:",1)}else if vec_enabled{e.show().replacen("spl2:","spl6:",1)}else if text_enabled{e.show().replacen("spl2:","spl5:",1)}else if adt_enabled{e.show().replacen("spl2:","spl4:",1)}else if records_enabled{e.show().replacen("spl2:","spl3:",1)}else{e.show()});
-    let mut project=if spl23{spl2_project::load_spl23(&root,file)}else if dict_enabled{spl2_project::load_dict(&root,file)}else if compact_enabled{spl2_project::load_compact(&root,file)}else if float_vec_enabled{spl2_project::load_float_vec(&root,file)}else if float_enabled{spl2_project::load_float(&root,file)}else if borrowed_calls_enabled{spl2_project::load_borrowed_calls(&root,file)}else if fused_count_enabled{spl2_project::load_fused_count(&root,file)}else if text_fields_enabled{spl2_project::load_text_fields(&root,file)}else if vector_payload_enabled{spl2_project::load_vector_payload(&root,file)}else if native_text_enabled{spl2_project::load_native_text(&root,file)}else if host_enabled{spl2_project::load_host(&root,file)}else if borrowed_enabled{spl2_project::load_borrowed(&root,file)}else if scoped_enabled{spl2_project::load_scoped(&root,file)}else if optimized_enabled{spl2_project::load_optimized(&root,file)}else if control_enabled{spl2_project::load_control(&root,file)}else if vec_enabled{spl2_project::load_vec(&root,file)}else if text_enabled{spl2_project::load_text(&root,file)}else if adt_enabled{spl2_project::load_adt(&root,file)}else if records_enabled{spl2_project::load_records(&root,file)}else{spl2_project::load(&root,file)}.map_err(shown)?;
+    let mut project=if float_vec_enabled{load_current(&root,file,dialect)}else if float_enabled{spl2_project::load_float(&root,file)}else if borrowed_calls_enabled{spl2_project::load_borrowed_calls(&root,file)}else if fused_count_enabled{spl2_project::load_fused_count(&root,file)}else if text_fields_enabled{spl2_project::load_text_fields(&root,file)}else if vector_payload_enabled{spl2_project::load_vector_payload(&root,file)}else if native_text_enabled{spl2_project::load_native_text(&root,file)}else if host_enabled{spl2_project::load_host(&root,file)}else if borrowed_enabled{spl2_project::load_borrowed(&root,file)}else if scoped_enabled{spl2_project::load_scoped(&root,file)}else if optimized_enabled{spl2_project::load_optimized(&root,file)}else if control_enabled{spl2_project::load_control(&root,file)}else if vec_enabled{spl2_project::load_vec(&root,file)}else if text_enabled{spl2_project::load_text(&root,file)}else if adt_enabled{spl2_project::load_adt(&root,file)}else if records_enabled{spl2_project::load_records(&root,file)}else{spl2_project::load(&root,file)}.map_err(shown)?;
     if command=="deps" {
         return Ok(project.source_map.iter().map(|(_,file)|format!("{file}\n")).collect());
     }
-    if spl23{
-        // Generic functions: give a call that uses a function at a second type
-        // its own copy, then check again. On failure report the first error.
-        let mut first=None;let mut reordered=false;
-        for copies in 1..=MAX_GENERIC_COPIES+1{
-            match spl1d_check::check_with_project_dict(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops,&project.dict_ops){
-                Ok(_)=>{first=None;break}
-                Err(e)=>{
-                    let at=e.span;
-                    if first.is_none(){first=Some(e)}
-                    if copies>MAX_GENERIC_COPIES{break}
-                    if !project.specialize(at,copies){
-                        // A clash found at a definition: settle callees first once, then retry.
-                        if reordered{break}
-                        reordered=true;project.callees_first();
-                    }
-                }
-            }
-        }
-        if let Some(e)=first{return Err(shown(project.diagnostic(e)))}
-        project.settle_copies();
-    }
-    let checked=if dict_enabled{spl1d_check::check_with_project_dict(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops,&project.dict_ops)}else if float_vec_enabled{spl1d_check::check_with_project_float_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if float_enabled{spl1d_check::check_with_project_float(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if text_fields_enabled{spl1d_check::check_with_project_text_fields(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vector_payload_enabled{spl1d_check::check_with_project_vector_payload(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if host_enabled{spl1d_check::check_with_project_host(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if control_enabled{spl1d_check::check_with_project_control(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vec_enabled{spl1d_check::check_with_project_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops)}else if text_enabled{spl1d_check::check_with_project_text(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops)}else if adt_enabled{spl1d_check::check_with_project_adt(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops)}else if records_enabled{spl1d_check::check_with_project(&project.ast,&project.signatures,&project.record_ops,&project.records)}else{spl1d_check::check_with_signatures(&project.ast,&project.signatures)}
+    let checked=if float_vec_enabled{check_current(&mut project,dialect)}else if float_enabled{spl1d_check::check_with_project_float(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if text_fields_enabled{spl1d_check::check_with_project_text_fields(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vector_payload_enabled{spl1d_check::check_with_project_vector_payload(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if host_enabled{spl1d_check::check_with_project_host(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if control_enabled{spl1d_check::check_with_project_control(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vec_enabled{spl1d_check::check_with_project_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops)}else if text_enabled{spl1d_check::check_with_project_text(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops)}else if adt_enabled{spl1d_check::check_with_project_adt(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops)}else if records_enabled{spl1d_check::check_with_project(&project.ast,&project.signatures,&project.record_ops,&project.records)}else{spl1d_check::check_with_signatures(&project.ast,&project.signatures)}
         .map_err(|e|shown(project.diagnostic(e)))?;
     if command=="check" { return Ok(format!("{}\n",project.signature_line(&checked))) }
     if command=="compile" && !checked.has_main() && checked.window().is_none(){
@@ -378,21 +360,100 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
 }
 
 
-const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project --help | --version\n";
+fn load_current(root:&Root,file:&str,dialect:&str)->Result<spl2_project::Project,spl2_project::ProjectError>{
+    match dialect{
+        "spl20"=>spl2_project::load_float_vec(root,file),
+        "spl21"=>spl2_project::load_compact(root,file),
+        "spl22"=>spl2_project::load_dict(root,file),
+        "spl23"=>spl2_project::load_spl23(root,file),
+        _=>unreachable!("current dialect"),
+    }
+}
+
+fn check_current(project:&mut spl2_project::Project,dialect:&str)->Result<spl1d_check::CheckedModule,crate::spl1d_parse::Diagnostic>{
+    let check_dict=|p:&spl2_project::Project|spl1d_check::check_with_project_dict(
+        &p.ast,&p.signatures,&p.record_ops,&p.records,&p.adt_ops,&p.text_ops,
+        &p.vec_ops,&p.control_ops,&p.float_ops,&p.dict_ops);
+    if dialect=="spl23"{
+        // Generic functions: give a call that uses a function at a second type
+        // its own copy, then check again. On failure report the first error.
+        let mut first=None;let mut reordered=false;
+        for copies in 1..=MAX_GENERIC_COPIES+1{
+            match check_dict(project){
+                Ok(_)=>{first=None;break}
+                Err(e)=>{
+                    let at=e.span;
+                    if first.is_none(){first=Some(e)}
+                    if copies>MAX_GENERIC_COPIES{break}
+                    if !project.specialize(at,copies){
+                        // A clash found at a definition: settle callees first once, then retry.
+                        if reordered{break}
+                        reordered=true;project.callees_first();
+                    }
+                }
+            }
+        }
+        if let Some(e)=first{return Err(e)}
+        project.settle_copies();
+    }
+    if matches!(dialect,"spl22"|"spl23"){
+        check_dict(project)
+    }else{
+        spl1d_check::check_with_project_float_vec(&project.ast,&project.signatures,
+            &project.record_ops,&project.records,&project.adt_ops,&project.text_ops,
+            &project.vec_ops,&project.control_ops,&project.float_ops)
+    }
+}
+
 pub(crate) fn read_manifest(root:&Root,manifest_file:&str)->Result<crate::spl12_manifest::Manifest,Failure>{
+    use crate::spl12_manifest;
     if !manifest_file.ends_with(".project") {return Err(Failure::Refused("manifest must end in .project".into()));}
     let path=root.fixture(manifest_file).map_err(Failure::Refused)?;
     let mut bytes=Vec::new();
     File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).map_err(|e|Failure::Failed(format!("cannot read manifest: {e}")))?;
     let source=std::str::from_utf8(&bytes).map_err(|_|Failure::Rejected(format!("{manifest_file}:1: invalid UTF-8")))?;
-    crate::spl12_manifest::parse(source).map_err(|e|Failure::Rejected(format!("{manifest_file}:{}: {}",e.line,e.message)))
+    spl12_manifest::parse(source).map_err(|e|Failure::Rejected(format!("{manifest_file}:{}: {}",e.line,e.message)))
 }
 
+fn interpreted_entry(root:&Root,file:&str)->Result<(spl2_project::Project,spl1d_check::CheckedModule),Failure>{
+    let dialect=match Path::new(file).extension().and_then(|x|x.to_str()){
+        Some("s20")=>"spl20",Some("s21")=>"spl21",Some("s22")=>"spl22",Some("s23")=>"spl23",
+        _=>return Err(Failure::Refused("interpreter requires a .s20, .s21, .s22 or .s23 entry".into())),
+    };
+    let shown=|e:spl2_project::ProjectError|Failure::Rejected(e.show().replacen("spl2:",&format!("{dialect}:"),1));
+    let mut project=load_current(root,file,dialect).map_err(shown)?;
+    let checked=check_current(&mut project,dialect).map_err(|e|shown(project.diagnostic(e)))?;
+    if !checked.has_main() && checked.window().is_none(){
+        return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: run requires root main{}",if dialect=="spl23"{", or init, view and update"}else{""})))
+    }
+    Ok((project,checked))
+}
+
+fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
+    let root=Root::current().map_err(Failure::Failed)?;
+    let mut args=args.peekable();
+    let file=if args.peek().is_some_and(|s|!s.as_encoded_bytes().starts_with(b"-")){
+        args.next().unwrap().into_string().map_err(|_|Failure::Refused("entry must be Unicode".into()))?
+    }else{
+        read_manifest(&root,"spl.project")?.entry
+    };
+    let (project,checked)=interpreted_entry(&root,&file)?;
+    if let Some(functions)=checked.window(){
+        crate::interp::run_window(checked,project.source_map,functions,args.collect());
+    }else{
+        crate::interp::run(&checked,&project.source_map,args);
+    }
+    Ok(String::new())
+}
+
+const PROJECT_TOOL_USAGE:&str="usage: spl project check|deps|build|test [MANIFEST.project]\n       spl project test --interpret [MANIFEST.project]\n       spl project --help | --version\n";
 fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
     use crate::spl12_runner;
     let (command,manifest_file)=match args{
         ["--help"]=>return Ok(PROJECT_TOOL_USAGE.into()),
         ["--version"]=>return Ok("SPL project tool 1 (spl11/spl14/spl15/spl16/spl17/spl18/spl19/spl20/spl21/spl22/spl23)\n".into()),
+        ["test","--interpret"]=>("interpret","spl.project"),
+        ["test","--interpret",m]=>("interpret",*m),
         [c@("check"|"deps"|"build"|"test")] => (*c,"spl.project"),
         [c@("check"|"deps"|"build"|"test"),m] => (*c,*m),
         _=>return Err(Failure::Refused(PROJECT_TOOL_USAGE.into())),
@@ -427,8 +488,12 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
             }
             invoke(vec!["--dialect",&manifest.dialect,"compile",&manifest.entry,"-o",&manifest.output])
         },
-        "test"=>{
+        "test"|"interpret"=>{
             if manifest.cases.is_empty(){return Err(Failure::Refused("project test requires at least one case".into()));}
+            if command=="interpret"{
+                interpreted_entry(&root,&manifest.entry)?;
+                return spl12_runner::interpret_cases(&manifest.entry,&prepared).map_err(Failure::Failed);
+            }
             // Reserve a fresh compiler-owned name, never overwrite the declared
             // application executable or another existing file. RAII disposes
             // only our generated test artifact, not a caller-supplied path.

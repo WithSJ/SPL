@@ -24,8 +24,15 @@ fn has_window() -> bool {
     std::env::var_os("SPL_TEST_WINDOW").is_some_and(|v| v == "1") || cfg!(windows)
 }
 
-fn app(dir: &Path, window: bool, args: &[&str]) -> Ran {
+fn program(dir: &Path) -> Command {
     let mut command = Command::new(dir.join("app.exe"));
+    // GTK warns on stderr where no accessibility service runs.
+    command.env("NO_AT_BRIDGE", "1");
+    command
+}
+
+fn app(dir: &Path, window: bool, args: &[&str]) -> Ran {
+    let mut command = program(dir);
     if window { command.env("SPL_GUI", "window"); } else { command.env_remove("SPL_GUI"); }
     common::run(command.args(args).current_dir(dir))
 }
@@ -108,7 +115,7 @@ fn every_widget_reports_and_shows() {
     assert_eq!(ran, Ran::new(0, "", ""));
     assert_eq!(fs::read_to_string(dir.join("view.txt")).unwrap() + "\n", SHOWN.replace("label 26", "label 28"));
     if has_window() {
-        let mut command = Command::new(dir.join("app.exe"));
+        let mut command = program(&dir);
         let ran = common::run(command.args(["--input", "events.txt"]).envs([("SPL_GUI", "window"), ("SPL_GUI_SHOT", "shot.png")]).current_dir(&dir));
         assert_eq!(ran, Ran::new(0, SHOWN, ""));
         let shot = fs::read(dir.join("shot.png")).unwrap();

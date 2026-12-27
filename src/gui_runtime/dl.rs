@@ -44,9 +44,9 @@ pub fn symbol(library: *mut c_void, name: &str) -> Result<*mut c_void, String> {
 macro_rules! library {
     ($lib:ident { $(fn $name:ident($($a:ty),*) $(-> $r:ty)?;)* }) => {
         #[allow(non_snake_case)]
-        pub struct $lib { $(pub $name: unsafe extern "system" fn($($a),*) $(-> $r)?),* }
+        struct $lib { $($name: unsafe extern "system" fn($($a),*) $(-> $r)?),* }
         impl $lib {
-            pub fn load(names: &[&str]) -> Result<Self, String> {
+            fn load(names: &[&str]) -> Result<Self, String> {
                 let library = open(names)?;
                 // SAFETY: a function pointer of the declared type, see above.
                 Ok(Self { $($name: unsafe {
