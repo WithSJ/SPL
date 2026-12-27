@@ -1,0 +1,9 @@
+# Capacity Audit: compact agent reference
+
+Artifact: app draft 1, dialect spl22, compiler SPL release v0.2.4. Run from a copy of this example directory. Use spl.project; imports begin at the process working directory. Reference: CONTRACT.md is normative. CLI: spl --refine project check | deps | test | build (one command at a time); build/capacity_audit.exe --input fixtures/meta_tie.json [--output NEW.txt]. Do not pass payload arguments.
+
+Architecture: app main -> audit -> pool / outline / lexeme -> stock json_tape. At the boundary consume parse/tag/start/count only. start/count are Unicode scalar offsets, not byte indices. Match schema keys by exact quoted RAW token spelling; escaped equivalents are unknown here, not a general JSON rule. Skip arbitrary meta subtrees only after the entire tape succeeds. IDs are unescaped ASCII slugs. Replicas use bounded canonical nonnegative integers. Preserve array order and tie behavior. Output precedence: host validation, ERROR:ARGS, ERROR:JSON, ERROR:SCHEMA, OK report. File mode has no trailing LF. For exact assigned caps and app results read the public contract, not assumptions about a JSON DOM.
+
+Engineering observation: five authored SPL source modules total 6,814 bytes; the reusable-looking outline traversal is 1,818 bytes (26.7%) and both pool and root schema code call it. Keep it local for now. Before promoting to a library, measure a second independent consumer and benchmark subtree-skipping time and allocation against matched inputs. Its cap of 100 on collection suits this bounded schema, not arbitrary arrays. No compiler/API change is justified by one customer.
+
+Existing synthetic cases are public examples, not private acceptance inputs. Never train/repair against held-out originals and call the repaired result the first draft. Keep raw outcomes, compiler hash, build environment and frozen source manifest separate from any future repaired versions.

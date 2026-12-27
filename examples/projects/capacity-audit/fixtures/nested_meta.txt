@@ -1,0 +1,1 @@
+OK pools=2 enabled=1 active=4096 inactive=10 peak=edge-01

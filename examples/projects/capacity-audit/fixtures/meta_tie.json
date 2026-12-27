@@ -1,0 +1,1 @@
+{"version":1,"meta":{"k":1,"k":2},"pools":[{"id":"a","enabled":true,"replicas":3},{"id":"b","enabled":true,"replicas":3}]}

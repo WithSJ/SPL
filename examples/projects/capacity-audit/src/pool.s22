@@ -1,0 +1,27 @@
+module pool
+# One pool object. An invalid pool is represented by an empty name.
+import jt src/json_tape.s22
+import lx src/lexeme.s22
+import ol src/outline.s22
+record Pool name text enabled bool replicas i64
+export record Pool
+export read text [jt.Token] i64 -> Pool
+export valid Pool -> bool
+export name Pool -> text
+export enabled Pool -> bool
+export replicas Pool -> i64
+#
+name p = Pool.name p
+enabled p = Pool.enabled p
+replicas p = Pool.replicas p
+valid p = not text.eq Pool.name p ""
+bad = Pool.new "" false 0
+#
+# k is the tag of the enabled value: 9 true, 10 false
+make id k size = if or text.eq id "" or and != k 9 != k 10 < size 0 bad Pool.new id == k 9 size
+# a b c m are value indexes or -1. The member count equals the number of
+# distinct names found only when every key is known and occurs once.
+build s tape n a b c m = if or < min a min b c 0 != n if < m 0 3 4 bad make lx.ident s at tape a jt.tag at tape b lx.amount s at tape c
+fields s tape ms = build s tape len ms ol.locate s tape ms "\"id\"" ol.locate s tape ms "\"enabled\"" ol.locate s tape ms "\"replicas\"" ol.locate s tape ms "\"meta\""
+# Five members already prove a schema error, so collection stops there.
+read s tape i = if == jt.tag at tape i 1 fields s tape ol.members tape i 5 bad

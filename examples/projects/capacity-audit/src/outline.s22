@@ -1,0 +1,37 @@
+module outline
+# Direct children of one container on a valid tape. Subtrees are skipped by
+# bracket depth only, so their contents are never interpreted.
+import jt src/json_tape.s22
+import lx src/lexeme.s22
+# Walk: next token index and open bracket depth.
+record Walk pos i64 depth i64
+# Item: token index of the first token, of the value, and just past the value.
+record Item head i64 body i64 next i64
+export record Item
+export members [jt.Token] i64 i64 -> [Item]
+export elements [jt.Token] i64 i64 -> [Item]
+export body Item -> i64
+export locate text [jt.Token] [Item] text -> i64
+#
+body m = Item.body m
+kind tape i = jt.tag at tape i
+delta k = if or == k 1 == k 3 1 if or == k 2 == k 4 -1 0
+#
+# Index just past the value that begins at token i
+step tape w = Walk.new + Walk.pos w 1 + Walk.depth w delta kind tape Walk.pos w
+walk tape i = loop.while 8200 Walk.new + i 1 delta kind tape i > Walk.depth acc 0 step tape acc
+walked w = Walk.pos w
+after tape i = walked walk tape i
+#
+# Collect at most cap children. lead is the distance from head to value:
+# 2 for object members (key, colon), 0 for array elements.
+item_at tape p lead = Item.new p + p lead after tape + p lead
+more tape m = == kind tape Item.next m 6
+follow tape m lead = item_at tape + Item.next m 1 lead
+collect tape p lead cap = loop.while 100 [item_at tape p lead] and < len acc cap more tape at acc - len acc 1 vec.push acc follow tape at acc - len acc 1 lead
+children tape open close lead cap = if == kind tape + open 1 close [] collect tape + open 1 lead cap
+members tape open cap = children tape open 2 2 cap
+elements tape open cap = children tape open 4 0 cap
+#
+# Value index of the first member whose quoted key has this raw spelling, or -1
+locate s tape ms name = opt.match vec.find ms lx.spells s at tape Item.head it name Item.body it -1

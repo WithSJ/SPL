@@ -1,0 +1,1 @@
+{"pools":[{"id":"red","replicas":6,"enabled":false},{"enabled":true,"id":"blue","replicas":0}],"version":1}

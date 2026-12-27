@@ -1,0 +1,49 @@
+spl-project 1
+dialect spl22
+entry src/main.s22
+output build/capacity_audit.exe
+
+# Public examples from CONTRACT.md
+test empty_object
+input fixtures/empty_object.json
+stdout fixtures/schema.txt
+end
+test no_pools
+input fixtures/no_pools.json
+stdout fixtures/no_pools.txt
+end
+test permuted
+input fixtures/permuted.json
+stdout fixtures/permuted.txt
+end
+test meta_tie
+input fixtures/meta_tie.json
+stdout fixtures/meta_tie.txt
+end
+test exponent
+input fixtures/exponent.json
+stdout fixtures/schema.txt
+end
+test duplicate_key
+input fixtures/duplicate_key.json
+stdout fixtures/schema.txt
+end
+test trailing_comma
+input fixtures/trailing_comma.json
+stdout fixtures/json.txt
+end
+
+# Further contract rules
+test payload
+input fixtures/trailing_comma.json
+arg x
+stdout fixtures/args.txt
+end
+test nested_meta
+input fixtures/nested_meta.json
+stdout fixtures/nested_meta.txt
+end
+test duplicate_id
+input fixtures/duplicate_id.json
+stdout fixtures/schema.txt
+end

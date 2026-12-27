@@ -1,0 +1,37 @@
+module audit
+# Root schema, totals and the one-line result.
+import jt src/json_tape.s22
+import lx src/lexeme.s22
+import ol src/outline.s22
+import pl src/pool.s22
+# best is the replica count of peak, -1 while no pool is enabled.
+# names holds every accepted ID, each fenced by commas.
+record Tally good bool pools i64 enabled i64 active i64 inactive i64 best i64 peak text names text
+export run text -> text
+#
+schema_error = "ERROR:SCHEMA"
+#
+# Totals. At most 64 pools of 4096 replicas, so sums stay far below i64 limits.
+seed = Tally.new true 0 0 0 0 -1 "-" ","
+noted t id = text.join [Tally.names t id ","] ""
+add_on t id r = Tally.new true + Tally.pools t 1 + Tally.enabled t 1 + Tally.active t r Tally.inactive t max Tally.best t r if > r Tally.best t id Tally.peak t noted t id
+add_off t id r = Tally.new true + Tally.pools t 1 Tally.enabled t Tally.active t + Tally.inactive t r Tally.best t Tally.peak t noted t id
+taken t id = text.contains Tally.names t text.join ["," id ","] ""
+accept t p = if pl.enabled p add_on t pl.name p pl.replicas p add_off t pl.name p pl.replicas p
+add t p = if or not pl.valid p taken t pl.name p Tally.with_good t false accept t p
+tally s tape xs = vec.fold_until xs seed not Tally.good acc add acc pl.read s tape ol.body it
+#
+line t = text.join ["OK pools=" text.from_i64 Tally.pools t " enabled=" text.from_i64 Tally.enabled t " active=" text.from_i64 Tally.active t " inactive=" text.from_i64 Tally.inactive t " peak=" Tally.peak t] ""
+render t = if Tally.good t line t schema_error
+#
+# Root object. v p m are value indexes or -1; see pool.build for the count rule.
+listed s tape xs = if > len xs 64 schema_error render tally s tape xs
+is_one s tok = and == jt.tag tok 8 lx.spells s tok "1"
+typed s tape v p = if and is_one s at tape v == jt.tag at tape p 3 listed s tape ol.elements tape p 65 schema_error
+build s tape n v p m = if or < min v p 0 != n if < m 0 2 3 schema_error typed s tape v p
+fields s tape ms = build s tape len ms ol.locate s tape ms "\"version\"" ol.locate s tape ms "\"pools\"" ol.locate s tape ms "\"meta\""
+root s tape = if == jt.tag at tape 0 1 fields s tape ol.members tape 0 4 schema_error
+#
+# The whole tape is validated before any schema rule is considered.
+judge s tape = if < jt.tag at tape 0 0 "ERROR:JSON" root s tape
+run s = judge s jt.parse s

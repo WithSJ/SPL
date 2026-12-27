@@ -1,0 +1,4 @@
+module capacity_audit
+# Capacity Manifest Audit v1. Input is one JSON manifest; no payload is accepted.
+import au src/audit.s22
+main args input = if > len args 0 "ERROR:ARGS" au.run input

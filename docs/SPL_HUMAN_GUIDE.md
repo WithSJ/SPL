@@ -1,5 +1,5 @@
 # SPL — Human Guide
-**Short Programming Language | V20 canonical + verified refinement | v0.2.4 examples / v0.2.0 language | documentation revision 10 | 27 December 2026**
+**Short Programming Language | V20 canonical + verified refinement | v0.2.5 examples / v0.2.0 language | documentation revision 11 | 27 December 2026**
 
 > **SPL is pronounced “Spell.”** Think of an AI program as a spell: the AI casts it, the compiler checks it, and the machine executes it. “The Spell Language for AI” describes the vision. The formal language name remains SPL.
 
@@ -40,7 +40,7 @@ V20 is always selected explicitly; project commands use the manifest dialect.
 
 Use the release package (with explicit V20 dialect):
 
-Release package: SPL-Windows-v0.2.4.zip. Verify its checksum from the published release manifest.
+Release package: SPL-Windows-v0.2.5.zip. Verify its checksum from the published release manifest.
 
 Prerelease compiler SHA-256: 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50
 
@@ -441,8 +441,8 @@ Contained bin/spl SHA-256
 1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
 Archive verification: 11 safe members, 7 internal checksums. This is a
 minimal binary distribution, not the source/example/stdlib/skill package.
-Use matching SPL-Source-v0.2.4.zip for examples/project manifests, stdlib,
-specifications and skill source. The Windows package SPL-Windows-v0.2.4.zip
+Use matching SPL-Source-v0.2.5.zip for examples/project manifests, stdlib,
+specifications and skill source. The Windows package SPL-Windows-v0.2.5.zip
 retain the previous compiler. Historical skill v0.2.0 remains in prior releases; current compact skill v0.3.0 described below.
 
 Verified Ubuntu 24.04 x86-64, glibc 2.39, Rust 1.100.1, GNU target/linker.
@@ -554,7 +554,51 @@ each direct check/deps/expand + project check/deps/test/build, 1/1 each,
 actual outputs 42/[9,2]/42/3. Skill Creator structural validator pass.
 [Compact skill A/B aggregate benchmark](../benchmarks/REFERENCE_AB_COMPARISON.md).
 
-## v0.2.4 library/sample-only update: JSON raw tape
+## v0.2.5 sample-only update: Capacity Manifest Audit
+
+Compiler, language, grammar, standard library and compact authoring skill remain unchanged.
+This example uses the public raw JSON tape library and five new pure SPL22
+application modules to validate a bounded deployment manifest and report replica
+totals. It is an offline diagnostic: no deployment, process launch or network.
+Raw key spellings are intentional, not a general JSON object-key equality rule.
+Read the example's CONTRACT.md and AI-REFERENCE.md for precise semantics.
+
+Windows: native check, deps, 10/10 public tests and build passed. Independent
+acceptance on the untouched first draft passed 236/236 exact checks (231
+application/argument, five host protocol/safety), no repairs. The five application
+modules total 6814 source bytes; no comparative provider token, speed or memory
+claim. The unchanged parser is 7101 bytes.
+
+From examples/projects/capacity-audit (Windows package: projects/capacity-audit),
+with the compiler on PATH and native GNU/Rust prerequisites installed:
+```
+spl --refine project check
+spl --refine project test
+spl --refine project build
+.\build\capacity_audit.exe --input fixtures/meta_tie.json
+```
+Expected: `OK pools=2 enabled=2 active=6 inactive=0 peak=a`.
+Applications return text errors with ordinary exit 0; host errors remain separate.
+Fresh output filenames only, never overwrite. Windows capacity audit only;
+no Linux capacity-app test claim. Existing Linux minimal v0.2.2 archive and AI
+skill v0.3.0 remain byte-identical. Subsequent independent public [v0.2.4 Linux CI](https://github.com/WithSJ/SPL/actions/runs/52040431072)
+verified 435 passing Rust tests (one ignored), 113 fixture checks, 13 JSON
+sample cases and three extra native checks. Historical v0.2.4 docs describe
+the earlier Windows-only release gate, before this follow-up.
+
+Fresh v0.2.5 Windows package gate: 436 locked offline Rust tests passed,
+zero failed, one inherited ignored (36 groups), and clean locked offline
+release build succeeded. Rebuild SHA-256
+770371CBE5CEBB0F5B6F13C555D9C9CD13CB2324548B6378B102CFAEFA84D824;
+the distributed compiler remains byte-identical to v0.2.4. Different build
+provenance, no bit-identical reproduction claim. All 17 packaged project
+checks/dependencies/builds, 112 native manifest cases, eight stdlib
+selftest manifests, two skill starters, and six extra native checks
+(three each for JSON tape and capacity audit, including existing-output
+refusal) passed. No app-specific Linux capacity-audit verification.
+
+
+## Historical v0.2.4 library/sample-only update: JSON raw tape
 
 Compiler, grammar and skill unchanged. Exact Windows compiler SHA-256
 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.

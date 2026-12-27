@@ -132,3 +132,16 @@ package 16 project builds, 102 native manifest cases (including13 JSON),
 8 stdlib, 2 skill starters passed. JSON extra native3/3: exact stdout,
 output bytes without LF, repeat existing-output refused exit3 and unchanged
 file. No app-specific Linux tests; verified earlier Linux compiler/tar reused.
+
+## v0.2.5 sample release
+
+Fresh v0.2.5 Windows package gate: 436 locked offline Rust tests passed,
+zero failed, one inherited ignored (36 groups), and clean locked offline
+release build succeeded. Rebuild SHA-256
+770371CBE5CEBB0F5B6F13C555D9C9CD13CB2324548B6378B102CFAEFA84D824;
+the distributed compiler remains byte-identical to v0.2.4. Different build
+provenance, no bit-identical reproduction claim. All 17 packaged project
+checks/dependencies/builds, 112 native manifest cases, eight stdlib
+selftest manifests, two skill starters, and six extra native checks
+(three each for JSON tape and capacity audit, including existing-output
+refusal) passed. No app-specific Linux capacity-audit verification.

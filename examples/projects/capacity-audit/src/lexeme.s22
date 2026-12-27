@@ -1,0 +1,23 @@
+module lexeme
+# Exact raw spellings of single tokens. Nothing here decodes escapes.
+import jt src/json_tape.s22
+export spells text jt.Token text -> bool
+export ident text jt.Token -> text
+export amount text jt.Token -> i64
+#
+piece s p n = res.match text.slice s p n it ""
+# Length is compared first so long tokens are never copied.
+spells s tok name = and == jt.count tok text.len name text.eq piece s jt.start tok jt.count tok name
+#
+# Pool ID: [a-z][a-z0-9-]{0,23} between the quotes, or empty text if invalid
+codes w = map text.split w "" res.match text.at it 0 it 0
+is_lower c = and >= c 97 <= c 122
+is_slug c = or is_lower c or and >= c 48 <= c 57 == c 45
+slug_codes w cs = if and is_lower at cs 0 all cs is_slug it w ""
+slug w = slug_codes w codes w
+ident s tok = if and == jt.tag tok 7 and >= jt.count tok 3 <= jt.count tok 26 slug piece s + jt.start tok 1 - jt.count tok 2 ""
+#
+# Replicas: canonical unsigned decimal 0..4096, or -1 if invalid. The tape has
+# already refused leading zeros; at most four digits are ever converted.
+bounded w = if text.starts w "-" -1 res.match text.parse_i64 w if <= it 4096 it -1 -1
+amount s tok = if and == jt.tag tok 8 <= jt.count tok 4 bounded piece s jt.start tok jt.count tok -1
