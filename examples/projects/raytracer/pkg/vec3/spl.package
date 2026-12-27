@@ -1,0 +1,7 @@
+spl-package 1
+name vec3
+version 0.1.0
+dialect spl20
+summary 3D vectors of fixed-point numbers: add sub scale dot cross unit reflect
+file vec3.s20
+require fixed 0.1.0

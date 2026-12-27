@@ -1,0 +1,63 @@
+# SPL23 (candidate): SPL22 plus `let` and usable floats
+
+SPL23 is an explicitly selected dialect (`--dialect spl23`, manifest `dialect
+spl23`, sources `.s23`). It is SPL22 plus `let` and usable floats. SPL20, SPL21 and SPL22 are unchanged.
+
+## let
+
+```text
+let NAME VALUE BODY
+```
+
+- `VALUE` is evaluated once, eagerly, before `BODY`, exactly like a function
+  argument; its traps happen there even if `BODY` never uses `NAME`.
+- `NAME` is visible only inside `BODY`. It follows parameter rules: a plain
+  identifier that is not reserved (`it`, `acc`, `true`, `false`, operators,
+  built-ins such as `len` or `get`, and `let`), always a bare value that takes
+  no arguments, and it shadows functions, parameters and outer `let` names.
+- `VALUE` cannot see `NAME` (no recursion). `let` nests: `let a 1 let b + a 1 b`.
+- The result is `BODY`'s value; any type that a parameter may have is allowed.
+- Branches stay lazy: a `let` inside an untaken `if` branch is not evaluated.
+- `let` is reserved in SPL23 and cannot name a function, parameter or binding.
+
+Example: a helper function whose only purpose was to name an intermediate
+value disappears.
+
+```text
+# SPL22
+hitb b q r = self.hitd b - f.mul b b - q f.mul r r
+hitoc oc d r = self.hitb c.dot oc d c.dot oc oc r
+# SPL23
+hit oc d r = let b c.dot oc d let disc - f.mul b b - c.dot oc oc f.mul r r self.hitd b disc
+```
+
+Lowering: `{let v=VALUE;BODY}` in the generated Rust; owned text, records and
+vectors are cloned on reuse exactly like parameters. All SPL22 limits apply;
+`let` counts toward the expression depth limit.
+
+## Floats
+
+Every `f64` stays finite. The SPL19/SPL20 `float.*` operations that return
+`res f64` are unchanged; SPL23 adds forms that trap instead, so float code reads
+like integer code.
+
+- **Literals:** `1.5`, `-0.25`, `2.0e3`, `1.0E-2`: digits, `.`, digits, optional
+  exponent. A literal must be finite (`1.0e400` is rejected). `1.` and `.5` are
+  not literals.
+- **Operators** (two `f64` operands): `+.` `-.` `*.` `/.` return `f64`; a
+  non-finite result traps `overflow`, division by zero traps `div-by-zero`.
+  `==.` `!=.` `<.` `<=.` `>.` `>=.` return `bool`.
+- **Functions:** `float.sqrt` (negative traps `domain`), `float.floor`,
+  `float.ceil`, `float.round` (halves away from zero), `float.abs`,
+  `float.min`, `float.max`, `float.pow` (non-finite traps `overflow`),
+  `float.int` (truncates to `i64`; out of range traps `overflow`).
+- **Records:** fields may be `f64`: `record V x f64 y f64 z f64`. Such records
+  stay Copy.
+
+Example (`examples/projects/raytracer23`, output byte-identical to Rust f64):
+
+```text
+record V x f64 y f64 z f64
+dot a b = +. +. *. V.x a V.x b *. V.y a V.y b *. V.z a V.z b
+unit a = let n float.sqrt dot a a if ==. n 0.0 a V.new /. V.x a n /. V.y a n /. V.z a n
+```

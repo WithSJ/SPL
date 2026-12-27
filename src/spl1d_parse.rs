@@ -71,6 +71,10 @@ pub enum ExprKind {
     /// A built-in or user function with exactly its declared number of
     /// arguments. The second argument of `get` is always `Int(0..=7)`.
     Apply { name: String, args: Vec<Expr> },
+    /// SPL23 only: `let NAME VALUE BODY` binds `NAME` to `VALUE` inside `BODY`.
+    Let { name: String, value: Box<Expr>, body: Box<Expr> },
+    /// SPL23 only: a finite float literal, stored as its IEEE-754 bits.
+    Float(u64),
 }
 
 struct Token<'a> {
@@ -114,6 +118,25 @@ fn is_name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
+/// Message for a name that cannot be declared, naming reserved words so an
+/// author (often a model) knows to pick another name.
+fn bad_name(text: &str) -> String {
+    if builtin_arity(text).is_some() || matches!(text, "true" | "false" | "it" | "acc" | "let") {
+        format!("invalid declaration name: `{text}` is reserved; choose another name")
+    } else {
+        "invalid declaration name".to_owned()
+    }
+}
+
+/// Message for tokens left after a complete expression. The usual cause is
+/// infix or extra arguments, so the message says how SPL expressions work.
+fn trailing(text: &str) -> String {
+    format!(
+        "unexpected trailing token `{text}`: the expression before it is complete; \
+         operators and calls are prefix with fixed arity (`- a b`, not `a - b`)"
+    )
+}
+
 fn is_declarable(text: &str) -> bool {
     text.bytes().next().is_some_and(is_name_start)
         && !text.contains('.')
@@ -125,6 +148,19 @@ fn is_declarable(text: &str) -> bool {
 fn is_qualified(text: &str) -> bool {
     text.split_once('.')
         .is_some_and(|(alias, name)| is_declarable(alias) && is_declarable(name))
+}
+
+/// SPL23 float literal: `-?DIGITS.DIGITS([eE][+-]?DIGITS)?`.
+fn is_float(text: &str) -> bool {
+    let body = text.strip_prefix('-').unwrap_or(text);
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(i) => (&body[..i], Some(&body[i + 1..])),
+        None => (body, None),
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mantissa_ok = mantissa.split_once('.').is_some_and(|(a, b)| digits(a) && digits(b));
+    let exponent_ok = exponent.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)));
+    mantissa_ok && exponent_ok
 }
 
 fn is_integer(text: &str) -> bool {
@@ -165,7 +201,7 @@ fn split_lines(source: &str) -> Vec<&str> {
 /// Tokens are pure ASCII, so this is both a byte and a character count.
 /// Only with `qualified` set is `alias.name` one token; any other period is
 /// left over and starts no token.
-fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
+fn token_len(bytes: &[u8], qualified: bool, floats: bool) -> Option<usize> {
     let run = |from: usize, accept: fn(u8) -> bool| {
         let tail = &bytes[from..];
         from + tail.iter().take_while(|&&b| accept(b)).count()
@@ -173,8 +209,22 @@ fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
     let is_digit = |b: u8| b.is_ascii_digit();
     let first = *bytes.first()?;
     let second = bytes.get(1).copied();
+    // SPL23 float literal: digits, '.', digits, optional exponent.
+    let float_tail = |end: usize| -> usize {
+        if !floats || bytes.get(end) != Some(&b'.') || !bytes.get(end + 1).copied().is_some_and(is_digit) {
+            return end;
+        }
+        let mut end = run(end + 1, is_digit);
+        if matches!(bytes.get(end), Some(b'e' | b'E')) {
+            let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+            if bytes.get(end + 1 + sign).copied().is_some_and(is_digit) {
+                end = run(end + 1 + sign, is_digit);
+            }
+        }
+        end
+    };
     if is_digit(first) {
-        let end = run(0, is_digit);
+        let end = float_tail(run(0, is_digit));
         // Take `12ab` as one token so that it can be rejected as a whole.
         return Some(match bytes.get(end) {
             Some(&b) if is_name_start(b) => run(end, is_name_byte),
@@ -182,7 +232,7 @@ fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
         });
     }
     if first == b'-' && second.is_some_and(is_digit) {
-        return Some(run(1, is_digit));
+        return Some(float_tail(run(1, is_digit)));
     }
     if is_name_start(first) {
         let end = run(0, is_name_byte);
@@ -191,8 +241,13 @@ fn token_len(bytes: &[u8], qualified: bool) -> Option<usize> {
             _ => end,
         });
     }
+    // SPL23 float operators append '.' to an arithmetic or comparison operator.
+    let dotted = |len: usize| if floats && bytes.get(len) == Some(&b'.') { len + 1 } else { len };
     if matches!(first, b'<' | b'>' | b'=' | b'!') && second == Some(b'=') {
-        return Some(2);
+        return Some(dotted(2));
+    }
+    if floats && b"+-*/<>".contains(&first) {
+        return Some(dotted(1));
     }
     b"=+-*/%<>[]{}".contains(&first).then_some(1)
 }
@@ -240,6 +295,7 @@ fn lex(
     row: usize,
     qualified: bool,
     text_literals: bool,
+    floats: bool,
 ) -> Result<Vec<Token<'_>>, Diagnostic> {
     let mut tokens = Vec::new();
     let mut rest = line;
@@ -266,14 +322,14 @@ fn lex(
             col += text.chars().count();
             continue;
         }
-        let Some(len) = token_len(rest.as_bytes(), qualified) else {
+        let Some(len) = token_len(rest.as_bytes(), qualified, floats) else {
             return fail(span, "invalid character");
         };
         let (text, tail) = rest.split_at(len);
         if len > MAX_TOKEN_LEN {
             return fail(span, "token too long");
         }
-        if c.is_ascii_digit() && !text.bytes().all(|b| b.is_ascii_digit()) {
+        if c.is_ascii_digit() && !text.bytes().all(|b| b.is_ascii_digit()) && !(floats && is_float(text)) {
             return fail(span, "invalid numeric literal");
         }
         tokens.push(Token {
@@ -292,10 +348,11 @@ fn definitions(
     source: &str,
     qualified: bool,
     text_literals: bool,
+    floats: bool,
 ) -> Result<Vec<Definition<'_>>, Diagnostic> {
     let mut defs: Vec<Definition<'_>> = Vec::new();
     for (index, line) in split_lines(source).into_iter().enumerate() {
-        let mut head = lex(line, index + 1, qualified, text_literals)?;
+        let mut head = lex(line, index + 1, qualified, text_literals, floats)?;
         let Some(first) = head.first() else {
             continue;
         };
@@ -310,7 +367,7 @@ fn definitions(
             return fail(span, "too many parameters");
         }
         if let Some(bad) = head.iter().find(|t| !is_declarable(t.text)) {
-            return fail(bad.span, "invalid declaration name");
+            return fail(bad.span, bad_name(bad.text));
         }
         if defs.iter().any(|d| d.name == name) {
             return fail(span, "duplicate function");
@@ -345,6 +402,10 @@ struct BodyParser<'a> {
     reserved_imports: &'a [&'a str],
     /// Whether `self.name` calls the local function `name`.
     scoped: bool,
+    /// SPL23: whether `let NAME VALUE BODY` is accepted.
+    allow_let: bool,
+    /// Names bound by enclosing `let` expressions, innermost last.
+    lets: Vec<String>,
     next: usize,
 }
 
@@ -402,7 +463,27 @@ impl BodyParser<'_> {
             "true" => ExprKind::Bool(true),
             "false" => ExprKind::Bool(false),
             "it" | "acc" => ExprKind::Var(text.to_owned()),
+            "let" if self.allow_let => {
+                let Some(name) = self.def.body.get(self.next) else {
+                    return fail(span, "let requires a name, a value and a body");
+                };
+                let (name_text, name_span) = (name.text, name.span);
+                if name.literal.is_some() || !is_declarable(name_text) || name_text == "let" {
+                    return fail(name_span, bad_name(name_text));
+                }
+                self.next += 1;
+                let value = self.expr(depth + 1)?;
+                self.lets.push(name_text.to_owned());
+                let body = self.expr(depth + 1);
+                self.lets.pop();
+                ExprKind::Let { name: name_text.to_owned(), value: Box::new(value), body: Box::new(body?) }
+            }
+            _ if self.lets.iter().any(|l| l == text) => ExprKind::Var(text.to_owned()),
             _ if self.def.params.contains(&text) => ExprKind::Var(text.to_owned()),
+            _ if self.allow_let && is_float(text) => match text.parse::<f64>() {
+                Ok(value) if value.is_finite() => ExprKind::Float(value.to_bits()),
+                _ => return fail(span, "float literal outside finite f64"),
+            },
             _ if is_integer(text) => match text.parse() {
                 Ok(value) => ExprKind::Int(value),
                 Err(_) => return fail(span, "integer outside i64"),
@@ -529,6 +610,21 @@ pub fn parse_with_float_vec_imports(source:&str,externs:&HashMap<String,usize>)-
     parse_module_scoped(source,Some(externs),&reserved,true,true)
 }
 
+/// SPL23: like [`parse_with_dict_imports`], plus `let NAME VALUE BODY`.
+///
+/// `let` becomes a reserved word. The bound name follows the same rules as a
+/// parameter: it shadows functions and outer names inside `BODY` only, and is
+/// always a bare [`ExprKind::Var`] that takes no arguments.
+pub fn parse_with_spl23_imports(
+    source: &str,
+    externs: &HashMap<String, usize>,
+) -> Result<Module, Diagnostic> {
+    let mut reserved = vec!["try.at", "text.len", "text.at", "float.sum", "dict.get", "dict.len"];
+    reserved.extend(crate::spl19_float::V23_OPERATORS);
+    reserved.extend(["float.min", "float.max"]);
+    parse_module_full(source, Some(externs), &reserved, true, true, true)
+}
+
 /// SPL22 only: like [`parse_with_float_vec_imports`], but `externs` may also
 /// register `dict.get` and `dict.len` despite `get` and `len` being reserved.
 ///
@@ -559,10 +655,29 @@ fn parse_module_scoped(
     text_literals: bool,
     scoped: bool,
 ) -> Result<Module, Diagnostic> {
+    parse_module_full(source, externs, reserved_imports, text_literals, scoped, false)
+}
+
+/// `allow_let` enables SPL23 `let` expressions and reserves `let`.
+fn parse_module_full(
+    source: &str,
+    externs: Option<&HashMap<String, usize>>,
+    reserved_imports: &[&str],
+    text_literals: bool,
+    scoped: bool,
+    allow_let: bool,
+) -> Result<Module, Diagnostic> {
     if source.len() > MAX_SOURCE_BYTES {
         return fail(Span { line: 1, col: 1 }, "source too large");
     }
-    let defs = definitions(source, externs.is_some(), text_literals)?;
+    let defs = definitions(source, externs.is_some(), text_literals, allow_let)?;
+    if allow_let {
+        for def in &defs {
+            if def.name == "let" || def.params.contains(&"let") {
+                return fail(def.span, bad_name("let"));
+            }
+        }
+    }
     let arities: HashMap<&str, usize> = defs.iter().map(|d| (d.name, d.params.len())).collect();
     let mut funcs = Vec::with_capacity(defs.len());
     for def in &defs {
@@ -575,11 +690,13 @@ fn parse_module_scoped(
             externs,
             reserved_imports,
             scoped,
+            allow_let,
+            lets: Vec::new(),
             next: 0,
         };
         let body = parser.expr(0)?;
         if let Some(extra) = def.body.get(parser.next) {
-            return fail(extra.span, "unexpected trailing token");
+            return fail(extra.span, trailing(extra.text));
         }
         funcs.push(Func {
             name: def.name.to_owned(),
@@ -606,6 +723,8 @@ mod tests {
             ExprKind::Seq(items) => format!("[{}]", join(items)),
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
+            ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
+            ExprKind::Float(bits) => format!("{:?}", f64::from_bits(*bits)),
         }
     }
 
@@ -728,9 +847,11 @@ mod tests {
         assert_err("= 1", 1, 1, shape);
         assert_err("f == 1", 1, 1, shape);
         for name in ["it", "acc", "true", "false", "map", "+", "3", "["] {
-            assert_err(&format!("{name} = 1"), 1, 1, "invalid declaration name");
-            assert_err(&format!("f {name} = 1"), 1, 3, "invalid declaration name");
+            assert_err(&format!("{name} = 1"), 1, 1, &bad_name(name));
+            assert_err(&format!("f {name} = 1"), 1, 3, &bad_name(name));
         }
+        assert_err("len = 1", 1, 1, "invalid declaration name: `len` is reserved; choose another name");
+        assert_err("3 = 1", 1, 1, "invalid declaration name");
         assert_err("f = 1\n f = 2", 2, 2, "duplicate function");
         assert_err("f a b a = 1", 1, 1, "duplicate parameter");
         assert_err("f g = 1\ng = 1", 1, 1, "parameter collides with a function");
@@ -738,10 +859,22 @@ mod tests {
     }
 
     #[test]
+    fn let_is_spl23_only_and_scoped() {
+        let externs = HashMap::new();
+        let m = parse_with_spl23_imports("f x = let y + x 1 let x * y 2 + x y", &externs).unwrap();
+        assert_eq!(show(&m.funcs[0].body), "(let y (+ $x 1) (let x (* $y 2) (+ $x $y)))");
+        let err = parse_with_spl23_imports("f = + let y 1 y y", &externs).unwrap_err();
+        assert_eq!(err.message, "unknown expression: y");
+        let err = parse_with_dict_imports("f = let y 1 y", &externs).unwrap_err();
+        assert_eq!(err.message, "unknown expression: let");
+    }
+
+    #[test]
     fn rejects_bad_expressions() {
         assert_err("f =", 1, 1, "missing expression");
         assert_err(" f = + 1", 1, 2, "missing expression");
-        assert_err("f = 1 2", 1, 7, "unexpected trailing token");
+        assert_err("f = 1 2", 1, 7, &trailing("2"));
+        assert_err("f = 0 - 1", 1, 7, "unexpected trailing token `-`: the expression before it is complete; operators and calls are prefix with fixed arity (`- a b`, not `a - b`)");
         assert_err("f = nope 1", 1, 5, "unknown expression: nope");
         assert_err("f = = 1", 1, 5, "unknown expression: =");
         assert_err("f = ]", 1, 5, "unknown expression: ]");
@@ -832,7 +965,7 @@ mod tests {
         assert_import_err("f = + 1 x.add 1 2", 1, 9, "unknown expression: x.add");
         assert_import_err("f = bare 1", 1, 5, "unknown expression: bare");
         assert_import_err("f = m.add 1", 1, 1, "missing expression");
-        assert_import_err("f = m.one 1", 1, 11, "unexpected trailing token");
+        assert_import_err("f = m.one 1", 1, 11, &trailing("1"));
         assert_import_err("f = m.wide 1", 1, 5, "too many parameters");
         for name in ["it.f", "m.map"] {
             let error = import(&format!("f = {name} 1"), &[(name, 1)]).unwrap_err();
@@ -991,7 +1124,7 @@ mod spl5_text_tests {
         assert_err(r#""f" = 1"#, 1, 1, "invalid declaration name");
         assert_err(r#"f "a" = 1"#, 1, 3, "invalid declaration name");
         assert_err(r#""=" 1"#, 1, 1, "expected name parameters = expression");
-        assert_err(r#"f = "a" "b""#, 1, 9, "unexpected trailing token");
+        assert_err(r#"f = "a" "b""#, 1, 9, &trailing(r#""b""#));
         let message = "tuple projection requires integer literal";
         assert_err(r#"f p = get p "0""#, 1, 13, message);
     }
@@ -1042,6 +1175,8 @@ mod spl9_scope_tests {
             ExprKind::Seq(items) => format!("[{}]", join(items)),
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
+            ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
+            ExprKind::Float(bits) => format!("{:?}", f64::from_bits(*bits)),
         }
     }
 
@@ -1082,7 +1217,7 @@ mod spl9_scope_tests {
     #[test]
     fn shadowed_bare_names_take_no_arguments() {
         assert_bodies("f g = + g 1\ng x = x\nh = g 1", &["(+ $g 1)", "$x", "(g 1)"]);
-        assert_err("f g = g 1\ng x = x", 1, 9, "unexpected trailing token");
+        assert_err("f g = g 1\ng x = x", 1, 9, &trailing("1"));
     }
 
     #[test]
@@ -1094,7 +1229,7 @@ mod spl9_scope_tests {
         // A function or parameter named `self` does not affect `self.name`.
         assert_bodies("self self = self.self self", &["(self.self $self)"]);
         assert_err("f = self.g 1\ng a b = 1", 1, 1, "missing expression");
-        assert_err("f = self.one 1\none = 1", 1, 14, "unexpected trailing token");
+        assert_err("f = self.one 1\none = 1", 1, 14, &trailing("1"));
     }
 
     #[test]
@@ -1127,8 +1262,8 @@ mod spl9_scope_tests {
         assert_err("f = 1\nf = 2", 2, 1, "duplicate function");
         assert_err("f g g = 1\ng = 1", 1, 1, "duplicate parameter");
         for name in ["it", "acc", "map", "self.g"] {
-            assert_err(&format!("{name} = 1"), 1, 1, "invalid declaration name");
-            assert_err(&format!("f {name} = 1"), 1, 3, "invalid declaration name");
+            assert_err(&format!("{name} = 1"), 1, 1, &bad_name(name));
+            assert_err(&format!("f {name} = 1"), 1, 3, &bad_name(name));
         }
         for (body, col) in [("self.", 9), ("self.1", 9), ("self..f", 9), ("self.f.f", 11)] {
             assert_err(&format!("f = {body}"), 1, col, "invalid character");

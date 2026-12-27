@@ -1,0 +1,4 @@
+module app
+import r src/rt.s20
+dim args i d lo hi = res.match try.at args i res.match text.parse_i64 it max lo min hi it d d
+main args = r.render self.dim args 0 160 1 320 self.dim args 1 120 1 240
