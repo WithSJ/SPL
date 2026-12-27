@@ -102,7 +102,9 @@ pub struct CheckedFunc {
 /// exactly for the last of these.
 pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool, pub dict:bool, pub spl23:bool,
     /// SPL23: functions that call themselves directly or through others; they get a depth budget.
-    pub recursive:BTreeSet<String> }
+    pub recursive:BTreeSet<String>,
+    /// SPL23 job programs: declared access and the program's identity (set by the CLI).
+    pub allows:Vec<(String,String)>, pub identity:u64 }
 impl CheckedModule {
     pub fn has_main(&self)->bool { self.funcs.iter().any(|f|f.name=="main") }
     /// The `init`, `view` and `update` of an SPL23 window program.
@@ -1091,7 +1093,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
         let mut color=vec![0;c.sigs.len()];
         for i in 0..c.sigs.len(){visit(i,&c.sigs,&graph,&mut color)?}
     }
-    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict,spl23,recursive})
+    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict,spl23,recursive,allows:Vec::new(),identity:0})
 }
 
 #[cfg(test)]

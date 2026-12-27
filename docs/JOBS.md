@@ -42,6 +42,15 @@ unknown name or a wrong number of words is a mistake in the program: exit 3.
 
 ## Permissions
 
+A program says at the top what it may touch, one `allow` line each, after
+`module`: `allow read DIR`, `allow write DIR`, `allow run PROGRAM`, `allow net
+HOST:PORT` (one word each). At the first run at a terminal the user sees the
+list and answers `Allow? [y/N]`; a yes is saved in `.spl/grants` for this exact
+program, and a changed program is asked again. Without a terminal nothing is
+granted, unless `--allow` flags are given, and those may never go beyond the
+`allow` lines. Only the root module may have `allow` lines, so a package can
+never ask for access. A program without `allow` lines works as below.
+
 The operator allows each directory, program and address; a program cannot ask for more.
 
 ```text

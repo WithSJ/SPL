@@ -22,7 +22,9 @@ impl spl_job::Program for Job<'_>{
 /// The same command line as a compiled job program, see spl1d_emit/job.rs.
 pub(crate) fn run_job(module:&CheckedModule,files:&[(usize,String)],[init,ask,reply]:[usize;3],limits:Limits,args:Vec<OsString>){
     let program=Program::new(module,files,limits);
+    let flags=spl_job::has_flags(&args);
     let (allow,rest)=spl_job::options(args.into_iter()).unwrap_or_else(|e|host::spl_host_fail(host::spl_host_invalid(e)));
+    let allow=spl_job::granted(allow,flags,&module.allows,module.identity).unwrap_or_else(|e|host::spl_host_fail(host::spl_host_invalid(e)));
     let replay=rest.iter().take_while(|a|*a!="--").any(|a|a=="--input");
     let host=host::spl_host_input_args(if replay{2}else{1},false,false,rest.into_iter());
     let first=&module.funcs[init];
