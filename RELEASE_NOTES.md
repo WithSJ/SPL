@@ -8,7 +8,8 @@ earlier compilers no longer apply.
 - **SPL23 dialect** (`--dialect spl23`, `.s23` files): `let NAME VALUE BODY`; f64 floats
   (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields) that trap on overflow,
   division by zero and domain errors; bit operations on i64 (and, or, xor, not, shifts);
-  raw byte input and output as `[i64]`.
+  raw byte input and output as `[i64]`; text from code points and UTF-8 bytes, and
+  text ordering.
   See SPEC_SPL23.md. SPL20 stays the recommended dialect.
 - **SPM**, an offline package manager: `spm search`, `info`, `add`, `install`, `verify`,
   `list`. Versions are exact and every installed file is pinned by SHA-256 in `spl.lock`.
