@@ -15,7 +15,7 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 ## What is new in v0.3.0
 
 - SPL23 dialect (`--dialect spl23`, `.s23`): `let NAME VALUE BODY` and plain f64
-  floats (`1.5`, `+.`, `*.`, `sqrt`, `floor`, `pow`, f64 record fields), and bit operations
+  floats (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields), and bit operations
   on i64. See SPEC_SPL23.md.
 - Clearer diagnostics for reserved names and infix-style trailing tokens.
 - SPM, an offline package manager built for AI: `spm search|info|add|install|verify|list`
@@ -24,7 +24,7 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 - Packages (0.1.0, SPL20): fixed, vec3, ppm, sort, rand, strx, json, stats, kv, csv, ascii, ini.
 - Ray tracer examples: examples/projects/raytracer (SPL20) and raytracer23 (SPL23),
   with a benchmark against Python and Rust in benchmarks/raytracer.
-- Linux and Windows CI on every push and pull request (ci/*-preflight.sh), and cargo aliases
+- Linux and Windows CI on pull requests and pushes to main (ci/*-preflight.sh), and cargo aliases
   `build-linux`, `test-linux`, `run-linux`. The default Windows build is unchanged.
 
 The v0.2.5 notes below describe the previous release.
@@ -98,7 +98,7 @@ application/argument, five host protocol/safety), no repairs. The five applicati
 modules total 6814 source bytes; no comparative provider token, speed or memory
 claim. The unchanged parser is 7101 bytes.
 
-From examples/projects/capacity-audit (Windows package: projects/capacity-audit),
+From examples/projects/capacity-audit (Windows packages up to v0.2.5: projects/capacity-audit),
 with the compiler on PATH and native GNU/Rust prerequisites installed:
 ```
 spl --refine project check
@@ -154,7 +154,7 @@ zero repairs. Median 16.775ms on 31.5KiB input, no matched comparator;
 no universal speed/memory/security or token-savings claim. Separate
 [JSON tape evaluation](benchmarks/JSON_TAPE.md).
 
-Source example examples/projects/json-tape; Windows projects/json-tape.
+Source example examples/projects/json-tape; Windows packages up to v0.2.5: projects/json-tape.
 Original src/json_tape.s22, src/main.s22, CONTRACT.md, BUILD.md, spl.project
 and SHA256SUMS.txt preserved exactly. Separate tests/public.project contains
 13 public synthetic cases (nested duplicates, Unicode raw, scalar, malformed
@@ -262,9 +262,9 @@ Contained bin/spl SHA-256
 1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
 Archive verification: 11 safe members, 7 internal checksums. This is a
 minimal binary distribution, not the source/example/stdlib/skill package.
-Use matching SPL-Source-v0.2.5.zip for examples/project manifests, stdlib,
-specifications and skill source. The Windows package SPL-Windows-v0.2.5.zip
-retain the previous compiler. Historical skill v0.2.0 is superseded by the optional compact skill v0.3.0; exact prior skill remains available.
+That archive needs the matching source zip for examples, stdlib,
+specifications and skill source. From v0.3.0 on, the Linux and Windows packages
+both include them. Historical skill v0.2.0 is superseded by the optional compact skill v0.3.0; exact prior skill remains available.
 
 Verified Ubuntu 24.04 x86-64, glibc 2.39, Rust 1.100.1, GNU target/linker.
 No universal Linux distro, musl, ARM, macOS or platform compatibility
@@ -339,7 +339,7 @@ selected V20 unless the project needs dictionaries or requests V21/V22.
 Internal CLI remains 0.1.0, distribution tag v0.2.1.
 
 A new offline dependency planner example (source examples/projects/dependency-planner,
-Windows package projects/dependency-planner) demonstrates a larger application
+Windows packages up to v0.2.5: projects/dependency-planner) demonstrates a larger application
 authored with the real project-local SPL skill by Claude Opus 5.6 high.
 Original first draft frozen before any test: 7 meaningful modules, 39 functions,
 4,786 source bytes. Independent 61 datasets: 122/122 raw functional stdout/file
@@ -426,7 +426,7 @@ dictionary gates: 400 randomized cases, 6 Debug, 9 module/owned/NUL, 1 ABI,
 35 actual native executables; lead checked 43 prior emitted-byte fixtures.
 These are finite tests, not general correctness/security guarantees.
 Application validation: new log-quality-dict22 project (source
-examples/projects/log-quality-dict22; Windows projects/log-quality-dict22)
+examples/projects/log-quality-dict22; Windows packages up to v0.2.5: projects/log-quality-dict22)
 preserves the prior log-quality example. Actual Claude first pass 29/29
 native manifest tests. Independent 395/395 +21 selector checks, exact
 physical row and field caps; no defects or repairs. Source proxy totals
@@ -509,7 +509,7 @@ explicitly provide SKILL.md and needed references. No automatic global install,
 no hooks, no permission grant; a separate compiler/toolchain remains required.
 
 New log-quality sample: source repository examples/projects/log-quality,
-Windows distribution projects/log-quality. Seven modules, 58 functions,
+Windows packages up to v0.2.5: projects/log-quality. Seven modules, 58 functions,
 9,023 source bytes. Claude Opus 5.6 high first draft, guided by the actual
 project-local skill, passed 29/29 native manifest tests. Independent Astra
 verification 385/385 checks plus 10 host gates, 52 datasets (~16k rows, 743KB),

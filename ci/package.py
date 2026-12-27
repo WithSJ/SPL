@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and check the release archives. Python 3.9+, standard library only.
+"""Build and check the release archives. Python 3.12+, standard library only.
 
   python ci/package.py source  VERSION OUT   SPL-Source-VERSION.zip from the committed files
   python ci/package.py windows VERSION OUT   SPL-Windows-VERSION.zip from target/x86_64-pc-windows-gnu/release
@@ -28,9 +28,8 @@ SUMS = "SHA256SUMS.txt"
 DOCS = """CHANGELOG.md LICENSE PRIMER_SPL20.txt PRIMER_SPL21.txt README.md RELEASE_NOTES.md ROADMAP.md
 SPEC_SPL11.md SPEC_SPL12_PROJECT.md SPEC_SPL14.md SPEC_SPL15.md SPEC_SPL16.md SPEC_SPL17.md SPEC_SPL18.md
 SPEC_SPL19.md SPEC_SPL20.md SPEC_SPL21_COMPACT.md SPEC_SPL22.md SPEC_SPL23.md SPM.md STDLIB.md STDLIB_QUICK.txt""".split()
-SHARED = ("docs/", "fixtures/", "packages/", "skills/", "stdlib", "examples/projects/")
-WINDOWS_ONLY = ("benchmarks/", "notices/")
-LINUX_NOTICES = ("notices/Rust-", "notices/GCC-")
+SHARED = ("benchmarks/", "docs/", "examples/", "fixtures/", "notices/Rust-", "notices/GCC-", "packages/", "skills/", "stdlib")
+WINDOWS_ONLY = ("notices/MinGW-",)
 
 READ_FIRST = """# SPL {version} for {system}
 
@@ -48,8 +47,10 @@ Try it from this folder:
 `check`, `expand`, `deps` and all of `spm` need nothing else. `compile`, project
 `build` and project `test` need {toolchain} on PATH.
 
-Run a project from its own folder, for example in examples/projects/number-summary:
-`spl --refine project test`.
+Run a project from its own folder (projects in SPL11 to SPL19 take no `--refine`):
+
+    cd {example}
+    {up} --refine project test
 """
 
 
@@ -75,7 +76,7 @@ def sums(files):
 
 
 def payload(files, system):
-    keep = SHARED + (WINDOWS_ONLY if system == "windows" else LINUX_NOTICES)
+    keep = SHARED + (WINDOWS_ONLY if system == "windows" else ())
     return {n: b for n, b in files.items() if n in DOCS or n.startswith(keep)}
 
 
@@ -135,15 +136,16 @@ def smoke(folder, spl, spm):
     run(work, spm, "--registry", registry, "add", "csv")
     run(work, spm, "--registry", registry, "install")
     run(work, spm, "verify")
+    run(folder / "examples" / "projects" / "finite-mean", spl, "--refine", "project", "test")
     if answer != "42":
         sys.exit(f"package: sample printed {answer!r}, expected '42'")
-    print(f"checked {len(listed)} files; compile, run and spm install work from the archive")
+    print(f"checked {len(listed)} files; compile, run, project test and spm install work from the archive")
 
 
 def build(system, version, out):
     files, stamp = committed(), int(git("log", "-1", "--format=%ct"))
-    if "RELEASE_NOTES.md" not in files or version not in files["RELEASE_NOTES.md"].decode().splitlines()[0]:
-        sys.exit(f"package: the first line of the committed RELEASE_NOTES.md must name {version}")
+    if "RELEASE_NOTES.md" not in files or not re.match(rf"# SPL {re.escape(version)}(?![\d.])", files["RELEASE_NOTES.md"].decode()):
+        sys.exit(f"package: the first line of the committed RELEASE_NOTES.md must start with `# SPL {version}`")
     out.mkdir(parents=True, exist_ok=True)
     if system == "source":
         files[SUMS] = sums(files)
@@ -157,13 +159,13 @@ def build(system, version, out):
     if system == "windows":
         name = f"SPL-Windows-{version}"
         files.update(tools("x86_64-pc-windows-gnu", ".exe", b"MZ"))
-        first = dict(system="Windows x86-64", spl=".\\spl.exe", spm=".\\spm.exe", toolchain="Rust (edition 2024) and MinGW-w64 gcc",
+        first = dict(system="Windows x86-64", spl=".\\spl.exe", spm=".\\spm.exe", example="examples\\projects\\finite-mean", up="..\\..\\..\\spl.exe", toolchain="Rust (edition 2024) and MinGW-w64 gcc",
                      verify="Check the download with `Get-FileHash` against SHA256SUMS.txt on the release page.")
         spl, spm = "spl.exe", "spm.exe"
     else:
         name = f"SPL-Linux-x86_64-{version}"
         files.update({f"bin/{n}": b for n, b in tools("x86_64-unknown-linux-gnu", "", b"\x7fELF").items()})
-        first = dict(system="Linux x86-64 (built on Ubuntu 24.04, glibc 2.39)", spl="bin/spl", spm="bin/spm", toolchain="Rust (edition 2024) and gcc",
+        first = dict(system="Linux x86-64 (built on Ubuntu 24.04, glibc 2.39)", spl="bin/spl", spm="bin/spm", example="examples/projects/finite-mean", up="../../../bin/spl", toolchain="Rust (edition 2024) and gcc",
                      verify="Check this folder: `sha256sum -c SHA256SUMS.txt`. Compiled programs keep the name\n`.exe` on Linux so one project file works on both systems; they are ELF programs.")
         spl, spm = "bin/spl", "bin/spm"
     files["README_FIRST.md"] = READ_FIRST.format(version=version, **first).encode()

@@ -6,7 +6,7 @@ earlier compilers no longer apply.
 ## New
 
 - **SPL23 dialect** (`--dialect spl23`, `.s23` files): `let NAME VALUE BODY`; f64 floats
-  (`1.5`, `+.`, `*.`, `sqrt`, `floor`, `pow`, f64 record fields) that trap on overflow,
+  (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields) that trap on overflow,
   division by zero and domain errors; bit operations on i64 (and, or, xor, not, shifts).
   See SPEC_SPL23.md. SPL20 stays the recommended dialect.
 - **SPM**, an offline package manager: `spm search`, `info`, `add`, `install`, `verify`,
@@ -17,7 +17,7 @@ earlier compilers no longer apply.
   load only what a task needs.
 - **Clearer diagnostics** for reserved names and for infix-style code such as `a + b`.
 - **Ray tracer examples** in SPL20 and SPL23 with a benchmark against Python and Rust.
-- **Linux and Windows CI** on every push and pull request.
+- **Linux and Windows CI** on every pull request and every push to main.
 
 ## Downloads
 
@@ -33,9 +33,9 @@ compiling programs needs Rust (edition 2024) and a GNU linker (MinGW-w64 on Wind
 
 ## Checked
 
-The full Rust test suite, every example project and the standard library self-tests pass
-on Windows x86-64 and on Ubuntu 24.04 x86-64 (glibc 2.39). Each package was unpacked
-again, hash-checked and used to compile and run a program. Other systems are untested.
+The Rust test suite (one test is ignored), every example project and the standard library self-tests pass
+on Windows x86-64 and on Ubuntu 24.04 x86-64 (glibc 2.39). Both binary packages
+were unpacked again, hash-checked and used to compile and run a program. Other systems are untested.
 
 ## Limits
 
