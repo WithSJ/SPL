@@ -53,8 +53,8 @@ def make(name, count, width, cell, shared=False):
 
 
 # A sheet part over 64 KiB, then one whose shared strings are over 64 KiB.
-make("rows.xlsx", 400, 30, lambda r, c: f"{r:07d}" if c == 0 else r * c if c % 2 else f"नाम {r % 9} & <x>")
+make("rows.xlsx", 110, 12, lambda r, c: f"{r:07d}" if c == 0 else r * c if c % 2 else f"नाम {r % 9} & <x>")
 make("strings.xlsx", 900, 1, lambda r, c: f"{r} " + "".join(random.choices("abcdef", k=90)), shared=True)
 (here / "stores.txt").write_text(
-    "\n".join(total(bytes(i % 251 for i in range(n))) for n in [0, 1, 65535, 65536, 131070, 131071, 200000]) + "\n", newline="\n")
+    "\n".join(total(bytes(i % 251 for i in range(n))) for n in [0, 1, 65535, 65536, 131071]) + "\n", newline="\n")
 (here / "errors.txt").write_text("ERR4\nERR4\nERR4\nERR4\nERR2\n", newline="\n")

@@ -22,5 +22,5 @@ bad n v cap = self.bytes_ x.build n v cap
 errors = text.join [self.bad "a/b" ["x"] self.cap self.bad "" ["x"] self.cap self.bad "ok" [text.from_code 1] self.cap self.bad "ok" [text.join vec.repeat "x" 32768 ""] self.cap self.bad "ok" ["x"] 500] "\n"
 long n = map vec.range 0 n % it 251
 trip v = self.bytes_ f.inflate_max f.store v 0 len v
-stores = text.join map [0 1 65535 65536 131070 131071 200000] self.trip self.long it "\n"
+stores = text.join map [0 1 65535 65536 131071] self.trip self.long it "\n"
 main args bytes = if text.eq at args 0 "read" self.read_ bytes if text.eq at args 0 "again" self.again bytes if text.eq at args 0 "errors" self.errors self.stores

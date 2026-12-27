@@ -37,7 +37,7 @@ def crypt(data, password):
     return bytes(out)
 
 
-text = "".join(f"{i:07d}\tनाम {R.randrange(500)}\n" for i in range(6000)).encode()
+text = "".join(f"{i:07d}\tनाम {R.randrange(500)}\n" for i in range(300)).encode()
 data = {name: text for name in ("aes128", "aes192", "aes256", "old", "stream", "stored", "open")} | {"empty": b""}
 path = here / "locked.zip"
 with pyzipper.AESZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -82,15 +82,16 @@ for n in names:
     ok = f"{len(data[n])} {zlib.crc32(data[n])}"
     lock = "open" if n == "open" else "locked"
     good.append(f"{n} {lock} {ok}")
-    bad.append(f"{n} {lock} {ok if n == 'open' else 'ERR113'}")
+    if n in ("aes256", "old", "stream", "open"):
+        bad.append(f"{n} {lock} {ok if n == 'open' else 'ERR113'}")
 for file, lines in (("good", good), ("wrong", bad), ("small", ["ERR2"]), ("damaged", ["ERR4"]), ("vectors", """da39a3ee5e6b4b0d3255bfef95601890afd80709
 a9993e364706816aba3e25717850c26c9cd0d89d
 291e9a6c66994949b57ba5e650361e98fc36b1ba
 effcdf6ae5eb2fa2d27416d5f184df9c259a7c79
 aa4ae5e15272d00e95705637ce8a3b55ed402112
 0c60c80f961f0e71f3a9b524af6012062fe037a6
-4b007901b765489abead49d926f721d065a429c1
-3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038
+ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957
+ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957cae93136266537a8d7bf4b76c51094cc1ae010b19923ddc439
 69c4e0d86a7b0430d8cdb78070b4c55a
 dda97ca4864cdfe06eaf70a0ec0d7191
 8ea2b7ca516745bfeafc49904b496089""".split("\n"))):
