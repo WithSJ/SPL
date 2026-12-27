@@ -6,7 +6,7 @@ it; the machine executes it. The real goals are concise, expressive, correct
 programs and measurable token efficiency, without equating fewer characters
 with lower costs or compromising checks.
 
-**Release v0.3.0 prerelease** | Linux x86-64 GNU (Ubuntu 24.04 tested); Windows x86-64 GNU from source | MIT for SPL-owned material.
+**Release v0.3.0 prerelease** | Windows x86-64 GNU; Linux x86-64 GNU (Ubuntu 24.04 tested) | MIT for SPL-owned material.
 Prefer canonical SPL20; optional SPL23 (let bindings, f64 floats), bounded SPL22 and
 backward-compatible compact SPL21 remain experimental. Select the dialect explicitly;
 the bare CLI identifies historic spl0. v0.3.0 changes the compiler, so the v0.2.5
@@ -15,7 +15,8 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 ## What is new in v0.3.0
 
 - SPL23 dialect (`--dialect spl23`, `.s23`): `let NAME VALUE BODY` and plain f64
-  floats (`1.5`, `+.`, `*.`, `sqrt`, `floor`, `pow`, f64 record fields). See SPEC_SPL23.md.
+  floats (`1.5`, `+.`, `*.`, `sqrt`, `floor`, `pow`, f64 record fields), and bit operations
+  on i64. See SPEC_SPL23.md.
 - Clearer diagnostics for reserved names and infix-style trailing tokens.
 - SPM, an offline package manager built for AI: `spm search|info|add|install|verify|list`
   plus token-cheap docs `spm guide`, `spm index`, `spm doc NAME[.FN]`. See SPM.md,
@@ -23,14 +24,14 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 - Packages (0.1.0, SPL20): fixed, vec3, ppm, sort, rand, strx, json, stats, kv, csv, ascii, ini.
 - Ray tracer examples: examples/projects/raytracer (SPL20) and raytracer23 (SPL23),
   with a benchmark against Python and Rust in benchmarks/raytracer.
-- Linux CI on every push and pull request (ci/linux-preflight.sh), and cargo aliases
+- Linux and Windows CI on every push and pull request (ci/*-preflight.sh), and cargo aliases
   `build-linux`, `test-linux`, `run-linux`. The default Windows build is unchanged.
 
 The v0.2.5 notes below describe the previous release.
 
 ## Quick start (Windows)
 
-Download SPL-Windows-v0.2.5.zip from Releases and verify the external SHA256SUMS/checksum manifest. Source archive SPL-Source-v0.2.5.zip is separate. The source tree contains examples/projects; extracted Windows package contains projects/. Extract to
+Download SPL-Windows-v0.3.0.zip from Releases (Linux: SPL-Linux-x86_64-v0.3.0.tar.gz) and check it against SHA256SUMS.txt there. Each package has spl, spm, the packages/ registry, docs and examples/projects; start with its README_FIRST.md. SPL-Source-v0.3.0.zip is the full source. Extract to
 a normal local directory you control; run PowerShell there.
 ```powershell
 $spl = (Resolve-Path .\spl.exe).Path

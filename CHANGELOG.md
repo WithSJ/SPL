@@ -7,6 +7,7 @@ Compiler and tools change in this release.
 - New SPL23 dialect: `let` bindings and f64 floats with checked traps (overflow,
   division by zero, domain). SPEC_SPL23.md; tests in tests/spl23_cli.rs and
   tests/spl23_float_cli.rs.
+- SPL23 bit operations on i64: and, or, xor, not, shl, shr, ushr (tests/spl23_bit_cli.rs).
 - Diagnostics: reserved declaration and export names, and trailing tokens after a
   complete prefix expression, now explain the fix.
 - New `spm` binary: offline local registry in packages/, installs to pkg/, spl.lock
@@ -17,6 +18,8 @@ Compiler and tools change in this release.
 - Ray tracer examples (SPL20 and SPL23) and benchmarks/raytracer.
 - Linux CI workflow; .cargo/config.toml keeps the Windows GNU default and adds
   Linux aliases.
+- Windows CI workflow (ci/windows-preflight.sh). ci/package.py builds and checks the
+  release archives; the Linux one is built by the Linux package workflow.
 - Linux gate: 460 locked offline Rust tests and ci/linux-preflight.sh passed.
 
 ## v0.2.5 sample-only update: Capacity Manifest Audit
