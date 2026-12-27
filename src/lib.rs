@@ -2,6 +2,7 @@
 
 pub mod ask;
 pub mod ai_view;
+pub mod json_errors;
 pub mod ast;
 pub mod check;
 pub mod cli;

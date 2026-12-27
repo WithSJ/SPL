@@ -18,6 +18,7 @@ spl --refine project check|deps|test|build [spl.project]
 spl project test --backends              tests on the Rust backend and on SIR, the native reference
 spl run app.s23 [--input F] [--output F] [-- ARGS]   runs at once, no Rust needed, slower
 spl fmt app.s23                            one layout for every program; --check only reports
+spl --json ...                             each problem as one JSON line with a fix
 spl ask count words in text               one tested example for a task, in two lines
 ```
 
