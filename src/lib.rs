@@ -12,6 +12,7 @@ mod interp;
 pub mod lexer;
 pub mod parser;
 pub mod paths;
+pub mod native;
 pub mod rustc;
 pub mod sir;
 pub mod spl1d_parse;

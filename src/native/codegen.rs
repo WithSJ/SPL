@@ -1,0 +1,440 @@
+//! Verified SIR to x86-64 machine code.
+//!
+//! Simple and checkable first: every SIR variable has its own stack slot, and
+//! each instruction loads its operands, computes and stores the result. Every
+//! check of the SIR program becomes a compare and a jump to a trap stub that
+//! prints the same message as the other backends. Only checks that SIR
+//! proved away (and the verifier accepted) are left out.
+//!
+//! Internal calls pass arguments on the stack and return in rax. The code
+//! uses only rax, rcx, rdx and r8 to r11, which both the System V and the
+//! Windows conventions let a function change, so the runtime can call into it.
+
+use super::x64::{self, at, item, Asm, Cond, Label, Target, RAX, RBP, RCX, RDX, RSP, R8, R9};
+use crate::sir::{Arith, Block, Each, Func, Guard, Inst, Module, Pure, Site, Trap, Ty, Var};
+use std::collections::HashMap;
+
+/// The machine code of one program.
+pub struct Code {
+    pub code: Vec<u8>,
+    pub relocs: Vec<x64::Reloc>,
+    pub rodata: Vec<u8>,
+    pub data: Vec<u8>,
+    pub exports: Vec<(&'static str, u32)>,
+}
+
+/// Settings baked into the program.
+#[derive(Clone, Copy)]
+pub struct Settings { pub list: u64, pub depth: u64, pub data: u64, pub windows: bool }
+
+/// Bytes of stack for everything but recursion.
+const BASE_STACK: i64 = 64 << 20;
+/// Where the recursion depth counter lives in the data section.
+const DEPTH: Target = Target::Data(0);
+
+pub fn generate(module: &Module, files: &[(usize, String)], s: Settings) -> Code {
+    let mut g = Gen { a: Asm::default(), s, files, rodata: Vec::new(), traps: HashMap::new(), stubs: Vec::new(), funcs: Vec::new(), hidden: 0, nvars: 0 };
+    g.funcs = module.funcs.iter().map(|_| g.a.label()).collect();
+    let mut max_frame = 0i64;
+    for (i, f) in module.funcs.iter().enumerate() {
+        max_frame = max_frame.max(g.func(i, f));
+    }
+    let main = module.main().expect("verified main");
+    let kind = match module.funcs[main].ret { Ty::I64 => 0, Ty::Bool => 1, Ty::ListI64 => 2, Ty::ListBool => 3 };
+    let recursive = module.funcs.iter().any(|f| f.recursive);
+    let stack = BASE_STACK + if recursive { s.depth as i64 * (max_frame + 256) } else { 0 };
+    let mut exports = Vec::new();
+    // spl_entry: align the stack for the internal convention and call main.
+    exports.push(("spl_entry", g.a.pos() as u32));
+    g.a.push_rbp();
+    g.a.mov(RBP, RSP);
+    g.a.call(g.funcs[main]);
+    g.a.pop_rbp();
+    g.a.ret();
+    for (name, v) in [("spl_kind", kind), ("spl_stack_bytes", stack), ("spl_data_limit", s.data as i64)] {
+        exports.push((name, g.a.pos() as u32));
+        g.a.imm(RAX, v);
+        g.a.ret();
+    }
+    g.emit_stubs();
+    let (code, relocs) = g.a.finish();
+    Code { code, relocs, rodata: g.rodata, data: vec![0u8; 8], exports }
+}
+
+struct Gen<'a> {
+    a: Asm,
+    s: Settings,
+    files: &'a [(usize, String)],
+    rodata: Vec<u8>,
+    /// One stub per distinct trap message.
+    traps: HashMap<String, Label>,
+    stubs: Vec<(Label, u32, u32)>,
+    funcs: Vec<Label>,
+    /// Hidden slots of the function being generated (loop counters and the like).
+    hidden: i32,
+    nvars: i32,
+}
+
+impl Gen<'_> {
+    fn slot(&self, v: Var) -> x64::Mem { at(RBP, -8 * (v as i32 + 1)) }
+    fn hidden_slot(&mut self) -> x64::Mem {
+        self.hidden += 1;
+        at(RBP, -8 * (self.nvars + self.hidden))
+    }
+    /// The label of the stub that reports `trap` at `site`.
+    fn trap(&mut self, trap: Trap, site: Site) -> Label {
+        let (start, file) = self.files.iter().rev().find(|(line, _)| *line <= site.line).expect("source file");
+        let message = format!("trap[{}] at {file}:{}:{}\n", trap.name(), site.line - start + 1, site.col);
+        if let Some(l) = self.traps.get(&message) { return *l; }
+        let l = self.a.label();
+        let off = self.rodata.len() as u32;
+        self.rodata.extend_from_slice(message.as_bytes());
+        self.stubs.push((l, off, message.len() as u32));
+        self.traps.insert(message, l);
+        l
+    }
+    fn emit_stubs(&mut self) {
+        let (msg, len) = if self.s.windows { (RCX, RDX) } else { (x64::RDI, x64::RSI) };
+        for (l, off, n) in std::mem::take(&mut self.stubs) {
+            self.a.bind(l);
+            self.a.lea_rip(msg, Target::Rodata(off));
+            self.a.imm(len, i64::from(n));
+            self.a.and_i(RSP, -16);
+            self.a.sub_i(RSP, 32);
+            self.a.call_extern("spl_rt_trap");
+        }
+    }
+    /// rax = a new list block with room for `len` (in rax) items; uses the C convention.
+    fn new_list(&mut self) {
+        let arg = if self.s.windows { RCX } else { x64::RDI };
+        self.a.mov(arg, RAX);
+        self.a.sub_i(RSP, 32);
+        self.a.call_extern("spl_rt_list");
+        self.a.add_i(RSP, 32);
+    }
+    /// Lowers `rsp` by `bytes`, touching every page so that a guard page is never skipped.
+    fn grow_stack(&mut self, bytes: i32) {
+        let mut left = bytes;
+        while left > 4096 { self.a.sub_i(RSP, 4096); self.a.touch_rsp(); left -= 4096; }
+        if left > 0 { self.a.sub_i(RSP, left); }
+    }
+
+    /// Generates one function; returns its frame size.
+    fn func(&mut self, index: usize, f: &Func) -> i64 {
+        self.nvars = f.vars.len() as i32;
+        self.hidden = 0;
+        // Generate the body first into a separate assembler would need relocation merging;
+        // instead count hidden slots with a dry run.
+        let hidden = count_hidden(&f.body);
+        let frame = ((8 * (self.nvars + hidden) + 15) / 16 * 16).max(16);
+        let lf = self.funcs[index];
+        self.a.bind(lf);
+        self.a.push_rbp();
+        self.a.mov(RBP, RSP);
+        self.grow_stack(frame);
+        for (i, &p) in f.params.iter().enumerate() {
+            self.a.load(RAX, at(RBP, 16 + 8 * i as i32));
+            let s = self.slot(p);
+            self.a.store(s, RAX);
+        }
+        if f.recursive {
+            let full = self.trap(Trap::Limit, f.entry);
+            self.a.load_rip(RAX, DEPTH);
+            self.a.imm(RCX, self.s.depth as i64);
+            self.a.cmp(RAX, RCX);
+            self.a.jcc(Cond::Ae, full);
+            self.a.add_i(RAX, 1);
+            self.a.store_rip(DEPTH, RAX);
+        }
+        self.block(f, &f.body);
+        let r = self.slot(f.body.result);
+        self.a.load(RAX, r);
+        if f.recursive {
+            self.a.load_rip(RCX, DEPTH);
+            self.a.sub_i(RCX, 1);
+            self.a.store_rip(DEPTH, RCX);
+        }
+        self.a.mov(RSP, RBP);
+        self.a.pop_rbp();
+        self.a.ret();
+        assert_eq!(self.hidden, hidden, "hidden slot count");
+        i64::from(frame)
+    }
+
+    fn block(&mut self, f: &Func, b: &Block) {
+        for inst in &b.insts { self.inst(f, inst); }
+    }
+    fn copy(&mut self, dst: Var, src: Var) {
+        let (s, d) = (self.slot(src), self.slot(dst));
+        self.a.load(RAX, s);
+        self.a.store(d, RAX);
+    }
+
+    fn inst(&mut self, f: &Func, inst: &Inst) {
+        let dst = self.slot(inst.dst());
+        match inst {
+            Inst::Int { value, .. } => { self.a.imm(RAX, *value); self.a.store(dst, RAX); }
+            Inst::Bool { value, .. } => { self.a.imm(RAX, i64::from(*value)); self.a.store(dst, RAX); }
+            Inst::Arith { op, a, b, guard, .. } => {
+                let Guard::Check(site) = *guard else { unreachable!("verified: arithmetic keeps its check") };
+                let (sa, sb) = (self.slot(*a), self.slot(*b));
+                match op {
+                    Arith::Add | Arith::Sub | Arith::Mul => {
+                        let over = self.trap(Trap::Overflow, site);
+                        self.a.load(RAX, sa);
+                        match op { Arith::Add => self.a.add_m(RAX, sb), Arith::Sub => self.a.sub_m(RAX, sb), _ => self.a.imul_m(RAX, sb) }
+                        self.a.jcc(Cond::O, over);
+                    }
+                    Arith::Div | Arith::Rem => {
+                        let zero = self.trap(Trap::DivByZero, site);
+                        let over = self.trap(Trap::Overflow, site);
+                        let ok = self.a.label();
+                        self.a.load(RCX, sb);
+                        self.a.test(RCX, RCX);
+                        self.a.jcc(Cond::E, zero);
+                        self.a.load(RAX, sa);
+                        self.a.cmp_i(RCX, -1);
+                        self.a.jcc(Cond::Ne, ok);
+                        self.a.imm(RDX, i64::MIN);
+                        self.a.cmp(RAX, RDX);
+                        self.a.jcc(Cond::E, over);
+                        self.a.bind(ok);
+                        self.a.cqo();
+                        self.a.idiv(RCX);
+                        if *op == Arith::Rem { self.a.mov(RAX, RDX); }
+                    }
+                }
+                self.a.store(dst, RAX);
+            }
+            Inst::Pure { op, a, b, .. } => {
+                let (sa, sb) = (self.slot(*a), self.slot(*b));
+                self.a.load(RAX, sa);
+                match op {
+                    Pure::Not => self.a.xor_i(RAX, 1),
+                    Pure::Min | Pure::Max => {
+                        self.a.load(RCX, sb);
+                        self.a.cmp(RAX, RCX);
+                        self.a.cmov(if *op == Pure::Min { Cond::G } else { Cond::L }, RAX, RCX);
+                    }
+                    _ => {
+                        self.a.load(RCX, sb);
+                        self.a.cmp(RAX, RCX);
+                        let c = match op { Pure::Lt => Cond::L, Pure::Le => Cond::Le, Pure::Gt => Cond::G, Pure::Ge => Cond::Ge, Pure::Eq => Cond::E, _ => Cond::Ne };
+                        self.a.set_rax(c);
+                    }
+                }
+                self.a.store(dst, RAX);
+            }
+            Inst::List { items, .. } => {
+                self.a.imm(RAX, items.len() as i64);
+                self.new_list();
+                self.a.store(dst, RAX);
+                for (i, &x) in items.iter().enumerate() {
+                    let sx = self.slot(x);
+                    self.a.load(RCX, dst);
+                    self.a.load(RAX, sx);
+                    self.a.store(at(RCX, 8 + 8 * i as i32), RAX);
+                }
+            }
+            Inst::Len { list, .. } => {
+                let sl = self.slot(*list);
+                self.a.load(RCX, sl);
+                self.a.load(RAX, at(RCX, 0));
+                self.a.store(dst, RAX);
+            }
+            Inst::Sum { list, site, .. } => {
+                let over = self.trap(Trap::Overflow, *site);
+                let (top, done) = (self.a.label(), self.a.label());
+                let sl = self.slot(*list);
+                self.a.load(RCX, sl);
+                self.a.load(R8, at(RCX, 0));
+                self.a.imm(RAX, 0);
+                self.a.imm(R9, 0);
+                self.a.bind(top);
+                self.a.cmp(R9, R8);
+                self.a.jcc(Cond::Ge, done);
+                self.a.add_m(RAX, item(RCX, R9, 8));
+                self.a.jcc(Cond::O, over);
+                self.a.add_i(R9, 1);
+                self.a.jmp(top);
+                self.a.bind(done);
+                self.a.store(dst, RAX);
+            }
+            Inst::At { list, index, guard, .. } => {
+                let (sl, si) = (self.slot(*list), self.slot(*index));
+                self.a.load(RCX, sl);
+                self.a.load(RAX, si);
+                if let Guard::Check(site) = guard {
+                    let out = self.trap(Trap::Index, *site);
+                    // Unsigned: a negative index is above every length.
+                    self.a.cmp_m(RAX, at(RCX, 0));
+                    self.a.jcc(Cond::Ae, out);
+                }
+                self.a.load(RAX, item(RCX, RAX, 8));
+                self.a.store(dst, RAX);
+            }
+            Inst::Range { a, b, site, .. } => {
+                let limit = self.trap(Trap::Limit, *site);
+                let (n, i) = (self.hidden_slot(), self.hidden_slot());
+                let (sa, sb) = (self.slot(*a), self.slot(*b));
+                let (empty, sized, top, done) = (self.a.label(), self.a.label(), self.a.label(), self.a.label());
+                self.a.load(RAX, sb);
+                self.a.load(RCX, sa);
+                self.a.cmp(RAX, RCX);
+                self.a.jcc(Cond::Le, empty);
+                self.a.sub(RAX, RCX);
+                self.a.jcc(Cond::O, limit);
+                self.a.imm(RCX, self.s.list as i64);
+                self.a.cmp(RAX, RCX);
+                self.a.jcc(Cond::G, limit);
+                self.a.jmp(sized);
+                self.a.bind(empty);
+                self.a.imm(RAX, 0);
+                self.a.bind(sized);
+                self.a.store(n, RAX);
+                self.new_list();
+                self.a.store(dst, RAX);
+                self.a.imm(RAX, 0);
+                self.a.store(i, RAX);
+                self.a.bind(top);
+                self.a.load(RAX, i);
+                self.a.cmp_m(RAX, n);
+                self.a.jcc(Cond::Ge, done);
+                self.a.load(RCX, dst);
+                self.a.load(RDX, sa);
+                self.a.add(RDX, RAX);
+                self.a.store(item(RCX, RAX, 8), RDX);
+                self.a.add_i(RAX, 1);
+                self.a.store(i, RAX);
+                self.a.jmp(top);
+                self.a.bind(done);
+            }
+            Inst::If { cond, then, other, .. } => {
+                let (no, end) = (self.a.label(), self.a.label());
+                let sc = self.slot(*cond);
+                self.a.load(RAX, sc);
+                self.a.test(RAX, RAX);
+                self.a.jcc(Cond::E, no);
+                self.block(f, then);
+                self.copy(inst.dst(), then.result);
+                self.a.jmp(end);
+                self.a.bind(no);
+                self.block(f, other);
+                self.copy(inst.dst(), other.result);
+                self.a.bind(end);
+            }
+            Inst::Call { func, args, .. } => {
+                let area = ((8 * args.len() as i32) + 15) / 16 * 16;
+                if area > 0 { self.grow_stack(area); }
+                for (i, &x) in args.iter().enumerate() {
+                    let sx = self.slot(x);
+                    self.a.load(RAX, sx);
+                    self.a.store(at(RSP, 8 * i as i32), RAX);
+                }
+                self.a.call(self.funcs[*func]);
+                if area > 0 { self.a.add_i(RSP, area); }
+                self.a.store(dst, RAX);
+            }
+            Inst::Each { op, list, item: it, body, .. } => {
+                let (i, k) = (self.hidden_slot(), self.hidden_slot());
+                let sl = self.slot(*list);
+                let si = self.slot(*it);
+                let (top, next, done, decided) = (self.a.label(), self.a.label(), self.a.label(), self.a.label());
+                match op {
+                    Each::Map | Each::Keep => {
+                        self.a.load(RCX, sl);
+                        self.a.load(RAX, at(RCX, 0));
+                        self.new_list();
+                        self.a.store(dst, RAX);
+                    }
+                    Each::All | Each::Any => { self.a.imm(RAX, i64::from(*op == Each::All)); self.a.store(dst, RAX); }
+                }
+                self.a.imm(RAX, 0);
+                self.a.store(i, RAX);
+                self.a.store(k, RAX);
+                self.a.bind(top);
+                self.a.load(RAX, i);
+                self.a.load(RCX, sl);
+                self.a.cmp_m(RAX, at(RCX, 0));
+                self.a.jcc(Cond::Ge, done);
+                self.a.load(RAX, item(RCX, RAX, 8));
+                self.a.store(si, RAX);
+                self.block(f, body);
+                let sr = self.slot(body.result);
+                match op {
+                    Each::Map => {
+                        self.a.load(RCX, dst);
+                        self.a.load(RDX, i);
+                        self.a.load(RAX, sr);
+                        self.a.store(item(RCX, RDX, 8), RAX);
+                    }
+                    Each::Keep => {
+                        self.a.load(RAX, sr);
+                        self.a.test(RAX, RAX);
+                        self.a.jcc(Cond::E, next);
+                        self.a.load(RCX, dst);
+                        self.a.load(RDX, k);
+                        self.a.load(RAX, si);
+                        self.a.store(item(RCX, RDX, 8), RAX);
+                        self.a.add_i(RDX, 1);
+                        self.a.store(k, RDX);
+                    }
+                    Each::All | Each::Any => {
+                        self.a.load(RAX, sr);
+                        self.a.test(RAX, RAX);
+                        self.a.jcc(if *op == Each::All { Cond::E } else { Cond::Ne }, decided);
+                    }
+                }
+                self.a.bind(next);
+                self.a.load(RAX, i);
+                self.a.add_i(RAX, 1);
+                self.a.store(i, RAX);
+                self.a.jmp(top);
+                self.a.bind(decided);
+                self.a.imm(RAX, i64::from(*op == Each::Any));
+                self.a.store(dst, RAX);
+                self.a.bind(done);
+                if *op == Each::Keep {
+                    self.a.load(RCX, dst);
+                    self.a.load(RAX, k);
+                    self.a.store(at(RCX, 0), RAX);
+                }
+            }
+            Inst::Fold { list, seed, item: it, acc, body, .. } => {
+                let i = self.hidden_slot();
+                let (sl, si, sa) = (self.slot(*list), self.slot(*it), self.slot(*acc));
+                let (top, done) = (self.a.label(), self.a.label());
+                self.copy(*acc, *seed);
+                self.a.imm(RAX, 0);
+                self.a.store(i, RAX);
+                self.a.bind(top);
+                self.a.load(RAX, i);
+                self.a.load(RCX, sl);
+                self.a.cmp_m(RAX, at(RCX, 0));
+                self.a.jcc(Cond::Ge, done);
+                self.a.load(RAX, item(RCX, RAX, 8));
+                self.a.store(si, RAX);
+                self.block(f, body);
+                self.copy(*acc, body.result);
+                self.a.load(RAX, i);
+                self.a.add_i(RAX, 1);
+                self.a.store(i, RAX);
+                self.a.jmp(top);
+                self.a.bind(done);
+                self.a.load(RAX, sa);
+                self.a.store(dst, RAX);
+            }
+        }
+    }
+}
+
+/// Hidden slots a block's code uses: two per Range or Each loop, one per Fold.
+fn count_hidden(b: &Block) -> i32 {
+    b.insts.iter().map(|inst| match inst {
+        Inst::Range { .. } => 2,
+        Inst::Each { body, .. } => 2 + count_hidden(body),
+        Inst::Fold { body, .. } => 1 + count_hidden(body),
+        Inst::If { then, other, .. } => count_hidden(then) + count_hidden(other),
+        _ => 0,
+    }).sum()
+}
