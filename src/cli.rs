@@ -15,6 +15,7 @@ usage: spl check   FILE.spl
        spl expand  FILE.spl [-o OUT.rs]
        spl compile FILE.spl [-o OUT.exe]
        spl fmt [--check] [FILE...]
+       spl ask WORDS...
        spl run [--limit NAME=VALUE]... [ENTRY] [--input PATH] [--output PATH] [-- ARG...]
        spl --help | --version
 ";
@@ -76,6 +77,10 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
 
     if let ["fmt", rest @ ..] = args.as_slice() {
         return crate::formatter::run(rest);
+    }
+    // `spl ask WORDS...`: one tested example for a task (docs/STABILITY_AND_ASK.md).
+    if let ["ask", rest @ ..] = args.as_slice() {
+        return Ok(crate::ask::run(rest));
     }
     // AI memory: `--ai-view` before any other argument adds trap cards to the
     // programs this command builds. Without it nothing changes.
