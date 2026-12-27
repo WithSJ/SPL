@@ -68,7 +68,9 @@ impl Op {
 pub type LocalId=usize;
 pub type DefId=usize;
 pub struct CheckedParam { pub id:LocalId, pub name:String, pub ty:Type }
+#[derive(Clone)]
 pub struct CheckedExpr { pub kind:CheckedKind, pub ty:Type, pub span:Span }
+#[derive(Clone)]
 pub enum CheckedKind {
     Int(i64), Bool(bool), Text(String), Local(LocalId),
     Seq(Vec<CheckedExpr>), Tuple(Vec<CheckedExpr>),
