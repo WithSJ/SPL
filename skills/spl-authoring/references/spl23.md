@@ -1,4 +1,4 @@
-# SPL23: SPL22 plus let, floats, bits, bytes, text, generics
+# SPL23: SPL22 plus let, floats, bits, bytes, text, generics, error codes
 
 Use when the project says spl23/.s23 (`spl --dialect spl23`, manifest
 `dialect spl23`). Everything in SPL20 and SPL22 (dict) still works. Choose
@@ -25,6 +25,7 @@ text.codes t -> [i64]; text.to_bytes t -> [i64] UTF-8; text.from_bytes [i64]
 GENERIC: one definition works at many types; each call needing another type
 gets a checked copy. `first xs = at xs 0` then `first [3 4]` and
 `first ["a" "b"]`. Exports keep declared types. Max 64 copies per project.
-STILL NOT: recursion, nested vectors, vectors inside records/tuples, user
-error types. Use fold/loop.while and records of scalars.
+ERROR: error.custom N (N >= 100, else trap domain) for res.err; error.code
+returns N. `res.err error.custom 101`.
+STILL NOT: recursion, nested vectors, vectors inside records/tuples. Use fold/loop.while, flat [T] plus index math, records of scalars.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).
