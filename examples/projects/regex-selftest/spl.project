@@ -1,0 +1,13 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/regex-selftest.exe
+# Each line PATTERN<TAB>TEXT gives find|full|find_all, checked against Python's re.
+test random
+input fixtures/random.txt
+stdout fixtures/random.out
+end
+test words
+input fixtures/words.txt
+stdout fixtures/words.out
+end

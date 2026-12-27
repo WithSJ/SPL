@@ -22,6 +22,7 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | enc | 0.2.0 | `base64 url hexdump`. |
 | markup | 0.3.0 | `xml html md svg feed` (RSS, Atom, sitemap). |
 | msg | 0.2.0 | `eml http ics vcf`, plus shared `head vobj`. |
+| regex | 0.1.0 | Regular expressions written in SPL: `is_match full find find_all replace`. Classes, `\d \w \s`, `* + ?`, `^ $`; no groups or `\|` yet. |
 | subs | 0.1.0 | `srt vtt m3u`. |
 | out | 0.1.0 | Write only: `sql dot latex`. |
 | mesh | 0.1.0 | `obj stl`. |

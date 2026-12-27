@@ -1,0 +1,6 @@
+module regex_selftest
+# One line per case, PATTERN<TAB>TEXT; prints where the first match starts,
+# whether the pattern matches the whole text, and every match.
+import r pkg/regex/regex.s23
+one line = let parts text.split line "\t" let p at parts 0 let t at parts 1 text.fmt "{}|{}|{}" [text.of r.find p t text.of r.full p t text.join r.find_all p t ","]
+main args input = text.join map keep text.split input "\n" > text.len it 0 one it "\n"

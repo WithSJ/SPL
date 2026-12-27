@@ -1,0 +1,5 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package regex 0.1.0
+file pkg/regex/spl.package 654661bd90ca62f0e6df53f6e49476e27a84b8b8b942461a7c493cde430d633b
+file pkg/regex/regex.s23 dad90ef930883a4f6bb52d2052949571d3eef2fb2992ab0996f9d608998f2de3

@@ -1,0 +1,12 @@
+\d+	order 66 shipped 2026-12-27
+[A-Z][a-z]+	Hello World from SPL
+\w+@\w+\.com	mail ana@example.com today
+^\s*#	   # comment
+colou?r	color colour
+[^aeiou ]+	rhythm and blues
+\.$	end.
+x*	abc
+^$	
+[0-9a-f]+	id=7f3a;
+\S+	  two words  
+a.c	a\nc abc

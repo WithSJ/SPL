@@ -348,6 +348,11 @@ ex: limit list 2000000
 uses: spl.project, --limit
 run: none
 
+q: regex regular expression pattern match find replace digits
+ex: spm add regex && spm install && import r pkg/regex/regex.s23 then r.find_all "\\d+" t
+uses: regex package: is_match full find find_all replace
+run: none
+
 q: package library install import spm
 ex: spm add json && spm install && import j pkg/json/json.s20
 uses: spm index, spm doc NAME

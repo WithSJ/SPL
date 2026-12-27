@@ -53,7 +53,10 @@ Each library follows the SPM rule: built for AI, with short, layered docs.
 1. **HTTPS without curl:** requests from SPL itself, so a program does not
    depend on a curl binary.
 2. **SQLite writes:** inserts and updates, not only reads.
-3. **Regular expressions:** a bounded, safe `regex` package.
+3. **Regular expressions:** done. `regex` 0.1.0 is written in SPL: classes,
+   `\d \w \s`, `* + ?`, `^ $`, no backtracking, so time grows with the text.
+   It gives the same matches as Python's `re` on 20,000 random cases. Groups
+   and `|` are still to come.
 4. **Live progress in the GUI:** a window that shows a running job's progress
    while it works.
 5. **Browser control:** opening pages and filling forms from a program, with

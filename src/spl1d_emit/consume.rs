@@ -85,6 +85,31 @@ fn dict_update<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)->
     matches!(&value.kind,CheckedKind::DictApply{op:DictOp::Set|DictOp::SetIfRoom,args} if is_field(&args[0],acc,field,record)).then_some(value)
 }
 
+/// Does `n` read field `field` of the record `acc`, or `acc` as a whole?
+fn reads_field(n:&CheckedExpr,acc:LocalId,field:usize,record:&Type)->bool{
+    if let CheckedKind::RecordApply{op:RecordOp::Get{field:f,..},args}=&n.kind{
+        if is_local(&args[0],acc)&&args[0].ty==*record{return *f==field}
+    }
+    matches!(n.kind,CheckedKind::Local(x) if x==acc)||operands(n).iter().any(|x|reads_field(x,acc,field,record))
+}
+/// Is `value` an `if` (perhaps nested) whose every branch is the
+/// accumulator's own list or text field, or that list grown by push, concat
+/// or put, with nothing else reading that field? `vec.push R.f acc x` under
+/// a condition, else `R.f acc`.
+fn branched(value:&CheckedExpr,acc:LocalId,field:usize,record:&Type)->bool{
+    fn leaves(v:&CheckedExpr,acc:LocalId,field:usize,record:&Type)->bool{
+        match &v.kind{
+            CheckedKind::Apply{op:Op::If,args}=>!reads_field(&args[0],acc,field,record)&&leaves(&args[1],acc,field,record)&&leaves(&args[2],acc,field,record),
+            _=>is_field(v,acc,field,record)||list_updates(v,acc,field,record).is_some_and(|u|u.iter().all(|u|rest(u).iter().all(|x|!reads_field(x,acc,field,record)))),
+        }
+    }
+    (is_seq(&value.ty)||value.ty==Type::Text)&&matches!(&value.kind,CheckedKind::Apply{op:Op::If,..})&&leaves(value,acc,field,record)
+}
+/// `branched` for field `i` of `args`, with no other field value reading it.
+fn branched_field(args:&[CheckedExpr],i:usize,acc:LocalId,record:&Type)->bool{
+    branched(&args[i],acc,i,record)&&args.iter().enumerate().all(|(j,x)|j==i||!reads_field(x,acc,i,record))
+}
+
 impl Emit<'_>{
     pub(super) fn movable(&self,t:&Type)->bool{is_seq(t)||self.needs_owned_clone(t)}
 
@@ -103,7 +128,8 @@ impl Emit<'_>{
             ControlLoop{args,..}=>self.seeded(args,1,acc),
             RecordApply{op:RecordOp::New{..},args}=>args.iter().enumerate().any(|(i,x)|
                 x.ty==Type::Text&&(is_field(x,acc,i,&n.ty)||appended(x,acc,i,&n.ty).is_some())
-                ||list_updates(x,acc,i,&n.ty).is_some()||dict_update(x,acc,i,&n.ty).is_some()),
+                ||list_updates(x,acc,i,&n.ty).is_some()||dict_update(x,acc,i,&n.ty).is_some()
+                ||branched_field(args,i,acc,&n.ty)),
             _ if receiver(n).is_some()=>{
                 let (root,updates)=chain(n);
                 let later=|from:usize|updates[from..].iter().any(|u|rest(u).iter().any(|x|reads(x,acc)));
@@ -199,6 +225,14 @@ impl Emit<'_>{
         }
     }
 
+    /// A `branched` value, with the field read as the owned `taken`.
+    fn branch_value(&self,v:&CheckedExpr,acc:LocalId,field:usize,record:&Type,taken:&str)->String{
+        match &v.kind{
+            CheckedKind::Apply{op:Op::If,args}=>format!("(if {} {{{}}} else {{{}}})",self.expr(&args[0],false),self.branch_value(&args[1],acc,field,record,taken),self.branch_value(&args[2],acc,field,record,taken)),
+            _ if is_field(v,acc,field,record)=>taken.to_owned(),
+            _=>self.vec_updates(taken,&list_updates(v,acc,field,record).expect("branched leaf"),false),
+        }
+    }
     fn append(&self,target:&str,piece:&CheckedExpr)->String{
         if let CheckedKind::Text(s)=&piece.kind{format!("{target}.push_str({s:?});")}else{format!("{target}.push_str({});",self.text_ref(piece))}
     }
@@ -249,6 +283,12 @@ impl Emit<'_>{
                 write!(before,"let dk{k}={key};let dv{k}={};",self.expr(&args[2],false)).expect("string formatting");
                 if *op==DictOp::Set{write!(before,"if !({start}).f{field}.room(&dk{k}){{{};}}",self.trap(u,"limit")).expect("string formatting")}
                 write!(after,"out.f{field}.set(&dk{k},dv{k});").expect("string formatting");
+            }else if let Some(acc)=acc.filter(|&acc|once&&branched(value,acc,*field,record)&&fields.iter().all(|(f,x)|f==field||!reads_field(x,acc,*field,record))){
+                // A field kept or grown under a condition: take it out of the
+                // old state first, so each branch moves it.
+                let a=local(acc);
+                write!(before,"let mut {a}={a};let mut t{k}=std::mem::take(&mut {a}.f{field});let r{k}={};",self.branch_value(value,acc,*field,record,&format!("t{k}"))).expect("string formatting");
+                write!(after,"out.f{field}=r{k};").expect("string formatting");
             }else if let Some(texts)=acc.filter(|_|once).and_then(|acc|appended(value,acc,*field,record)){
                 for (j,p) in texts.iter().enumerate(){
                     write!(before,"let s{k}_{j}={};",self.expr(p,false)).expect("string formatting");
