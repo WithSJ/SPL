@@ -36,7 +36,8 @@ pub(crate) fn extra_stack(module:&CheckedModule,limits:Limits)->usize{
 
 pub(crate) fn run(module:&CheckedModule,files:&[(usize,String)],limits:Limits,args:impl Iterator<Item=OsString>){
     let program=Program::new(module,files,limits);
-    let main=module.funcs.iter().find(|f|f.name=="main").expect("checked main");
+    let at=module.funcs.iter().position(|f|f.name=="main").expect("checked main");
+    let main=&module.funcs[at];
     let arity=main.params.len();
     let bytes=main.params.get(1).is_some_and(|p|p.ty==Type::Seq(Scalar::I64));
     let raw=module.spl23&&main.ret==Type::Seq(Scalar::I64);
@@ -45,7 +46,7 @@ pub(crate) fn run(module:&CheckedModule,files:&[(usize,String)],limits:Limits,ar
     if arity>0{slots.push(Value::strings(input.args))}
     if let Some(s)=input.input{slots.push(Value::text(s))}
     if let Some(xs)=input.bytes{slots.push(Value::ints(xs))}
-    let result=Frame{program:&program,slots}.expr(&main.body);
+    let result=Frame::enter(&program,at,slots);
     if raw&&let Some(path)=input.output{
         return host::spl_host_finish_bytes(result.slice(),path)
     }
@@ -128,11 +129,14 @@ impl Frame<'_>{
     }
 
     fn call(&mut self,func:usize,args:&[Expr],take:Option<LocalId>)->Value{
-        let f=&self.program.module.funcs[func];
         let slots=args.iter().map(|x|self.expr(x)).collect();
         if let Some(id)=take{self.take(id);}
+        Frame::enter(self.program,func,slots)
+    }
+    /// Runs a function; a recursive one takes one level of the depth.
+    fn enter(program:&Program,func:usize,slots:Vec<Value>)->Value{
+        let f=&program.module.funcs[func];
         let param=f.params.iter().find(|p|p.ty==f.ret).map(|p|p.id);
-        let program=self.program;
         if !program.recursive[func]{return Frame{program,slots}.eval(&f.body,param)}
         let depth=program.depth.get();
         if depth==program.limits.depth{Site{program,span:f.body.span}.trap("limit")}

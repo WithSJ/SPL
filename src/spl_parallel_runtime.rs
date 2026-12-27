@@ -81,6 +81,7 @@ fn spl_spread<T:Sync,R:Send>(items:&[T],threads:usize,run:&(impl Fn(&[T],&mut Ve
             }).ok()
         }).collect();
         if workers.is_empty(){run(items,out);return}
+        drop(to); // `news` ends with the last worker
         let mut finished=vec![false;parts];let mut first:Option<(usize,SplTrap)>=None;
         while finished.contains(&false){
             let Ok((part,trapped))=news.recv() else{break};
@@ -94,7 +95,7 @@ fn spl_spread<T:Sync,R:Send>(items:&[T],threads:usize,run:&(impl Fn(&[T],&mut Ve
             }
             if let Some((at,(k,f,l,c)))=&first&&!finished[..*at].contains(&false){trap(k,*f,*l,*c)}
         }
-        let mut made:Vec<_>=workers.into_iter().flat_map(|w|w.join().unwrap_or_default()).collect();
+        let mut made:Vec<_>=workers.into_iter().flat_map(|w|w.join().unwrap_or_else(|e|std::panic::resume_unwind(e))).collect();
         made.sort_by_key(|(part,_)|*part);
         for (_,mut results) in made{out.append(&mut results)}
     });
