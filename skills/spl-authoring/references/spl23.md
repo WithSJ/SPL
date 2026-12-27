@@ -26,5 +26,5 @@ GENERIC: one definition works at many types; each call needing another type
 gets a checked copy. `first xs = at xs 0` then `first [3 4]` and
 `first ["a" "b"]`. Exports keep declared types. Max 64 copies per project.
 STILL NOT: recursion, nested vectors, vectors inside records/tuples, user
-error types. Use fold/loop.while, flat [T] plus index math, records of scalars.
+error types. Use fold/loop.while and records of scalars.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).
