@@ -83,9 +83,15 @@ library!(Gtk {
     fn gdk_screen_height() -> i32;
     fn gtk_text_view_new() -> W;
     fn gtk_text_view_set_wrap_mode(W, i32);
+    fn gtk_text_view_set_accepts_tab(W, i32);
     fn gtk_text_view_get_buffer(W) -> W;
     fn gtk_text_buffer_set_text(W, S, i32);
     fn gtk_text_buffer_get_start_iter(W, *mut Iter);
+    fn gtk_text_buffer_get_insert(W) -> W;
+    fn gtk_text_buffer_get_iter_at_mark(W, *mut Iter, W);
+    fn gtk_text_buffer_get_iter_at_offset(W, *mut Iter, i32);
+    fn gtk_text_iter_get_offset(*const Iter) -> i32;
+    fn gtk_text_buffer_place_cursor(W, *const Iter);
     fn gtk_text_buffer_get_end_iter(W, *mut Iter);
     fn gtk_text_buffer_get_text(W, *const Iter, *const Iter, i32) -> *mut c_char;
     fn gtk_combo_box_text_new() -> W;
@@ -207,6 +213,40 @@ fn value_of(n: &Node, control: W) -> String {
     }
 }
 
+/// Where the caret is, for the kinds that are typed in.
+fn caret(kind: Kind, control: W) -> Option<i32> {
+    let g = gtk();
+    // SAFETY: `control` is a live widget of this kind; the iterator lives through the calls.
+    unsafe {
+        match kind {
+            Kind::Input | Kind::Secret => Some((g.gtk_editable_get_position)(control)),
+            Kind::Area => {
+                let (buffer, mut at) = ((g.gtk_text_view_get_buffer)(control), [0; 16]);
+                (g.gtk_text_buffer_get_iter_at_mark)(buffer, &mut at, (g.gtk_text_buffer_get_insert)(buffer));
+                Some((g.gtk_text_iter_get_offset)(&at))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Puts the caret back; behind the end of the text means at its end.
+fn set_caret(kind: Kind, control: W, to: i32) {
+    let g = gtk();
+    // SAFETY: as in `caret`.
+    unsafe {
+        match kind {
+            Kind::Input | Kind::Secret => (g.gtk_editable_set_position)(control, to),
+            Kind::Area => {
+                let (buffer, mut at) = ((g.gtk_text_view_get_buffer)(control), [0; 16]);
+                (g.gtk_text_buffer_get_iter_at_offset)(buffer, &mut at, to);
+                (g.gtk_text_buffer_place_cursor)(buffer, &at);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn connect(control: W, signal: &str, callback: *const c_void, at: usize) {
     // SAFETY: the callbacks below have the signature of their signal and live forever.
     unsafe { (gtk().g_signal_connect_data)(control, c(signal).as_ptr(), callback, at, null(), 0) };
@@ -293,6 +333,7 @@ impl Ui {
                     let inner = if n.kind == Kind::Area {
                         let area = (g.gtk_text_view_new)();
                         (g.gtk_text_view_set_wrap_mode)(area, 3);
+                        (g.gtk_text_view_set_accepts_tab)(area, 0);
                         connect((g.gtk_text_view_get_buffer)(area), "changed", changed, at);
                         area
                     } else {
@@ -397,12 +438,12 @@ impl Ui {
             }
             if value_of(n, control) != wanted(n) {
                 match n.kind {
-                    Kind::Input | Kind::Secret => {
-                        let caret = (g.gtk_editable_get_position)(control);
-                        (g.gtk_entry_set_text)(control, c(&n.text).as_ptr());
-                        (g.gtk_editable_set_position)(control, caret);
+                    Kind::Input | Kind::Secret | Kind::Area => {
+                        let (to, text) = (caret(n.kind, control), c(&n.text));
+                        if n.kind == Kind::Area { (g.gtk_text_buffer_set_text)((g.gtk_text_view_get_buffer)(control), text.as_ptr(), -1); }
+                        else { (g.gtk_entry_set_text)(control, text.as_ptr()); }
+                        if let Some(to) = to { set_caret(n.kind, control, to); }
                     }
-                    Kind::Area => (g.gtk_text_buffer_set_text)((g.gtk_text_view_get_buffer)(control), c(&n.text).as_ptr(), -1),
                     Kind::Check | Kind::Radio => (g.gtk_toggle_button_set_active)(control, n.n as i32),
                     Kind::Select => (g.gtk_combo_box_set_active)(control, n.n as i32),
                     Kind::List => {
@@ -431,8 +472,7 @@ impl Ui {
             } else {
                 let focus = (g.gtk_window_get_focus)(self.window);
                 let focused = self.controls.iter().position(|c| !c.is_null() && *c == focus);
-                let caret = focused.filter(|at| matches!(old.nodes[*at].kind, Kind::Input | Kind::Secret))
-                    .map(|_| (g.gtk_editable_get_position)(focus));
+                let to = focused.and_then(|at| caret(old.nodes[at].kind, focus));
                 if !self.content.is_null() { (g.gtk_widget_destroy)(self.content); }
                 self.canvases.clear();
                 self.controls = vec![null_mut(); self.view.nodes.len()];
@@ -442,9 +482,7 @@ impl Ui {
                 (g.gtk_widget_show_all)(self.frame);
                 if let Some(at) = focused.and_then(|at| self.view.find(&old.nodes[at].id)) {
                     (g.gtk_widget_grab_focus)(self.controls[at]);
-                    if let Some(caret) = caret.filter(|_| matches!(self.view.nodes[at].kind, Kind::Input | Kind::Secret)) {
-                        (g.gtk_editable_set_position)(self.controls[at], caret);
-                    }
+                    if let Some(to) = to { set_caret(self.view.nodes[at].kind, self.controls[at], to); }
                 }
             }
             if self.live && (first || old.timers != self.view.timers) {

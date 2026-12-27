@@ -6,6 +6,11 @@
   `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
   builds the view, `--input events.txt` replays events without a window for project
   tests, and `SPL_GUI_SHOT=shot.png` saves a picture. See docs/GUI.md.
+- Windows of package gui on Windows: a window keeps its focus when another one was
+  active, Tab leaves an `area`, Esc in one no longer closes the window, a radio is
+  not chosen by getting the focus, an emoji is one event, and minimizing a window
+  whose `row` holds only a `gap` or `line` no longer stops the program. On Linux Tab
+  leaves an `area` too, and the caret in one stays when the program changes the text.
 - `map` and `keep` use all processors when their body has a loop, or calls a
   function with one, and the list takes over a millisecond. Results and traps are
   those of one thread. The environment variable SPL_THREADS sets a lower number.

@@ -15,7 +15,13 @@ gcc --version | head -1
 export CARGO_NET_OFFLINE=true
 cargo metadata --offline --locked --no-deps --format-version 1 >/dev/null
 # Plain cargo commands: the default target comes from .cargo/config.toml.
-cargo test --offline --locked
+# The logs of failed runs need an account; annotations are readable by all.
+if ! SPL_TEST_WINDOW=1 cargo test --offline --locked --no-fail-fast >test.log 2>&1; then
+  cat test.log
+  grep -A8 'panicked at' test.log | cut -c1-900 | head -60 | sed 's/^/::error title=Windows::/'
+  exit 1
+fi
+cat test.log
 cargo build --release --offline --locked
 spl="$root/target/$target/release/spl.exe"
 spm="$root/target/$target/release/spm.exe"

@@ -65,7 +65,7 @@ lines are ignored. TEXT is the rest of the line, with `\n` for a line break and
 | `label TEXT` | text | |
 | `button ID TEXT` | button | empty |
 | `input ID TEXT`, `secret ID TEXT` | one line of text | text; Enter sends `ID.enter` |
-| `area ID TEXT` | many lines | text |
+| `area ID TEXT` | many lines; Tab leaves it | text |
 | `check ID 0/1 TEXT` | check box | `0` or `1` |
 | `radio ID 0/1 TEXT` | one choice of its container | empty |
 | `select ID INDEX`, `list ID INDEX`, then `item TEXT` lines | drop-down, open list; -1 is none | index |
