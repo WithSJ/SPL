@@ -66,13 +66,16 @@ line per package followed by `file pkg/NAME/FILE SHA256` lines.
 ## Rules
 
 - Names: lower-case letter, then lower-case letters, digits or `_`, at most 32.
-  Files: `NAME.sNN` matching the package dialect. Versions: `MAJOR.MINOR.PATCH`.
+  Files: `NAME.sNN` matching the package dialect (spl20 to spl23). Versions: `MAJOR.MINOR.PATCH`.
 - Requirements are exact versions. Two different versions of one package in a
   project are an error, so builds are predictable and reviewable.
 - A package imports its own dependencies as `pkg/DEP/DEP.sNN`, because SPL
   import paths are relative to the project root.
 - `install` never overwrites a file it did not write: a hand-edited or unmanaged
   file under `pkg/` stops the install with a message. Links are refused.
+- `add`, `doc`, `index`, `search` and `info` without a version use the newest version
+  the project can import: an SPL20 project gets the newest SPL20 one, an SPL23
+  project the newest of SPL20, SPL22 or SPL23, and outside a project the newest of all.
 - Limits: 64 packages per project, 32 files per package, 256 KiB per text file.
   The compiler links at most 32 modules and 4096 functions (128 per module) into
   one program, so import only the modules you use.

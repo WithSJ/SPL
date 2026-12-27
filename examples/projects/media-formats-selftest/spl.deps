@@ -1,6 +1,6 @@
 spm-deps 1
 registry ../../../packages
-require deflate 0.1.0
-require image 0.1.0
-require audio 0.1.0
-require video 0.1.0
+require deflate 0.2.0
+require image 0.2.0
+require audio 0.2.0
+require video 0.2.0

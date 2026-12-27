@@ -1,6 +1,6 @@
 spl-project 1
-dialect spl20
-entry src/main.s20
+dialect spl23
+entry src/main.s23
 output build/data-formats-selftest.exe
 # toml, yaml: expected values come from Python tomllib/PyYAML; the rest is hand-checked.
 test json

@@ -74,8 +74,8 @@ What is weak:
   Rust, and native builds would stay for speed.
 - No formatter, language server or REPL.
 - CI covers Linux and Windows x86-64 only; macOS and ARM are untested.
-- SPM is offline with exact versions; packages are SPL20, so they cannot use
-  generics, floats or nested lists yet.
+- SPM is offline with exact versions; the packages that
+  handle bytes are SPL23, the rest are still SPL20.
 
 ## 5. Prioritized plan
 
@@ -103,6 +103,9 @@ What is weak:
 10. Formatter (`spl fmt`), then a small language server.
 11. Interpreter mode `spl run` (no Rust needed).
 12. Move SPM packages to SPL23 and merge type-specific copies into generic ones.
+    Taken by the formats session. Done: SPM accepts SPL23 packages, the 13 packages
+    that handle bytes or Unicode are SPL23, and binary files need no hex text.
+    Next: large real files once item 1 lands, then the remaining packages.
 
 **P3: reach and speed**
 

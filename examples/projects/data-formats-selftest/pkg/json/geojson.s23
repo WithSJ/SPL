@@ -1,0 +1,35 @@
+module geojson
+#: GeoJSON (RFC 7946). A position is the text "lon,lat"; a geometry is rendered JSON.
+import j pkg/json/json.s23
+import c pkg/cut/cut.s20
+#: Point from one position
+export point text -> text
+#: LineString from positions
+export line [text] -> text
+#: Polygon from one ring; closes it if needed
+export polygon [text] -> text
+#: Feature from geometry and [key rendered_value ...] properties
+export feature text [text] -> text
+#: FeatureCollection from features
+export collection [text] -> text
+#: every position in a document as "lon,lat", in order
+export positions text -> res [text]
+#: geometry types in a document, in order
+export kinds text -> res [text]
+geom t cs = j.obj ["type" j.str t "coordinates" cs]
+pos p = j.arr [p]
+poss v = j.arr map v self.pos it
+point p = self.geom "Point" self.pos p
+line v = self.geom "LineString" self.poss v
+ring v = if and > len v 0 not text.eq at v 0 at v - len v 1 vec.push v at v 0 v
+polygon v = self.geom "Polygon" j.arr [self.poss self.ring v]
+feature g kv = j.obj ["type" "\"Feature\"" "geometry" g "properties" j.obj kv]
+collection v = j.obj ["type" "\"FeatureCollection\"" "features" j.arr v]
+is_pos n i = and and == % i 2 0 text.ends at n i "/0" and text.contains at n i "/coordinates/" j.is_num at n + i 1
+posat n i = text.concat at n + i 1 text.concat "," j.raw n text.concat c.before_last at n i "/" "/1"
+poslist n = map keep vec.range 0 len n self.is_pos n it self.posat n it
+positions s = res.match j.read s res.ok self.poslist it res.err it
+geomtype n p = opt.match j.val n text.concat p "/type" it ""
+is_geom n i = and == % i 2 0 text.ends at n i "/coordinates"
+kindlist n = map keep vec.range 0 len n self.is_geom n it self.geomtype n c.before_last at n it "/"
+kinds s = res.match j.read s res.ok self.kindlist it res.err it

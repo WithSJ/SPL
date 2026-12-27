@@ -1,0 +1,22 @@
+module flac
+#: FLAC headers: stream facts and Vorbis comments. No sound decoding.
+import b pkg/bytes/bytes.s23
+import u pkg/uni/uni.s23
+#: [rate channels bits samples ms]; samples and ms are 0 when unknown
+export info [i64] -> res [i64]
+#: comments as "NAME=value"
+export tags [i64] -> [text]
+#: comments of a Vorbis comment block that starts at byte i (also used by ogg)
+export comments [i64] i64 -> [text]
+last v = at v - len v 1
+follow d i = if >= at d i 128 -1 + + i 4 b.be d + i 1 3
+walk d = keep loop.while 20000 [4] and >= self.last acc 0 < + 4 self.last acc len d vec.push acc self.follow d self.last acc and >= it 0 < + it 4 len d
+is_flac d = and b.is_at d 0 [102 76 97 67] >= len d 42
+facts r p n = if == r 0 res.err error.invalid_text res.ok [r + 1 % / p 512 8 + 1 % / p 16 32 n / * n 1000 r]
+info d = if self.is_flac d self.facts / b.be d 18 3 16 b.be d 18 4 + * 4294967296 % at d 21 16 b.be d 22 4 res.err error.invalid_text
+step d i = if < b.le d i 4 0 -1 + + i 4 b.le d i 4
+starts d i n = loop.while 65536 [i] and and <= len acc n >= self.last acc 0 < self.last acc len d vec.push acc self.step d self.last acc
+whole d v = map vec.range 0 - len v 1 if and >= at v + it 1 0 <= at v + it 1 len d u.dec b.cut d + at v it 4 b.le d at v it 4 ""
+listed d i = if < i 0 [] keep self.whole d self.starts d + i 4 max 0 b.le d i 4 not text.eq it ""
+comments d i = self.listed d self.step d i
+tags d = if self.is_flac d opt.match vec.find self.walk d == % at d it 128 4 self.comments d + it 4 [] []

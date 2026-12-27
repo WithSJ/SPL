@@ -1,0 +1,18 @@
+module sounds
+import b pkg/bytes/bytes.s23
+import w pkg/audio/wav.s23
+import m pkg/audio/midi.s23
+import p pkg/audio/mp3.s23
+import f pkg/audio/flac.s23
+import o pkg/audio/ogg.s23
+import v pkg/video/mp4.s23
+import a pkg/video/avi.s23
+export run text [i64] -> text
+# Case helpers for the audio and video packages.
+nums v = text.join map v text.from_i64 it " "
+r x = res.match x self.nums it text.concat "ERR" text.from_i64 error.code it
+rt x = res.match x text.join it "\n" "ERR"
+bars v = text.join v "|"
+rebuild d i s = b.to_hex w.build s at i 0 at i 1 at i 2
+notes n = if == len n 0 "" b.to_hex m.build [0 480 60 100 240 480 64 90 480 100 60 80] 480 120
+run q d = if text.eq q "wav" text.join [self.r w.info d self.r w.read d res.match w.info d self.rebuild d it res.match w.read d it [] ""] "\n" if text.eq q "midi" text.join [self.r m.info d self.r m.notes d self.r m.ends d text.from_i64 m.tempo d self.bars m.texts d self.notes [1]] "\n--\n" if text.eq q "mp3" text.join [self.r p.info d text.from_i64 p.millis d len d self.bars p.tags d self.bars p.id3v1 d] "\n" if text.eq q "flac" text.join [self.r f.info d self.bars f.tags d] "\n" if text.eq q "ogg" text.join [o.codec d self.r o.info d self.bars o.tags d] "\n" if text.eq q "mp4" text.join [v.brand d text.from_i64 v.millis d self.bars v.tracks d self.bars v.tags d self.rt v.boxes d] "\n" text.join [self.r a.info d text.from_i64 a.millis d self.bars a.streams d] "\n"

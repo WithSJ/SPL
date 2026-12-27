@@ -1,0 +1,14 @@
+spl-package 1
+name audio
+version 0.2.0
+dialect spl23
+summary Audio: WAV samples and MIDI notes in and out; MP3, FLAC, OGG headers and tags.
+file wav.s23
+file midi.s23
+file mp3.s23
+file flac.s23
+file ogg.s23
+require ascii 0.1.0
+require uni 0.2.0
+require cut 0.1.0
+require bytes 0.2.0

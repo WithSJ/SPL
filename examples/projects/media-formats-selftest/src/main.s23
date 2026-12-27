@@ -1,0 +1,9 @@
+module app
+# Media packages: input is the raw file; the arguments pick the format,
+# and "to FORMAT" writes the PNG input in another format.
+import i src/images.s23
+import s src/sounds.s23
+import u pkg/uni/uni.s23
+image q = any ["png" "bmp" "tga" "ico" "gif" "jpeg" "webp"] text.eq it q
+one q v = if text.eq q "pnm" i.pnmt u.dec v if text.eq q "pix" i.pixt if text.eq q "zlib" i.zt v if self.image q i.run q v s.run q v
+main args bytes = if == len args 2 i.back at args 1 bytes self.one at args 0 bytes

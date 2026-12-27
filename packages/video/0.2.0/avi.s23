@@ -1,0 +1,24 @@
+module avi
+#: AVI headers: size, frames, speed, stream codecs. No decoding.
+import b pkg/bytes/bytes.s23
+#: [width height frames us_per_frame streams]
+export info [i64] -> res [i64]
+#: duration in ms, -1 if not AVI
+export millis [i64] -> i64
+#: streams as "kind codec", e.g. "vids H264", "auds 85" (WAVE format number)
+export streams [i64] -> [text]
+is_avi d = and and b.is_at d 0 [82 73 70 70] b.is_at d 8 [65 86 73 32] >= len d 88
+last v = at v - len v 1
+# LIST chunks are entered by stepping over their 12-byte head
+next d i = if b.is_at d i [76 73 83 84] + i 12 + + i 8 + b.le d + i 4 4 % b.le d + i 4 4 2
+stop d i = or > + i 8 len d b.is_at d + i 8 [109 111 118 105]
+walk d = loop.while 20000 [12] not self.stop d self.last acc vec.push acc self.next d self.last acc
+named d q = keep self.walk d b.is_at d it q
+first d q = opt.match vec.find self.walk d b.is_at d it q it -1
+facts d i = if or < i 0 > + i 64 len d res.err error.invalid_text res.ok [b.le d + i 40 4 b.le d + i 44 4 b.le d + i 24 4 b.le d + i 8 4 b.le d + i 32 4]
+info d = if self.is_avi d self.facts d self.first d [97 118 105 104] res.err error.invalid_text
+millis d = res.match self.info d / * at it 2 at it 3 1000 -1
+codec d h f = if b.is_at d + h 8 [97 117 100 115] text.from_i64 b.le d + f 8 2 text.trim_ascii b.tag d + f 24 4
+line d h f = text.join [b.tag d + h 8 4 self.codec d h f] " "
+pair d hs fs = map vec.range 0 min len hs len fs self.line d at hs it at fs it
+streams d = if self.is_avi d self.pair d self.named d [115 116 114 104] self.named d [115 116 114 102] []

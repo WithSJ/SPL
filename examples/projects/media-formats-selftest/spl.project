@@ -1,77 +1,77 @@
 spl-project 1
-dialect spl20
-entry src/main.s20
+dialect spl23
+entry src/main.s23
 output build/media-formats-selftest.exe
 # Inputs come from Pillow and ffmpeg; pixel outputs were compared with Pillow.
 test rgb
-input fixtures/rgb.png.hex
+input fixtures/rgb.png
 arg png
 stdout fixtures/rgb.out.txt
 end
 test rgba
-input fixtures/rgba.png.hex
+input fixtures/rgba.png
 arg png
 stdout fixtures/rgba.out.txt
 end
 test pal
-input fixtures/pal.png.hex
+input fixtures/pal.png
 arg png
 stdout fixtures/pal.out.txt
 end
 test png_bad
-input fixtures/a.bmp.hex
+input fixtures/a.bmp
 arg png
 stdout fixtures/png_bad.out.txt
 end
 test to_png
-input fixtures/rgba.png.hex
+input fixtures/rgba.png
 arg to
 arg png
 stdout fixtures/to_png.out.txt
 end
 test to_bmp
-input fixtures/rgb.png.hex
+input fixtures/rgb.png
 arg to
 arg bmp
 stdout fixtures/to_bmp.out.txt
 end
 test to_tga
-input fixtures/rgba.png.hex
+input fixtures/rgba.png
 arg to
 arg tga
 stdout fixtures/to_tga.out.txt
 end
 test to_ico
-input fixtures/rgb.png.hex
+input fixtures/rgb.png
 arg to
 arg ico
 stdout fixtures/to_ico.out.txt
 end
 test to_ppm
-input fixtures/rgb.png.hex
+input fixtures/rgb.png
 arg to
 arg ppm
 stdout fixtures/to_ppm.out.txt
 end
 test to_pgm
-input fixtures/rgb.png.hex
+input fixtures/rgb.png
 arg to
 arg pgm
 stdout fixtures/to_pgm.out.txt
 end
 test to_pbm
-input fixtures/rgb.png.hex
+input fixtures/rgb.png
 arg to
 arg pbm
 stdout fixtures/to_pbm.out.txt
 end
 test bmp
-input fixtures/a.bmp.hex
+input fixtures/a.bmp
 arg bmp
 stdout fixtures/bmp.out.txt
 end
 test tga
-input fixtures/a.tga.hex
+input fixtures/a.tga
 arg tga
 stdout fixtures/tga.out.txt
 end
@@ -86,77 +86,77 @@ arg pix
 stdout fixtures/pix.out.txt
 end
 test zlib
-input fixtures/a.zlib.hex
+input fixtures/a.zlib
 arg zlib
 stdout fixtures/zlib.out.txt
 end
 test ico
-input fixtures/a.ico.hex
+input fixtures/a.ico
 arg ico
 stdout fixtures/ico.out.txt
 end
 test gif
-input fixtures/a.gif.hex
+input fixtures/a.gif
 arg gif
 stdout fixtures/gif.out.txt
 end
 test jpeg
-input fixtures/a.jpeg.hex
+input fixtures/a.jpeg
 arg jpeg
 stdout fixtures/jpeg.out.txt
 end
 test webp
-input fixtures/lossy.webp.hex
+input fixtures/lossy.webp
 arg webp
 stdout fixtures/webp.out.txt
 end
 test webp_x
-input fixtures/ext.webp.hex
+input fixtures/ext.webp
 arg webp
 stdout fixtures/webp_x.out.txt
 end
 test wav24
-input fixtures/b.wav.hex
+input fixtures/b.wav
 arg wav
 stdout fixtures/wav24.out.txt
 end
 test wav8
-input fixtures/c.wav.hex
+input fixtures/c.wav
 arg wav
 stdout fixtures/wav8.out.txt
 end
 test midi
-input fixtures/a.mid.hex
+input fixtures/a.mid
 arg midi
 stdout fixtures/midi.out.txt
 end
 test mp3
-input fixtures/b.mp3.hex
+input fixtures/b.mp3
 arg mp3
 stdout fixtures/mp3.out.txt
 end
 test flac
-input fixtures/a.flac.hex
+input fixtures/a.flac
 arg flac
 stdout fixtures/flac.out.txt
 end
 test ogg
-input fixtures/a.ogg.hex
+input fixtures/a.ogg
 arg ogg
 stdout fixtures/ogg.out.txt
 end
 test opus
-input fixtures/b.opus.hex
+input fixtures/b.opus
 arg ogg
 stdout fixtures/opus.out.txt
 end
 test mp4
-input fixtures/a.mp4.hex
+input fixtures/a.mp4
 arg mp4
 stdout fixtures/mp4.out.txt
 end
 test avi
-input fixtures/a.avi.hex
+input fixtures/a.avi
 arg avi
 stdout fixtures/avi.out.txt
 end

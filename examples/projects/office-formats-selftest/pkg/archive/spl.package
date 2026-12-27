@@ -1,13 +1,13 @@
 spl-package 1
 name archive
-version 0.1.0
-dialect spl20
+version 0.2.0
+dialect spl23
 summary Archives: ZIP, GZIP and TAR, read (DEFLATE included) and written uncompressed.
-file zip.s20
-file gzip.s20
-file tar.s20
+file zip.s23
+file gzip.s23
+file tar.s23
 require strx 0.1.0
 require ascii 0.1.0
-require uni 0.1.0
-require bytes 0.1.0
-require deflate 0.1.0
+require uni 0.2.0
+require bytes 0.2.0
+require deflate 0.2.0
