@@ -87,9 +87,11 @@ shown. Program arguments go after `--`, and the program's own `--` follows them.
 
 ## Measured effect
 
-benchmarks/ai_view/RESULTS.md: on 12 small seeded bugs, fresh AI agents fixed
-48 of 48 with and without trap cards. The card did not help on small, well
-commented programs; larger programs and data-driven bugs still need testing.
+benchmarks/ai_view/RESULTS.md: fresh AI agents fixed 56 of 56 seeded bugs with
+and without these tools, on small programs and on real projects of up to about
+230 lines with a repair loop. With the tools they used the trap card on traps,
+at about one extra build and run; nobody needed `map` or `mem ask`. Smaller
+models and much larger programs are not tested yet.
 
 ## Not built: `mem` probes
 
