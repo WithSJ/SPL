@@ -39,6 +39,14 @@ fn rejects(r:&Path,b:&str,message:&str){
     assert_eq!(out(&r,"main = opt.match vec.find [[1] [2 3]] > len it 1 it []"),"[2, 3]\n");
     assert_eq!(out(&r,"main = opt.match dict.get dict.set dict.empty 4 \"a\" [1 2] \"a\" sum it 0"),"3\n");
 }
+#[test]fn in_export_signatures(){
+    let r=fresh_dir("n23-exports");
+    put(&r,"lib/grid.s23","module grid\nexport make i64 i64 -> [[i64]]\nexport total [[i64]] -> i64\nexport rows [[text]] -> opt [[text]]\nmake w h = map vec.range 0 h map vec.range 0 w + it 1\ntotal g = fold g 0 + acc sum it\nrows g = opt.some g\n");
+    assert_eq!(out(&r,"import g lib/grid.s23\nmain = g.total g.make 3 2"),"12\n");
+    assert_eq!(out(&r,"import g lib/grid.s23\nmain = g.rows [[\"a\"]]"),"Some([[\"a\"]])\n");
+    put(&r,"lib/deep.s23","module deep\nexport f [[[[i64]]]] -> i64\nf a = 1\n");
+    rejects(&r,"import d lib/deep.s23\nmain = 1","sequence element must be");
+}
 #[test]fn limits_and_older_dialects(){
     let r=fresh_dir("n23-limits");
     rejects(&r,"main = [[[[1]]]]","sequence element type");

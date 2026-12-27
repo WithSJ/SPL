@@ -42,7 +42,7 @@ fn lex(line:&str,base:Span,qualified:bool)->Result<Vec<Token<'_>>,Diagnostic>{
     }
     Ok(out)
 }
-struct Reader<'a,'r>{ts:Vec<Token<'a>>,i:usize,end:Span,records:Option<&'r BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool,dict:bool}
+struct Reader<'a,'r>{ts:Vec<Token<'a>>,i:usize,end:Span,records:Option<&'r BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool,dict:bool,nested:usize}
 impl<'a> Reader<'a,'_>{
     fn peek(&self)->Option<Token<'a>>{self.ts.get(self.i).copied()}
     fn at(&self)->Span{self.peek().map_or(self.end,|t|t.at)}
@@ -87,6 +87,11 @@ impl<'a> Reader<'a,'_>{
     }
     fn sequence_type(&mut self)->Result<Type,Diagnostic>{
         self.require("[")?;
+        // SPL23: `[[T]]` and `[[[T]]]`; `nested` is how many more levels may open.
+        if self.nested>0&&self.peek().is_some_and(|t|t.text=="["){
+            self.nested-=1;let inner=self.sequence_type();self.nested+=1;
+            let inner=inner?;self.require("]")?;return Ok(Type::OwnedSeq(Box::new(inner)))
+        }
         if self.float_vec&&self.peek().is_some_and(|t|t.text=="f64"){
             self.next();self.require("]")?;return Ok(Type::OwnedSeq(Box::new(Type::F64)))
         }
@@ -185,11 +190,17 @@ pub fn parse_export_with_float_vec(line:&str,span:Span,records:&BTreeMap<String,
 /// T is a flat vector element type. No other type may contain a dictionary.
 pub fn parse_export_with_dict(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
     parse_export_impl(line,span,Some(records),true,true,true,true,true,true,true)
+}/// SPL23: like [`parse_export_with_dict`], plus nested list types up to `[[[T]]]`.
+pub fn parse_export_with_spl23(line:&str,span:Span,records:&BTreeMap<String,Type>)->Result<(String,Signature),Diagnostic>{
+    parse_export_impl_nested(2,line,span,Some(records),true,true,true,true,true,true,true)
 }
 fn parse_export_impl(line:&str,span:Span,records:Option<&BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool,dict:bool)->Result<(String,Signature),Diagnostic>{
+    parse_export_impl_nested(0,line,span,records,adt,text,vec,vec_payload,float,float_vec,dict)
+}
+fn parse_export_impl_nested(nested:usize,line:&str,span:Span,records:Option<&BTreeMap<String,Type>>,adt:bool,text:bool,vec:bool,vec_payload:bool,float:bool,float_vec:bool,dict:bool)->Result<(String,Signature),Diagnostic>{
     let ts=lex(line,span,records.is_some())?;
     let end=Span{line:span.line,col:span.col+line.chars().count()};
-    let mut r=Reader{ts,i:0,end,records,adt,text,vec,vec_payload,float,float_vec,dict};
+    let mut r=Reader{ts,i:0,end,records,adt,text,vec,vec_payload,float,float_vec,dict,nested};
     r.require("export")?;
     let at=r.at();
     let name=r.next().ok_or_else(||error(at,"expected exported function name"))?;

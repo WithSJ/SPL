@@ -1,0 +1,8 @@
+spl-package 1
+name stats
+version 0.2.0
+dialect spl20
+summary statistics of [i64], fixed-point results: total low high mean median variance stddev
+file stats.s20
+require sort 0.2.0
+require fixed 0.1.0

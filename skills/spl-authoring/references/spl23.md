@@ -28,7 +28,7 @@ gets a checked copy. `first xs = at xs 0` then `first [3 4]` and
 ERROR: error.custom N (N >= 100, else trap domain) for res.err; error.code
 returns N. `res.err error.custom 101`.
 NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
-opt/res/dict payloads; `cell g x y = at at g y x`. Not in export signatures.
+opt/res/dict payloads; `cell g x y = at at g y x`; exports too: [[i64]] -> i64.
 STILL NOT: recursion, vectors inside records/tuples. Use fold/loop.while and
 records of scalars.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).
