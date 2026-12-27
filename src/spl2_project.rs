@@ -366,7 +366,9 @@ fn load_internal_ext(root:&Root,entry:&str,records_enabled:bool,adt_enabled:bool
             let original=f.name.clone();f.name=symbol(index,&original);
             display_names.insert(f.name.clone(),format!("{}.{}",unit.source.name,original));
             // Alpha-rename parameters to a namespace disjoint from all linked function symbols.
-            let params=f.params.iter().enumerate().map(|(id,p)|(p.clone(),format!("p{id}"))).collect::<BTreeMap<_,_>>();
+            // SPL23: root `main args bytes` keeps a marker the checker reads as raw input.
+            let raw=spl23&&index==0&&original=="main";
+            let params=f.params.iter().enumerate().map(|(id,p)|(p.clone(),if raw&&id==1&&p=="bytes"{"p1_bytes".to_owned()}else{format!("p{id}")})).collect::<BTreeMap<_,_>>();
             for p in &mut f.params{*p=params.get(p).expect("parameter mapped").clone()}
             f.span.line+=offset;rewrite(&mut f.body,offset,index,&locals,&external_names,&params);
         }

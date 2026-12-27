@@ -1,5 +1,5 @@
 //! Native safe Rust backend for the checked SPL1D-r2 kernel language.
-use crate::spl1d_check::{CheckedExpr,CheckedKind,CheckedModule,LocalId,Op,Type};
+use crate::spl1d_check::{CheckedExpr,CheckedKind,CheckedModule,LocalId,Op,Scalar,Type};
 use crate::spl3_record::{FieldType,RecordOp};
 use crate::spl4_adt::AdtOp;
 use crate::spl5_text::TextOp;
@@ -162,9 +162,12 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
             // The fixed trusted runtime is appended only to explicit SPL11
             // executable entry points; source text never enters it as code.
             let arity=f.params.len();
+            // SPL23: an input parameter typed [i64] takes the raw bytes.
+            let input_bytes=arity==2&&matches!(&f.params[1].ty,Type::Seq(Scalar::I64));
             let call=match arity{
                 0=>"f_main()",
                 1=>"f_main(&host.args[..])",
+                2 if input_bytes=>"f_main(&host.args[..],&host.bytes.expect(\"validated host input\")[..])",
                 2=>"f_main(&host.args[..],host.input.expect(\"validated host input\"))",
                 _=>unreachable!("checked host main arity"),
             };
@@ -172,8 +175,19 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
             output.push_str(include_str!("spl11_host_runtime.rs"));
             output.push('\n');
             let output_text=f.ret==Type::Text;
-            let value=if output_text{call.to_owned()}else{format!("format!(\"{fmt}\",{call})")};
-            writeln!(output,"fn main(){{let host=spl_host_input({arity},{output_text});let value={value};spl_host_finish(value,host.output)}}").expect("string formatting");
+            // A main returning [i64] writes raw bytes with --output and prints
+            // the usual list otherwise. Only SPL23 reaches this with --output:
+            // older programs keep rejecting --output for non-text results.
+            let output_bytes=module.spl23&&(matches!(&f.ret,Type::Seq(Scalar::I64))||matches!(&f.ret,Type::OwnedSeq(t) if **t==Type::I64));
+            let mode=if output_text{1}else if output_bytes{2}else{0};
+            if output_bytes{
+                writeln!(output,"fn main(){{let host=spl_host_input_mode({arity},{mode},{input_bytes});let xs={call};match host.output{{Some(path)=>spl_host_finish_bytes(&xs[..],path),None=>spl_host_finish(format!(\"{{:?}}\",xs),None)}}}}").expect("string formatting");
+            }else{
+                let value=if output_text{call.to_owned()}else{format!("format!(\"{fmt}\",{call})")};
+                // Programs that use no byte mode keep the exact earlier wrapper.
+                let prepare=if input_bytes{format!("spl_host_input_mode({arity},{mode},true)")}else{format!("spl_host_input({arity},{output_text})")};
+                writeln!(output,"fn main(){{let host={prepare};let value={value};spl_host_finish(value,host.output)}}").expect("string formatting");
+            }
         }else{
             writeln!(output,"fn main(){{println!(\"{}\",f_main())}}",fmt).expect("string formatting");
         }
