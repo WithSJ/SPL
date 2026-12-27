@@ -11,6 +11,8 @@ while IFS= read -r -d '' file; do
   [[ -f "$file" ]] || continue
   case "$file" in
     target/*|*/target/*|build/*|*/build/*) generated=1 ;;
+    # Inputs of tests, such as archives and 3D meshes, are source.
+    */fixtures/*) generated=0 ;;
     *.exe|*.dll|*.so|*.dylib|*.o|*.obj|*.a|*.lib|*.rlib|*.pdb|*.zip|*.tar.gz|*.tgz|*.7z|*.rar) generated=1 ;;
     *) generated=0 ;;
   esac
