@@ -276,7 +276,8 @@ impl Ui {
                         .find(|c| self.view.nodes[*c].kind == Kind::Radio).map(|c| self.controls[c]);
                     let group = before.unwrap_or_else(|| (g.gtk_radio_button_new_with_label_from_widget)(null_mut(), text.as_ptr()));
                     let radio = (g.gtk_radio_button_new_with_label_from_widget)(group, text.as_ptr());
-                    connect(radio, "toggled", changed, at);
+                    // Unlike "toggled", also when the radio is on already, as on Windows.
+                    connect(radio, "clicked", changed, at);
                     radio
                 }
                 Kind::Input | Kind::Secret => {
