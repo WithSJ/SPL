@@ -1,7 +1,11 @@
-# SPL23 (candidate): SPL22 plus `let` and usable floats
+# SPL23 (candidate): the details behind SPL.md
 
 SPL23 is an explicitly selected dialect (`--dialect spl23`, manifest `dialect
-spl23`, sources `.s23`). It is SPL22 plus `let` and usable floats. SPL20, SPL21 and SPL22 are unchanged.
+spl23`, sources `.s23`). It is SPL22 plus `let`, floats, bits, binary files,
+text codes, generic functions, function arguments, custom errors, nested lists,
+list fields in records, project limits and recursion. SPL20, SPL21 and SPL22
+are unchanged. For the whole language in one place read [SPL.md](SPL.md); this
+file gives each SPL23 addition in more detail.
 
 ## Imports
 
