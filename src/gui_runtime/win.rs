@@ -559,6 +559,7 @@ impl Ui {
     /// Draws one canvas, and returns its pixels if they are asked for.
     fn paint(&mut self, at: usize, shoot: bool) -> Result<Option<Picture>, String> {
         let (n, control, gdi) = (&self.view.nodes[at], self.controls[at], &API.get().expect("loaded").gdi);
+        let without = |why: &str| format!("a canvas needs a graphics driver with OpenGL 3.3: {why}");
         let mut r = Rect::default();
         // SAFETY: the canvas class keeps one device context per window; all
         // OpenGL calls follow a successful wglMakeCurrent.
@@ -569,18 +570,18 @@ impl Ui {
             if (gdi.GetPixelFormat)(dc) == 0 {
                 // PIXELFORMATDESCRIPTOR: window, OpenGL, double buffer; 24 bits of color and depth
                 let wish = [1 << 16 | 40, 0x25, 24 << 8, 0, 0, 24 << 24, 0, 0, 0, 0];
-                if (gdi.SetPixelFormat)(dc, (gdi.ChoosePixelFormat)(dc, &wish), &wish) == 0 { return Err("Windows has no pixel format for OpenGL".into()); }
+                if (gdi.SetPixelFormat)(dc, (gdi.ChoosePixelFormat)(dc, &wish), &wish) == 0 { return Err(without("no pixel format")); }
             }
             if self.graphics.is_none() {
                 let wgl = Wgl::load(&["opengl32.dll"])?;
                 let context = (wgl.wglCreateContext)(dc);
-                if context == 0 || (wgl.wglMakeCurrent)(dc, context) == 0 { return Err("Windows cannot start OpenGL".into()); }
+                if context == 0 || (wgl.wglMakeCurrent)(dc, context) == 0 { return Err(without("Windows cannot start OpenGL")); }
                 let old = open(&["opengl32.dll"])?;
                 let gl = Gl::find(&|name| {
                     let found = (wgl.wglGetProcAddress)(CString::new(name).expect("plain name").as_ptr());
                     // Drivers also say 1, 2, 3 or -1 for no.
                     if matches!(found as isize, -1..=3) { symbol(old, name) } else { Ok(found) }
-                }).map_err(|e| format!("a canvas needs a graphics driver with OpenGL 3.3: {e}"))?;
+                }).map_err(|e| without(&e))?;
                 self.graphics = Some(Graphics { wgl, context, gl });
             }
             let Graphics { wgl, context, gl } = self.graphics.as_ref().expect("just made");
