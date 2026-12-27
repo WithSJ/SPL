@@ -73,6 +73,15 @@ impl Frame<'_>{
     pub(super) fn find(&mut self,op:VecOp,item:LocalId,args:&[Expr])->Value{
         let source=self.expr(&args[0]);
         let xs=source.list();
+        if op==VecOp::SortBy{
+            let keys=(0..xs.len()).map(|i|{self.bind(item,xs.get(i));self.expr(&args[1])}).collect::<Vec<_>>();
+            if xs.len()>0{self.take(item);}
+            let mut order=(0..xs.len()).collect::<Vec<usize>>();
+            order.sort_by(|&a,&b|super::ops::order(&keys[a],&keys[b]));
+            let mut out=xs.clone();
+            for (k,i) in order.into_iter().enumerate(){out.put(k,xs.get(i))}
+            return Value::List(std::rc::Rc::new(out))
+        }
         let found=(0..xs.len()).find(|&i|{
             self.bind(item,xs.get(i));
             self.expr(&args[1]).bool()
@@ -81,7 +90,7 @@ impl Frame<'_>{
         Value::opt(found.map(|i|match op{
             VecOp::Find=>xs.get(i),
             VecOp::FindIndex=>Value::Int(i as i64),
-            VecOp::Push|VecOp::Concat|VecOp::Repeat|VecOp::Split|VecOp::Join|VecOp::Slice=>
+            VecOp::Push|VecOp::Concat|VecOp::Repeat|VecOp::Split|VecOp::Join|VecOp::Slice|VecOp::Sort|VecOp::SortBy=>
                 unreachable!("checked find"),
         }))
     }

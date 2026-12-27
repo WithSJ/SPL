@@ -36,6 +36,8 @@ NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
 opt/res/dict payloads; `cell g x y = at at g y x`; exports too: [[i64]] -> i64.
 RECORD LISTS: fields may be [i64]/[bool]/[text]/[f64]: `record Img w i64 px
 [i64]`, `Img.px m`, `Img.with_px m xs`.
+SORT: vec.sort xs, vec.sort_by xs KEY (key of `it`: i64 bool text f64), both
+stable ascending. Descending: `- 0 key`. Tie break: sort by 2nd key, then 1st.
 RECURSION: allowed (direct or mutual), depth budget 10000, `limit depth N` up to
 100000: `fact n = if < n 2 1 * n fact - n 1`.
 STILL NOT: records inside records, lists inside tuples.
