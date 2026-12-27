@@ -27,6 +27,8 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | image | 0.1.0 | Pixels in and out: `png bmp tga pnm`; `ico`; headers of `gif jpeg webp`; colours in `pix`. |
 | audio | 0.1.0 | `wav midi`; headers and tags of `mp3 flac ogg`. |
 | video | 0.1.0 | Headers: `mp4` (MP4, MOV, M4A), `avi`. |
+| archive | 0.1.0 | `zip gzip tar`: read, write uncompressed. |
+| office | 0.1.0 | Read `docx xlsx pptx epub pdf sqlite`; write simple `pdf`. |
 
 Every package in one line each: `llms.txt`. Support level of every file format: `FORMATS.md`.
 

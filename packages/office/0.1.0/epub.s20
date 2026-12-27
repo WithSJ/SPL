@@ -1,0 +1,23 @@
+module epub
+#: EPUB: title, author, language and chapter text in reading order.
+import x pkg/markup/xml.s20
+import h pkg/markup/html.s20
+import e pkg/enc/url.s20
+import c pkg/cut/cut.s20
+import p pkg/office/part.s20
+#: [title author language], "" when absent
+export info [i64] -> res [text]
+#: file names of the chapters in reading order
+export chapters [i64] -> res [text]
+#: visible text of the chapter in file NAME
+export read [i64] text -> res text
+one ps q = opt.match vec.find ps text.eq p.name it q p.body it ""
+root ps = opt.match vec.find ps text.eq p.name it "rootfile" res.ok p.attr it "full-path" res.err error.invalid_text
+opf d = res.match p.load d "META-INF/container.xml" self.root x.pieces it res.err it
+info_of ps = [self.one ps "title" self.one ps "creator" self.one ps "language"]
+info d = res.match self.opf d res.match p.load d it res.ok self.info_of x.pieces it res.err it res.err it
+href ps n i = opt.match vec.find ps and text.eq p.name it "item" text.eq p.attr it "id" i p.resolve n e.decode c.before p.attr it "href" "#" ""
+spine ps n = keep map keep ps text.eq p.name it "itemref" self.href ps n p.attr it "idref" not text.eq it ""
+listed d n = res.match p.load d n res.ok self.spine x.pieces it n res.err it
+chapters d = res.match self.opf d self.listed d it res.err it
+read d n = res.match p.load d n res.ok h.text_of it res.err it

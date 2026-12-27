@@ -1,0 +1,136 @@
+module sqlite
+#: SQLite 3 files, read only: tables, columns and rows of ordinary rowid tables, UTF-8. No WITHOUT ROWID tables, views or write-ahead log.
+import b pkg/bytes/bytes.s20
+import u pkg/uni/uni.s20
+import j pkg/json/json.s20
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import p pkg/office/part.s20
+record V next i64 val i64
+#: [page_size pages schema_version user_version]; error if not a SQLite file
+export info [i64] -> res [i64]
+#: table names in creation order
+export tables [i64] -> res [text]
+#: SQL text of every table, index, view and trigger
+export schema [i64] -> res [text]
+#: column names of a table; error index if there is no such table
+export columns [i64] text -> res [text]
+#: rows of a table in rowid order, each a JSON array; blobs are hex strings
+export rows [i64] text -> res [text]
+is_db d = and >= len d 512 b.is_at d 0 [83 81 76 105 116 101 32 102 111 114 109 97 116 32 51 0]
+psize d = if == b.be d 16 2 1 65536 b.be d 16 2
+usable d = - self.psize d at d 20
+count d = / len d self.psize d
+good d = and and self.is_db d <= b.be d 56 4 1 and any [512 1024 2048 4096 8192 16384 32768 65536] == it self.psize d > self.usable d 479
+info d = if self.good d res.ok [self.psize d self.count d b.be d 40 4 b.be d 60 4] res.err error.invalid_text
+byte d i = if and >= i 0 < i len d at d i 0
+# variable-length integer: 7 bits a byte, the ninth byte gives all 8
+vsize d i = loop.while 9 1 and < acc 9 > self.byte d - + i acc 1 127 + acc 1
+wrap56 n = if >= n 36028797018963968 - n 72057594037927936 n
+seven d i n = fold vec.range 0 n 0 + * acc 128 % self.byte d + i it 128
+vof d i n = if == n 9 + * 256 self.wrap56 self.seven d i 8 self.byte d + i 8 self.seven d i n
+var d i = V.new + i self.vsize d i self.vof d i self.vsize d i
+# pages are numbered from 1; page 1 starts with the 100-byte file header
+base d n = * - n 1 self.psize d
+head d n = + self.base d n if == n 1 100 0
+okp d n = and >= n 1 <= n self.count d
+kind d n = if self.okp d n at d self.head d n 0
+cells d n = max 0 b.be d + self.head d n 3 2
+cell d n h k = + self.base d n b.be d + + self.head d n h * 2 k 2
+under d n = vec.push map vec.range 0 self.cells d n b.be d self.cell d n 12 it 4 b.be d + self.head d n 8 4
+# all leaves have the same depth, so whole levels are replaced at once; [-1] marks damage
+level d v = if or > len v self.count d any v != self.kind d it 5 [-1] fold v [] vec.concat acc self.under d it
+leaves d root = loop.while 24 [root] self.deeper d acc self.level d acc
+deeper d v = and > len v 0 == self.kind d at v 0 5
+sound d v = and <= len v self.count d all v == self.kind d it 13
+# payload: the part in the leaf plus a chain of overflow pages
+local_k q us = self.local_m q us + self.minl us % - q self.minl us - us 4
+minl us = - / * - us 12 32 255 23
+local_m q us k = if <= k - us 35 k self.minl us
+local q us = if <= q - us 35 q self.local_k q us
+last v = at v - len v 1
+follow d first n = loop.while 200 [first] and < len acc n self.okp d self.last acc vec.push acc max 0 b.be d self.base d self.last acc 4
+over d v us = fold v [] vec.concat acc b.cut d + self.base d it 4 - us 4
+spill d i q us k = b.cut vec.concat b.cut d i k self.over d self.follow d b.be d + i k 4 / + - q k - us 5 - us 4 us 0 q
+payload d i q us = if or < q 0 > q len d [] if == self.local q us q b.cut d i q self.spill d i q us self.local q us
+# record: header of serial types, then the values
+tpos r e = loop.while 65536 [V.next self.var r 0] < self.last acc e vec.push acc V.next self.var r self.last acc
+hlen r = min len r V.val self.var r 0
+tys r v = map vec.range 0 - len v 1 V.val self.var r at v it
+types r = self.tys r self.tpos r self.hlen r
+size t = if < t 5 max t 0 if == t 5 6 if < t 8 8 if < t 12 0 / - t 12 2
+offs v s = fold v [s] vec.push acc + self.last acc self.size it
+int8 r i = + * 4294967296 b.signed b.be r i 4 4 b.be r + i 4 4
+two = float.from_i64 2
+up f = res.match float.mul f self.two it f
+down f = res.match float.div f self.two it f
+scale f e = if < e 0 fold vec.range 0 - 0 e f self.down acc fold vec.range 0 e f self.up acc
+real h l e = self.sign h if == e 2047 "9e999" self.short float.to_text self.scale float.from_i64 + + * % h 1048576 4294967296 l if == e 0 0 4503599627370496 - max 1 e 1075
+# reals always show a point or an exponent, and very large or small ones are shortened
+zeros_ v = opt.match vec.find_index v not text.eq it "0" it len v
+expo s n = text.join [c.sub s 0 1 "." if > text.len s 1 c.drop s 1 "0" "e" text.from_i64 n] ""
+ends0 s = opt.match vec.find vec.range 0 text.len s not text.eq c.sub s - - text.len s 1 it 1 "0" c.sub s 0 - text.len s it s
+short s = if text.contains s "." if text.starts s "0.0000" self.small c.drop s 2 self.zeros_ text.split c.drop s 2 "" s if > text.len s 17 self.expo self.ends0 s - text.len s 1 text.concat s ".0"
+small s k = self.expo c.drop s k - -1 k
+sign h s = if >= h 2147483648 text.concat "-" s s
+float8 r i = self.real b.be r i 4 b.be r + i 4 4 % / b.be r i 4 1048576 2048
+hex v = x.replace b.to_hex v "\n" ""
+val r t i = if <= t 0 "null" if > + i self.size t len r "null" if < t 6 j.num if == t 5 b.signed b.be r i 6 6 b.signed b.be r i t t if == t 6 j.num self.int8 r i if == t 7 self.float8 r i if < t 10 j.num - t 8 if < t 12 "null" if == % t 2 0 j.str self.hex b.cut r i self.size t j.str u.dec b.cut r i self.size t
+vals r t o = map vec.range 0 len t self.val r at t it at o it
+record_ r t = self.vals r t self.offs t self.hlen r
+fit v n = if >= len v n v vec.concat v vec.repeat "null" - n len v
+# an INTEGER PRIMARY KEY is stored as null because it is the rowid
+key v k id = if and >= k 0 text.eq at v max k 0 "null" put v k j.num id v
+# a REAL column stores whole numbers as integers
+whole v = c.only v "-0123456789"
+real_col g i v = if and and < i len g at g i self.whole v text.concat v ".0" v
+reals v g = map vec.range 0 len v self.real_col g it at v it
+row r id n k g = j.arr self.reals self.key self.fit self.record_ r self.types r n k id g
+load d i us = self.payload d V.next self.var d V.next self.var d i V.val self.var d i us
+row_at d i n k g = self.row self.load d i self.usable d V.val self.var d V.next self.var d i n k g
+leaf d m n k g = map vec.range 0 self.cells d m self.row_at d self.cell d m 8 it n k g
+sep = "﷐"
+many d v n k g = self.unjoin text.join keep map v text.join self.leaf d it n k g self.sep not text.eq it "" self.sep
+unjoin s = if text.eq s "" [] text.split s self.sep
+scan d v n k g = if self.sound d v res.ok self.many d v n k g res.err error.invalid_text
+tree d root n k g = self.scan d self.leaves d root n k g
+# the schema table is on page 1: type name tbl_name rootpage sql
+master d = if self.good d self.tree d 1 5 -1 [] res.err error.invalid_text
+part r k = res.match j.read r j.plain j.raw it text.concat "/" text.from_i64 k ""
+is_table r = and text.eq self.part r 0 "table" not text.starts self.part r 1 "sqlite_"
+tables d = res.match self.master d res.ok map keep it self.is_table it self.part it 1 res.err it
+schema d = res.match self.master d res.ok keep map it self.part it 4 not text.eq it "null" res.err it
+# column definitions: the commas outside quotes and brackets of CREATE TABLE
+quote_of ch = if text.eq ch "'" 1 if text.eq ch "\"" 2 if text.eq ch "`" 3 if text.eq ch "[" 4 0
+closes q ch = text.eq ch if == q 1 "'" if == q 2 "\"" if == q 3 "`" "]"
+state s ch = if > % s 8 0 if self.closes % s 8 ch - s % s 8 s if text.eq ch "(" + s 8 if text.eq ch ")" - s 8 + s self.quote_of ch
+states v = fold v [0] vec.push acc self.state self.last acc it
+commas v st = text.split text.join map vec.range 0 len v if and == at st it 0 text.eq at v it "," self.sep at v it "" self.sep
+nocomment s = p.without text.join map x.lines s c.before it "--" "\n" "/*" "*/"
+blank s = x.replace x.replace s "\n" " " "\t" " "
+defs1 v = map self.commas v self.states v text.trim_ascii it
+defs s = self.defs1 text.split self.blank c.before_last c.after self.nocomment s "(" ")" ""
+first s = c.before c.before s " " "("
+end_q s = if text.starts s "[" "]" c.sub s 0 1
+quoted s = x.replace c.before self.dbl c.drop s 1 self.end_q s self.end_q s "﷑" self.end_q s
+dbl s q = x.replace s text.concat q q "﷑"
+cname s = if > self.quote_of c.sub s 0 1 0 self.quoted s self.first s
+constraint s = any ["CONSTRAINT" "PRIMARY" "UNIQUE" "CHECK" "FOREIGN"] text.eq it x.upper self.first s
+cols v = map self.colsd v self.cname it
+colsd v = keep v and not self.constraint it not text.eq it ""
+ctype s = c.before text.trim_ascii c.drop s if > self.quote_of c.sub s 0 1 0 + 2 text.len self.cname s text.len self.cname s " "
+is_int s = text.eq x.upper self.ctype s "INTEGER"
+floaty t = and any ["REAL" "FLOA" "DOUB"] text.contains t it not any ["INT" "CHAR" "CLOB" "TEXT" "BLOB"] text.contains t it
+is_real v = map v self.floaty x.upper self.ctype it
+inline s = and self.is_int s text.contains x.upper s "PRIMARY KEY"
+pkcol s = self.cname text.trim_ascii c.before c.after s "(" ")"
+table_pk v = opt.match vec.find v and self.constraint it text.contains x.upper it "PRIMARY KEY" x.lower self.pkcol it ""
+keycol v = self.keyin self.colsd v self.table_pk v
+keyin v n = opt.match vec.find_index v or self.inline it and self.is_int it text.eq x.lower self.cname it n it -1
+pick v n = opt.match vec.find v and self.is_table it text.eq x.lower self.part it 1 x.lower n res.ok it res.err error.index
+table d n = res.match self.master d self.pick it n res.err it
+columns d n = res.match self.table d n res.ok self.cols self.defs self.part it 4 res.err it
+root r = res.match text.parse_i64 self.part r 3 it 0
+plain_ r = not text.contains x.upper c.after_last self.part r 4 ")" "ROWID"
+read_ d r v = if self.plain_ r self.tree d self.root r len self.colsd v self.keycol v self.is_real self.colsd v res.err error.invalid_text
+rows d n = res.match self.table d n self.read_ d it self.defs self.part it 4 res.err it

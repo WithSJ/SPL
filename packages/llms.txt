@@ -6,6 +6,7 @@ SPM: SPL libraries for AI. Load only what the task needs:
 Use: spm add NAME; spm install; then import ALIAS as doc shows and call ALIAS.FN.
 
 # SPL packages. spm doc NAME: functions. spm doc NAME.FN: one function.
+archive: Archives: ZIP, GZIP and TAR, read (DEFLATE included) and written uncompressed.
 ascii: ASCII codes and character classes.
 audio: Audio: WAV samples and MIDI notes in and out; MP3, FLAC, OGG headers and tags.
 bytes: Binary data as [i64] of 0..255: hex, integers, search; bit operations and checksums.
@@ -22,6 +23,7 @@ kv: Flat key/value lists [k1 v1 k2 v2 ...], returned by every config parser.
 markup: Markup: XML, HTML, Markdown, SVG, RSS/Atom feeds and sitemaps.
 mesh: 3D meshes as text: Wavefront OBJ, ASCII STL.
 msg: Messages and cards: email (EML), HTTP/1.1, iCalendar, vCard.
+office: Read documents: DOCX, XLSX, PPTX, EPUB, PDF text, SQLite tables. Write simple PDF.
 out: Write-only formats: SQL statements, Graphviz DOT, LaTeX tables.
 ppm: Plain-text PPM (P3) images from fixed-point colours 0..1 in vec3.V.
 rand: Deterministic Park-Miller random numbers; the state is the number. Not for secrets.

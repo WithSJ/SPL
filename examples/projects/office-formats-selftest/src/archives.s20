@@ -1,0 +1,19 @@
+module archives
+# Case helpers for the archive package.
+import b pkg/bytes/bytes.s20
+import z pkg/archive/zip.s20
+import g pkg/archive/gzip.s20
+import t pkg/archive/tar.s20
+export run text text [i64] -> text
+err e = text.concat "ERR" text.from_i64 error.code e
+sh q = res.match q b.to_hex it self.err it
+ns q = res.match q text.join it "\n" self.err it
+zadd q n v = res.match q z.add it n v res.err it
+tadd q n v = res.match q t.add it n v res.err it
+two d = self.zadd z.add [] "a.txt" d "dir/é.txt" [104 105]
+twot d = self.tadd t.add [] "a.txt" d "dir/é.txt" [104 105]
+# the archive, then the errors for a name used twice and for too much data
+newzip d = text.join [self.sh self.two d self.sh self.zadd self.two d "a.txt" d self.sh z.add [] "big" b.zeros 65500] "\n"
+newtar d = text.join [self.sh self.twot d self.sh self.tadd self.twot d "a.txt" d self.sh t.add [] "big" b.zeros 65500] "\n"
+utf8 d n = res.match z.utf8 d n it self.err it
+run k n d = if text.eq k "zip" self.ns z.names d if text.eq k "zipr" text.join [self.sh z.read d n self.utf8 d n] "\n" if text.eq k "gz" text.join [g.name d self.sh g.read d] "\n" if text.eq k "tar" self.ns t.names d if text.eq k "tarr" self.sh t.read d n if text.eq k "newzip" self.newzip d if text.eq k "newtar" self.newtar d b.to_hex g.build d n

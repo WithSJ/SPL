@@ -1,0 +1,5 @@
+spm-deps 1
+registry ../../../packages
+require bytes 0.1.0
+require archive 0.1.0
+require office 0.1.0

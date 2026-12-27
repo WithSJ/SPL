@@ -1,0 +1,26 @@
+module gzip
+#: GZIP files with one member; the checksum is verified. Written uncompressed.
+import b pkg/bytes/bytes.s20
+import t pkg/bytes/bits.s20
+import f pkg/deflate/deflate.s20
+import u pkg/uni/uni.s20
+#: decompressed bytes, up to 65535
+export read [i64] -> res [i64]
+#: stored file name, "" if none
+export name [i64] -> text
+#: gzip file holding v, with file name ("" for none)
+export build [i64] text -> [i64]
+is_gz d = and >= len d 18 b.is_at d 0 [31 139 8]
+has d bit = == t.field at d 3 bit 1 1
+extra d = if self.has d 2 + 12 b.le d 10 2 10
+# index after the zero byte that ends a string, past the end if there is none
+zero d i = if < i len d + 1 opt.match vec.find_index vec.range i len d == at d it 0 + i it len d + 1 len d
+name_end d = if self.has d 3 self.zero d self.extra d self.extra d
+note_end d = if self.has d 4 self.zero d self.name_end d self.name_end d
+start d = if self.has d 1 + 2 self.note_end d self.note_end d
+check d v = if and == t.crc32 v b.le d - len d 8 4 == len v b.le d - len d 4 4 res.ok v res.err error.invalid_text
+body d i = if >= i len d res.err error.invalid_text res.match f.inflate d i self.check d it res.err it
+read d = if self.is_gz d self.body d self.start d res.err error.invalid_text
+name d = if and self.is_gz d self.has d 3 u.dec b.cut d self.extra d - - self.name_end d self.extra d 1 ""
+head n = if text.eq n "" [31 139 8 0 0 0 0 0 0 255] vec.concat [31 139 8 8 0 0 0 0 0 255] vec.concat u.enc n [0]
+build v n = vec.concat vec.concat self.head n f.store v vec.concat b.put_le t.crc32 v 4 b.put_le len v 4

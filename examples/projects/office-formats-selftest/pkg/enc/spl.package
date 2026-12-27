@@ -1,0 +1,12 @@
+spl-package 1
+name enc
+version 0.1.0
+dialect spl20
+summary Text encodings of data: Base64, percent encoding, URLs and query strings, hex dumps.
+file base64.s20
+file url.s20
+file hexdump.s20
+require ascii 0.1.0
+require uni 0.1.0
+require cut 0.1.0
+require bytes 0.1.0
