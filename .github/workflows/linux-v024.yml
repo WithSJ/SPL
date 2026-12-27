@@ -1,0 +1,32 @@
+name: Linux v0.2.4 public JSON validation
+on:
+  push:
+    branches: [validation/linux-v024]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-v024-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    if: github.ref == 'refs/heads/validation/linux-v024'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch exact public source and prove unchanged release tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 https://github.com/WithSJ/SPL.git "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git -c credential.helper= fetch --depth=1 https://github.com/WithSJ/SPL.git b79e67a4704be522887039e0c654370b82628ee8
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = b79e67a4704be522887039e0c654370b82628ee8
+          git diff --exit-code 'FETCH_HEAD^{commit}' HEAD -- . ':(exclude).github/workflows/linux-v024.yml' ':(exclude)ci/linux-v024.sh'
+      - name: Native locked regression and public JSON app acceptance
+        shell: bash
+        run: bash ci/linux-v024.sh
