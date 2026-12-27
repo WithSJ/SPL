@@ -55,9 +55,6 @@ Each library follows the SPM rule: built for AI, with short, layered docs.
 5. **Browser control:** opening pages and filling forms from a program, with
    clear limits on what it may do.
 
-## 3. Releases and housekeeping
+## 3. Housekeeping
 
-1. **v0.4.0 release: on hold.** PR 48 (release workflow change) stays open
-   until the release is wanted.
-2. **Benchmark round 4:** rerun round 3 from scratch on current main.
-3. **Google Drive backup of the repository: later.**
+1. **Benchmark round 4:** rerun round 3 from scratch on current main.
