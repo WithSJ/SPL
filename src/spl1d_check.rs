@@ -134,6 +134,14 @@ const MAX_NESTING:usize=3;
 /// allow_float_vec and is off by default.
 struct Types { entries:Vec<Shape>, records:Vec<RecordSchema>, allow_owned_seq:bool, allow_vec_payload:bool, allow_float:bool, allow_float_vec:bool, allow_dict:bool, allow_nested:bool }
 fn loc(s:&Span)->Span { Span {line:s.line,col:s.col} }
+/// A function's source name: drops the project prefix `mN_` and the `__gN`
+/// and `__fN` suffixes of generic and function-argument copies.
+fn shown_name(name:&str)->&str{
+    let mut n=name;
+    if let Some(rest)=n.strip_prefix('m'){ if let Some(i)=rest.find('_'){ if i>0&&rest[..i].bytes().all(|b|b.is_ascii_digit()){n=&rest[i+1..]} } }
+    while let Some(i)=n.rfind("__"){ let tail=&n[i+2..]; if tail.len()>1&&(tail.starts_with('g')||tail.starts_with('f'))&&tail[1..].bytes().all(|b|b.is_ascii_digit()){n=&n[..i]}else{break} }
+    n
+}
 fn err(s:&Span,msg:impl Into<String>)->Diagnostic { Diagnostic{span:loc(s),message:msg.into()} }
 impl Types {
     fn new(records:&[RecordSchema],allow_owned_seq:bool,allow_vec_payload:bool,allow_float:bool)->Self {
@@ -400,8 +408,18 @@ impl Checker{
                 if ps.len()!=args.len(){return Err(err(s,"wrong argument count"))}
                 calls.insert(f);
                 let mut result=Vec::with_capacity(args.len());
-                for (x,t) in args.iter().zip(ps){
-                    let y=self.infer(x,env,next,calls)?;self.types.unify(y.ty,t,s)?;result.push(y);
+                for (i,(x,t)) in args.iter().zip(ps).enumerate(){
+                    let y=self.infer(x,env,next,calls)?;
+                    // Say which argument of which function clashed, so the fix is obvious.
+                    let (got,needs)=(self.types.describe(y.ty),self.types.describe(t));
+                    self.types.unify(y.ty,t,s).map_err(|mut d|{
+                        if d.message.starts_with("expected compatible types"){
+                            let name=shown_name(&self.sigs[f].name);
+                            d.message=format!("`{name}` needs {needs} as argument {}, got {got} (expected compatible types)",i+1);
+                        }
+                        d
+                    })?;
+                    result.push(y);
                 }
                 Ok(self.node(e,TempKind::Call{func:f,args:result},ty))
             }
