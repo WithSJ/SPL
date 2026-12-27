@@ -41,3 +41,11 @@ const LINES:&str="3,a\n\n5,b\nx,c\n";
     assert_eq!(n.stdout,"5 3 5\n","{n:?}");
     assert!(rs.contains(").into_iter().filter("),"{rs}");
 }
+#[test]fn lines_are_parsed_on_several_cores_from_slices(){
+    let r=fresh_dir("stream23-par");
+    let mut text=String::new();for i in 0..30_000{text.push_str(&format!("{},{},x\n",i,i%13));}
+    let (n,rs)=both(&r,"row l = let f text.split l \",\" res.match text.parse_i64 at f 1 it -1\nmain args input = text.of sum map keep text.split input \"\\n\" not text.eq it \"\" row it",&text);
+    let want:i64=(0..30_000).map(|i|i%13).sum();
+    assert_eq!(n.stdout,format!("{want}\n"),"{n:?}");
+    assert!(rs.contains("spl_parallel(")&&rs.contains("collect::<Vec<&str>>()"),"{rs}");
+}
