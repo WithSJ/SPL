@@ -1,5 +1,5 @@
 module zip
-#: ZIP archives: stored and deflated entries, checksums verified. Entries are added uncompressed. No ZIP64, no encryption.
+#: ZIP archives: stored and deflated entries, checksums verified. Entries are added uncompressed. No ZIP64; see zipkey for passwords.
 import b pkg/bytes/bytes.s23
 import t pkg/bytes/bits.s23
 import f pkg/deflate/deflate.s23
@@ -8,6 +8,8 @@ import u pkg/uni/uni.s23
 export names [i64] -> res [text]
 #: bytes of the entry called NAME; error index if there is none
 export read [i64] text -> res [i64]
+#: position of the directory record of entry NAME, for module zipkey; error index if there is none
+export header [i64] text -> res i64
 #: entry NAME decoded as UTF-8
 export utf8 [i64] text -> res text
 #: read for an entry of up to cap bytes; set the project limits `list` and `loop` over cap + 100
@@ -32,6 +34,8 @@ unpack d h l cap = if or not b.is_at d l [80 75 3 4] != % b.le d + h 8 2 2 0 res
 verify d h v = if and == len v b.le d + h 24 4 == t.crc32 v b.le d + h 16 4 res.ok v res.err error.invalid_text
 entry d h cap = res.match self.unpack d h b.le d + h 42 4 cap self.verify d h it res.err it
 pick d v n cap = opt.match vec.find v text.eq self.name d it n self.entry d it cap res.err error.index
+found d v n = opt.match vec.find v text.eq self.name d it n res.ok it res.err error.index
+header d n = res.match self.dir d self.back d self.found d it n res.err it
 read_max d n cap = res.match self.dir d self.back d self.pick d it n cap res.err it
 read d n = self.read_max d n 65535
 utf8 d n = res.match self.read d n res.ok u.dec it res.err it

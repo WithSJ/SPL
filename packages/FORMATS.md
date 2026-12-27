@@ -58,7 +58,7 @@ functions, for example `spm doc yaml`.
 | 46 | OGG | audio/ogg | header | - | pages, codec, duration | done |
 | 47 | MP4 / MOV / M4A | video/mp4 | header | - | box tree, duration, tracks, codecs, size | done |
 | 48 | AVI | video/avi | header | - | size, frames, fps, codecs | done |
-| 49 | ZIP | archive/zip | full | full | stored and deflate read; written stored; no ZIP64 or encryption | done |
+| 49 | ZIP | archive/zip | full | full | stored and deflate read, with a password too (AES, ZipCrypto); written stored without one; no ZIP64 | done |
 | 50 | GZIP | archive/gzip | full | full | one member; written uncompressed | done |
 | 51 | TAR | archive/tar | full | full | ustar; long names are read, written names up to 100 bytes | done |
 | 52 | DOCX | office/docx | basic | - | paragraphs, heading styles, tables; no headers, footers, notes | done |

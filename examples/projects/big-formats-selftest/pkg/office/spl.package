@@ -2,7 +2,7 @@ spl-package 1
 name office
 version 0.3.0
 dialect spl23
-summary Read documents: DOCX, XLSX, PPTX, EPUB, PDF text, SQLite tables. Write simple PDF.
+summary Read documents: DOCX, XLSX, PPTX, EPUB, PDF text, SQLite tables. Write simple PDF and one-sheet XLSX.
 file part.s23
 file docx.s23
 file xlsx.s23

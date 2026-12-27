@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Package archive 0.3.0 reads ZIP entries with a password (`zipkey.read`): WinZip AES
+  and ZipCrypto. New package crypt 0.1.0 below it: SHA-1, HMAC, PBKDF2, AES.
 - Packages deflate, archive, markup and office 0.3.0: ZIP entries and XLSX sheets
   over 64 KiB with `inflate_max`, `zip.read_max`, `zip.add_max`, `xlsx.cells_max` and
   `xlsx.rows_max`, which take the largest size as an argument (at most 16 million

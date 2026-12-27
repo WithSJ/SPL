@@ -2,8 +2,9 @@ spl-package 1
 name archive
 version 0.3.0
 dialect spl23
-summary Archives: ZIP, GZIP and TAR, read (DEFLATE included) and written uncompressed.
+summary Archives: ZIP, GZIP and TAR, read (DEFLATE included) and written uncompressed; ZIP entries with a password, read.
 file zip.s23
+file zipkey.s23
 file gzip.s23
 file tar.s23
 require strx 0.1.0
@@ -11,3 +12,4 @@ require ascii 0.1.0
 require uni 0.2.0
 require bytes 0.2.0
 require deflate 0.3.0
+require crypt 0.1.0

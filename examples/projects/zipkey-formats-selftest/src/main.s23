@@ -1,0 +1,24 @@
+module main
+# Password ZIPs and the hashes and cipher below them. Expected values: the RFC
+# and FIPS test vectors, and Python for the archives (fixtures/make.py).
+import b pkg/bytes/bytes.s23
+import c pkg/bytes/bits.s23
+import u pkg/uni/uni.s23
+import h pkg/crypt/sha1.s23
+import a pkg/crypt/aes.s23
+import k pkg/archive/zipkey.s23
+err e = text.concat "ERR" text.from_i64 error.code e
+show q = res.match q text.join [text.from_i64 len it " " text.from_i64 c.crc32 it] "" self.err it
+hex v = text.split b.to_hex v "\n"
+one v = text.join self.hex v ""
+e s = u.enc s
+hashes = [self.one h.hash [] self.one h.hash self.e "abc" self.one h.hash vec.repeat 97 1000 self.one h.hmac self.e "Jefe" self.e "what do ya want for nothing?" self.one h.hmac vec.repeat 170 80 self.e "Test Using Larger Than Block-Size Key - Hash Key First"]
+keys = [self.one h.pbkdf2 self.e "password" self.e "salt" 1 20 self.one h.pbkdf2 self.e "password" self.e "salt" 4096 20 self.one h.pbkdf2 self.e "passwordPASSWORDpassword" self.e "saltSALTsaltSALTsaltSALTsaltSALTsalt" 4096 25]
+plain = map vec.range 0 16 * 17 it
+aes n = self.one a.block vec.range 0 n self.plain
+vectors = text.join vec.concat vec.concat self.hashes self.keys map [16 24 32] self.aes it "\n"
+yes q = res.match q if it "locked" "open" self.err it
+entry d n p = text.join [n self.yes k.locked d n self.show k.read d n p 2000000] " "
+names = ["aes128" "aes192" "aes256" "old" "stream" "stored" "open" "empty" "none"]
+broken d = self.show k.read put d 200 bit.xor at d 200 1 "aes128" "गुप्त 123" 2000000
+main args bytes = if text.eq at args 0 "damaged" self.broken bytes if text.eq at args 0 "vectors" self.vectors if text.eq at args 0 "small" self.show k.read bytes "aes256" "गुप्त 123" 1000 text.join map self.names self.entry bytes it at args 0 "\n"

@@ -29,7 +29,8 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | image | 0.2.0 | Pixels in and out: `png bmp tga pnm`; `ico`; headers of `gif jpeg webp`; colours in `pix`. |
 | audio | 0.2.0 | `wav midi`; headers and tags of `mp3 flac ogg`. |
 | video | 0.2.0 | Headers: `mp4` (MP4, MOV, M4A), `avi`. |
-| archive | 0.3.0 | `zip gzip tar`: read, write uncompressed; `zip.read_max` and `zip.add_max` past 64 KiB. |
+| crypt | 0.1.0 | `sha1` (hash, HMAC, PBKDF2) and `aes` (block, counter mode), for reading protected files. |
+| archive | 0.3.0 | `zip gzip tar`: read, write uncompressed; `zipkey` reads ZIP entries with a password (AES, ZipCrypto); `zip.read_max` and `zip.add_max` past 64 KiB. |
 | office | 0.3.0 | Read `docx xlsx pptx epub pdf sqlite`; write simple `pdf` and one-sheet `xlsx`; `xlsx.rows_max` for sheets past 64 KiB. |
 
 The packages on SPL23 are `json 0.3.0` and the 12 at 0.2.0 from `uni` to `office`;
