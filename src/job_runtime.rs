@@ -1,0 +1,417 @@
+// SPL23 job programs: the loop around `init`, `ask` and `reply`.
+//
+// The SPL functions stay pure. `ask` returns one command as a list of texts,
+// this fixed runtime carries it out, and `reply` gets a status and an answer.
+// Nothing but `print`, `error`, `sleep`, `time` and `exit` works unless the
+// operator allowed it on the command line:
+//
+//   [--allow read=DIR] [--allow write=DIR] [--allow run=PROGRAM]
+//   [--allow net=HOST:PORT] ... [--input REPLIES] [-- ARG...]
+//
+// With --input nothing is carried out: the commands are printed and the
+// replies come from the file, so tests have no side effects.
+//
+// Like the --input and --output rules, the directory checks use paths, not
+// handles: they are no sandbox against a process changing the tree meanwhile.
+
+pub const OK: i64 = 0;
+pub const DENIED: i64 = 1;
+pub const INVALID: i64 = 2;
+pub const MISSING: i64 = 3;
+pub const EXISTS: i64 = 4;
+pub const TIMEOUT: i64 = 5;
+pub const FAILED: i64 = 6;
+pub const TOO_LARGE: i64 = 7;
+pub const NOT_TEXT: i64 = 8;
+
+pub trait Program {
+    fn ask(&self) -> Vec<String>;
+    fn reply(&mut self, status: i64, answer: Vec<String>);
+}
+
+type Answer = Result<Vec<String>, (i64, String)>;
+
+#[derive(Default)]
+pub struct Allow {
+    read: Vec<PathBuf>,
+    write: Vec<PathBuf>,
+    run: Vec<String>,
+    net: Vec<String>,
+}
+
+fn no<T>(status: i64, message: impl Into<String>) -> Result<T, (i64, String)> {
+    Err((status, message.into()))
+}
+
+fn io(error: std::io::Error) -> (i64, String) {
+    use std::io::ErrorKind::*;
+    let status = match error.kind() {
+        NotFound => MISSING,
+        AlreadyExists => EXISTS,
+        TimedOut | WouldBlock => TIMEOUT,
+        _ => FAILED,
+    };
+    (status, error.kind().to_string())
+}
+
+/// Takes the `--allow` options out of the arguments before `--`.
+pub fn options(args: impl Iterator<Item = OsString>) -> Result<(Allow, Vec<OsString>), String> {
+    let (mut allow, mut rest, mut args) = (Allow::default(), Vec::new(), args);
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            rest.push(arg);
+            rest.extend(args);
+            break;
+        }
+        if arg != "--allow" {
+            rest.push(arg);
+            continue;
+        }
+        let value = args.next().and_then(|v| v.into_string().ok()).ok_or("--allow requires KIND=VALUE")?;
+        let (kind, value) = value.split_once('=').filter(|(_, v)| !v.is_empty()).ok_or("--allow requires KIND=VALUE")?;
+        let folder = || {
+            std::fs::canonicalize(value).ok().filter(|p| p.is_dir()).ok_or_else(|| format!("--allow {kind}: `{value}` is not a directory"))
+        };
+        match kind {
+            "read" => allow.read.push(folder()?),
+            "write" => allow.write.push(folder()?),
+            "run" => allow.run.push(value.to_owned()),
+            "net" => allow.net.push(value.to_ascii_lowercase()),
+            _ => return Err(format!("--allow {kind}: expected read, write, run or net")),
+        }
+    }
+    Ok((allow, rest))
+}
+
+/// Runs to `exit` and returns the exit code.
+pub fn run(program: &mut dyn Program, allow: &Allow, replies: Option<String>, limit: usize) -> Result<i32, String> {
+    let mut script = replies.as_deref().map(|t| t.lines().enumerate());
+    loop {
+        let command = program.ask();
+        let words: Vec<&str> = command.iter().map(String::as_str).collect();
+        check(&words)?;
+        if let Some(script) = &mut script {
+            say(&escape(&command), false)?;
+            if matches!(words[..], [] | ["exit", _]) && script.next().is_some() {
+                return Err("replies are left over after the end".into());
+            }
+        }
+        let answer = match words[..] {
+            [] => return Ok(0),
+            ["exit", code] => return Ok(code.parse().expect("checked")),
+            ["print" | "error", _] if script.is_some() => Ok(vec![]),
+            _ => match &mut script {
+                Some(script) => {
+                    let (n, line) = script.next().ok_or_else(|| format!("no reply left for `{}`", words[0]))?;
+                    let mut fields = line.split('\t').map(unescape).collect::<Option<Vec<_>>>().ok_or_else(|| format!("reply line {}: bad escape", n + 1))?;
+                    let status = fields.remove(0).parse::<i64>().map_err(|_| format!("reply line {}: expected a status number", n + 1))?;
+                    program.reply(status, fields);
+                    continue;
+                }
+                None => perform(&words, allow, limit),
+            },
+        };
+        match answer {
+            Ok(answer) => program.reply(OK, answer),
+            Err((status, message)) => program.reply(status, vec![message]),
+        }
+    }
+}
+
+fn number(text: &str, most: u64) -> Option<u64> {
+    text.parse().ok().filter(|n| *n <= most && text.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// A command that no operator setting could make right is a mistake in the program.
+fn check(words: &[&str]) -> Result<(), String> {
+    let good = match words {
+        [] | ["time"] => true,
+        ["print" | "error" | "read" | "read_hex" | "list", _] => true,
+        ["append" | "write" | "write_hex" | "replace" | "replace_hex", _, _] => true,
+        ["exit", code] => number(code, 125).is_some(),
+        ["sleep", ms] => number(ms, 3_600_000).is_some(),
+        ["run", seconds, _, ..] => number(seconds, 86_400).is_some(),
+        ["http", seconds, _, _, _, headers @ ..] => number(seconds, 3_600).is_some() && headers.len() % 2 == 0,
+        _ => false,
+    };
+    if good { Ok(()) } else { Err(format!("`ask` returned an unknown or incomplete command: {}", escape(words))) }
+}
+
+fn escape<T: AsRef<str>>(words: &[T]) -> String {
+    let one = |w: &T| w.as_ref().replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n").replace('\r', "\\r");
+    words.iter().map(one).collect::<Vec<_>>().join("\t")
+}
+
+fn unescape(text: &str) -> Option<String> {
+    let (mut out, mut chars) = (String::new(), text.chars());
+    while let Some(c) = chars.next() {
+        out.push(if c != '\\' { c } else {
+            match chars.next()? { '\\' => '\\', 't' => '\t', 'n' => '\n', 'r' => '\r', _ => return None }
+        });
+    }
+    Some(out)
+}
+
+fn say(text: &str, error: bool) -> Result<(), String> {
+    let line = format!("{text}\n");
+    let put = |out: &mut dyn Write| out.write_all(line.as_bytes()).and_then(|()| out.flush());
+    if error { put(&mut std::io::stderr()) } else { put(&mut std::io::stdout()) }.map_err(|e| format!("cannot write: {}", e.kind()))
+}
+
+fn perform(words: &[&str], allow: &Allow, limit: usize) -> Answer {
+    let printed = |error| move |text: &str| say(text, error).map(|()| vec![]).map_err(|e| (FAILED, e));
+    match words {
+        ["print", text] => printed(false)(text),
+        ["error", text] => printed(true)(text),
+        ["sleep", ms] => {
+            std::thread::sleep(Duration::from_millis(number(ms, u64::MAX).expect("checked")));
+            Ok(vec![])
+        }
+        ["time"] => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_| (FAILED, "clock before 1970".to_owned()))?;
+            Ok(vec![now.as_millis().to_string()])
+        }
+        ["read", path] => String::from_utf8(read(path, allow, limit)?).map(|t| vec![t]).map_err(|_| (NOT_TEXT, "not valid UTF-8".into())),
+        ["read_hex", path] => {
+            // Two digits a byte must fit the limit as well.
+            let bytes = read(path, allow, limit / 2)?;
+            let mut out = String::with_capacity(bytes.len() * 2);
+            for b in bytes {
+                for digit in [b >> 4, b & 15] { out.push(char::from_digit(digit.into(), 16).expect("hex digit")) }
+            }
+            Ok(vec![out])
+        }
+        ["list", path] => list(path, allow),
+        ["append", path, text] => {
+            let path = inside(path, &allow.write)?;
+            store(std::fs::OpenOptions::new().append(true).create(true).open(path), text.as_bytes())
+        }
+        ["write", path, text] => create(&inside(path, &allow.write)?, text.as_bytes()),
+        ["write_hex", path, text] => create(&inside(path, &allow.write)?, &unhex(text)?),
+        ["replace", path, text] => replace(&inside(path, &allow.write)?, text.as_bytes()),
+        ["replace_hex", path, text] => replace(&inside(path, &allow.write)?, &unhex(text)?),
+        ["run", seconds, program, args @ ..] => execute(seconds, program, args, allow, limit),
+        ["http", seconds, method, url, body, headers @ ..] => http(seconds, method, url, body, headers, allow, limit),
+        _ => no(INVALID, "unknown command"),
+    }
+}
+
+fn unhex(text: &str) -> Result<Vec<u8>, (i64, String)> {
+    let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    text.as_bytes().chunks(2).map(|p| match p { [a, b] => Some(digit(*a)? << 4 | digit(*b)?), _ => None })
+        .collect::<Option<_>>().ok_or((INVALID, "not hexadecimal".into()))
+}
+
+/// The real path if it lies in an allowed directory. The parent must exist.
+fn inside(path: &str, allowed: &[PathBuf]) -> Result<PathBuf, (i64, String)> {
+    if allowed.is_empty() { return no(DENIED, "not allowed") }
+    let given = Path::new(path);
+    let mut plain = !path.is_empty() && !path.contains('\0');
+    for part in given.components() {
+        match part {
+            Component::ParentDir => plain = false,
+            // Names that Windows would read as a device, a stream or another name.
+            Component::Normal(name) if cfg!(windows) => {
+                let name = name.to_string_lossy();
+                plain &= !name.contains(':') && !name.ends_with(['.', ' ']) && !spl_host_is_device(&name);
+            }
+            _ => {}
+        }
+    }
+    if !plain { return no(INVALID, "path is not plain") }
+    let real = match std::fs::symlink_metadata(given) {
+        Ok(_) => std::fs::canonicalize(given).map_err(io)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let name = given.file_name().ok_or((INVALID, "path is not plain".to_owned()))?;
+            let parent = given.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            std::fs::canonicalize(parent).map_err(io)?.join(name)
+        }
+        Err(e) => return Err(io(e)),
+    };
+    if allowed.iter().any(|dir| real.starts_with(dir)) { Ok(real) } else { no(DENIED, "not allowed") }
+}
+
+fn read(path: &str, allow: &Allow, limit: usize) -> Result<Vec<u8>, (i64, String)> {
+    let path = inside(path, &allow.read)?;
+    if path.is_dir() { return no(INVALID, "is a directory") }
+    let mut out = Vec::new();
+    std::fs::File::open(path).map_err(io)?.take(limit as u64 + 1).read_to_end(&mut out).map_err(io)?;
+    if out.len() > limit { return no(TOO_LARGE, "too large") }
+    Ok(out)
+}
+
+/// Names in order of their characters; directories end with "/".
+fn list(path: &str, allow: &Allow) -> Answer {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(inside(path, &allow.read)?).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let name = entry.file_name().into_string().map_err(|_| (NOT_TEXT, "a name is not valid Unicode".to_owned()))?;
+        names.push(if entry.path().is_dir() { name + "/" } else { name });
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// The data is on the disk before the program hears of it.
+fn store(file: std::io::Result<std::fs::File>, data: &[u8]) -> Answer {
+    let mut file = file.map_err(io)?;
+    file.write_all(data).and_then(|()| file.sync_all()).map_err(io)?;
+    Ok(vec![])
+}
+
+fn create(path: &Path, data: &[u8]) -> Answer {
+    store(std::fs::OpenOptions::new().write(true).create_new(true).open(path), data)
+}
+
+/// Writes a new file beside the old one, then renames: readers see the old or the new content.
+fn replace(path: &Path, data: &[u8]) -> Answer {
+    if path.is_dir() { return no(INVALID, "is a directory") }
+    let mut name = path.file_name().expect("plain path").to_owned();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let fresh = path.with_file_name(name);
+    let done = create(&fresh, data).and_then(|_| std::fs::rename(&fresh, path).map_err(io));
+    if let Err(e) = done {
+        if e.0 != EXISTS { let _ = std::fs::remove_file(&fresh); }
+        return Err(e);
+    }
+    Ok(vec![])
+}
+
+fn seconds_of(text: &str) -> Duration { Duration::from_secs(number(text, u64::MAX).expect("checked").max(1)) }
+
+fn execute(seconds: &str, program: &str, args: &[&str], allow: &Allow, limit: usize) -> Answer {
+    if !allow.run.iter().any(|p| p == program) { return no(DENIED, "not allowed") }
+    let end = Instant::now() + seconds_of(seconds);
+    let mut child = std::process::Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(io)?;
+    fn gather(pipe: Option<impl Read + Send + 'static>, limit: usize) -> Receiver<Option<Vec<u8>>> {
+        let (send, receive) = channel();
+        std::thread::spawn(move || {
+            let (mut pipe, mut out) = (pipe.expect("piped"), Vec::new());
+            let whole = (&mut pipe).take(limit as u64 + 1).read_to_end(&mut out).is_ok() && out.len() <= limit;
+            // Keep reading so that the program can end.
+            let _ = std::io::copy(&mut pipe, &mut std::io::sink());
+            let _ = send.send(whole.then_some(out));
+        });
+        receive
+    }
+    let (out, err) = (gather(child.stdout.take(), limit), gather(child.stderr.take(), limit));
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(5)),
+            other => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return match other { Err(e) => Err(io(e)), _ => no(TIMEOUT, "time is over") };
+            }
+        }
+    };
+    // A process it started may hold the pipes open after it ended.
+    let text = |from: Receiver<Option<Vec<u8>>>| match from.recv_timeout(end.saturating_duration_since(Instant::now()).max(Duration::from_secs(1))) {
+        Ok(Some(bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(None) => no(TOO_LARGE, "output is too large"),
+        Err(_) => no(TIMEOUT, "output did not end"),
+    };
+    Ok(vec![status.code().unwrap_or(-1).to_string(), text(out)?, text(err)?])
+}
+
+fn http(seconds: &str, method: &str, url: &str, body: &str, headers: &[&str], allow: &Allow, limit: usize) -> Answer {
+    let Some(rest) = url.strip_prefix("http://") else { return no(INVALID, "only http:// addresses") };
+    let (place, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let path = path.split('#').next().unwrap_or("");
+    let path = if path.starts_with('/') { path.to_owned() } else { format!("/{path}") };
+    let token = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.!~*'+^`|%&$#".contains(&b));
+    let plain = |t: &str| !t.contains(|c: char| c.is_control() && c != '\t');
+    if place.contains('@') || !url.bytes().all(|b| b.is_ascii_graphic()) || !token(method) { return no(INVALID, "bad address or method") }
+    let own = ["host", "content-length", "connection", "transfer-encoding"];
+    if !headers.chunks(2).all(|h| token(h[0]) && plain(h[1]) && !own.contains(&h[0].to_ascii_lowercase().as_str())) { return no(INVALID, "bad header") }
+    let port = place.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok());
+    let target = if port { place.to_ascii_lowercase() } else { format!("{}:80", place.to_ascii_lowercase()) };
+    if !allow.net.contains(&target) { return no(DENIED, "not allowed") }
+    let end = Instant::now() + seconds_of(seconds);
+    let left = || Some(end.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
+    let mut stream = None;
+    for address in target.to_socket_addrs().map_err(io)? {
+        match TcpStream::connect_timeout(&address, left().expect("time")) { Ok(s) => { stream = Some(Ok(s)); break } Err(e) => stream = Some(Err(e)) }
+    }
+    let mut stream = stream.ok_or((MISSING, "no address".to_owned()))?.map_err(io)?;
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {place}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    for h in headers.chunks(2) { request += &format!("{}: {}\r\n", h[0], h[1]) }
+    stream.set_write_timeout(left()).map_err(io)?;
+    stream.write_all((request + "\r\n" + body).as_bytes()).map_err(io)?;
+    let (mut raw, mut buffer) = (Vec::new(), [0; 16384]);
+    loop {
+        if Instant::now() >= end { return no(TIMEOUT, "time is over") }
+        // Some servers keep the connection open in spite of `close`.
+        if let Some(found) = response(&raw, method, false)? { return found_text(found, limit) }
+        stream.set_read_timeout(left()).map_err(io)?;
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&buffer[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(io(e)),
+        }
+        if raw.len() > limit + 65_536 { return no(TOO_LARGE, "answer is too large") }
+    }
+    match response(&raw, method, true)? { Some(found) => found_text(found, limit), None => no(FAILED, "answer is cut off") }
+}
+
+struct Found { status: String, headers: Vec<String>, body: Vec<u8> }
+
+fn found_text(found: Found, limit: usize) -> Answer {
+    if found.body.len() > limit { return no(TOO_LARGE, "answer is too large") }
+    let body = String::from_utf8(found.body).map_err(|_| (NOT_TEXT, "answer is not valid UTF-8".to_owned()))?;
+    Ok([vec![found.status, body], found.headers].concat())
+}
+
+/// The whole response, or None if more has to come. Header names in lower case.
+fn response(raw: &[u8], method: &str, ended: bool) -> Result<Option<Found>, (i64, String)> {
+    let bad = || (FAILED, "answer is not HTTP".to_owned());
+    let mut raw = raw;
+    loop {
+        let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+            return if raw.len() > 65_536 { Err(bad()) } else { Ok(None) };
+        };
+        let head = String::from_utf8_lossy(&raw[..at]);
+        let mut lines = head.split("\r\n");
+        let first = lines.next().unwrap_or("");
+        let status = first.split(' ').nth(1).filter(|s| first.starts_with("HTTP/1.") && s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit())).ok_or_else(bad)?.to_owned();
+        let mut headers = Vec::new();
+        for line in lines {
+            let (name, value) = line.split_once(':').ok_or_else(bad)?;
+            headers.extend([name.to_ascii_lowercase(), value.trim().to_owned()]);
+        }
+        let body = &raw[at + 4..];
+        // 100 and the other interim answers come before the real one.
+        if status.starts_with('1') { raw = body; continue }
+        let find = |name: &str| headers.chunks(2).find(|h| h[0] == name).map(|h| h[1].clone());
+        let body = if method == "HEAD" || status == "204" || status == "304" {
+            Some(vec![])
+        } else if find("transfer-encoding").is_some_and(|v| v.eq_ignore_ascii_case("chunked")) {
+            chunks(body).ok_or_else(bad)?
+        } else if let Some(size) = find("content-length") {
+            body.get(..size.parse::<usize>().map_err(|_| bad())?).map(<[u8]>::to_vec)
+        } else {
+            ended.then(|| body.to_vec())
+        };
+        return Ok(body.map(|body| Found { status, headers, body }));
+    }
+}
+
+/// None: damaged. Some(None): more has to come.
+fn chunks(mut raw: &[u8]) -> Option<Option<Vec<u8>>> {
+    let mut out = Vec::new();
+    loop {
+        let Some(at) = raw.windows(2).position(|w| w == b"\r\n") else { return (raw.len() < 1000).then_some(None) };
+        let line = std::str::from_utf8(&raw[..at]).ok()?;
+        let size = line.split(';').next()?.trim();
+        if size.is_empty() || size.len() > 8 || !size.bytes().all(|b| b.is_ascii_hexdigit()) { return None }
+        let size = usize::from_str_radix(size, 16).ok()?;
+        raw = &raw[at + 2..];
+        if size == 0 { return Some(Some(out)) }
+        if raw.len() < size + 2 { return Some(None) }
+        out.extend_from_slice(&raw[..size]);
+        if &raw[size..size + 2] != b"\r\n" { return None }
+        raw = &raw[size + 2..];
+    }
+}

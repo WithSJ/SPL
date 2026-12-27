@@ -193,6 +193,11 @@ record Img w i64 h i64 px [i64]
 bright m = Img.with_px m map Img.px m min 255 + it 10
 ```
 
+## Job programs
+
+A root module without `main` that defines `init`, `ask` and `reply` works with files,
+programs and HTTP through commands that the operator allows. See `docs/JOBS.md`.
+
 ## Limits
 
 Defaults stay small. A project may raise four caps, never past the maxima:

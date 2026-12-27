@@ -112,6 +112,10 @@ impl CheckedModule {
         self.funcs.iter().any(|f|calls(&f.body))
     }
     pub fn window(&self)->Option<[usize;3]>{if self.spl23{window_functions(self.funcs.iter().map(|f|f.name.as_str()))}else{None}}
+    /// The `init`, `ask` and `reply` of an SPL23 job program.
+    pub fn job(&self)->Option<[usize;3]>{if self.spl23{job_functions(self.funcs.iter().map(|f|f.name.as_str()))}else{None}}
+    /// Whether the program can start: it has `main` or the functions of a window or job.
+    pub fn runs(&self)->bool{self.has_main()||self.window().is_some()||self.job().is_some()}
     pub fn signature_line(&self)->String {
         self.funcs.iter().map(|f|format!("{}: ({}) -> {}",f.name,
             f.params.iter().map(|p|p.ty.spelling()).collect::<Vec<_>>().join(", "),f.ret.spelling()))
@@ -126,6 +130,13 @@ fn window_functions<'a>(names:impl Iterator<Item=&'a str>+Clone)->Option<[usize;
     let at=|name:&str|names.clone().position(|n|n==name);
     if at("main").is_some(){return None}
     Some([at("m0_init")?,at("m0_view")?,at("m0_update")?])
+}
+/// A root module with neither `main` nor the functions of a window that defines
+/// these three is a job program.
+fn job_functions<'a>(names:impl Iterator<Item=&'a str>+Clone)->Option<[usize;3]>{
+    let at=|name:&str|names.clone().position(|n|n==name);
+    if at("main").is_some()||window_functions(names.clone()).is_some(){return None}
+    Some([at("m0_init")?,at("m0_ask")?,at("m0_reply")?])
 }
 
 type Tid=usize;
@@ -992,6 +1003,20 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
         let args=c.types.declared_type(&Type::OwnedSeq(Box::new(Type::Text)),&c.sigs[init].span)?;
         let pairs=[(init,c.sigs[init].params.first().copied(),args),(view,Some(c.sigs[view].params[0]),state),(view,Some(c.sigs[view].ret),text),
             (update,Some(c.sigs[update].params[0]),state),(update,Some(c.sigs[update].params[1]),text),(update,Some(c.sigs[update].params[2]),text),(update,Some(c.sigs[update].ret),state)];
+        for (i,inferred,wanted) in pairs{
+            if let Some(t)=inferred{let span=c.sigs[i].span.clone();c.types.unify(t,wanted,&span)?;}
+        }
+    }
+    if spl23&&host&&let Some([init,ask,reply])=job_functions(module.funcs.iter().map(|f|f.name.as_str())){
+        // init [args] = STATE; ask STATE = [text]; reply STATE status answer = STATE
+        for (i,counts,form) in [(init,0..=1,"init` takes nothing or the arguments"),(ask,1..=1,"ask` takes the state"),(reply,3..=3,"reply` takes the state, a status and an answer")]{
+            if !counts.contains(&c.sigs[i].params.len()){return Err(err(&c.sigs[i].span,format!("job program: `{form}")))}
+        }
+        let state=c.sigs[init].ret;
+        let texts=c.types.declared_type(&Type::OwnedSeq(Box::new(Type::Text)),&c.sigs[ask].span)?;
+        let number=c.types.declared_type(&Type::I64,&c.sigs[reply].span)?;
+        let pairs=[(init,c.sigs[init].params.first().copied(),texts),(ask,Some(c.sigs[ask].params[0]),state),(ask,Some(c.sigs[ask].ret),texts),
+            (reply,Some(c.sigs[reply].params[0]),state),(reply,Some(c.sigs[reply].params[1]),number),(reply,Some(c.sigs[reply].params[2]),texts),(reply,Some(c.sigs[reply].ret),state)];
         for (i,inferred,wanted) in pairs{
             if let Some(t)=inferred{let span=c.sigs[i].span.clone();c.types.unify(t,wanted,&span)?;}
         }
