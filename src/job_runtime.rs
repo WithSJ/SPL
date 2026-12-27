@@ -132,6 +132,8 @@ fn check(words: &[&str]) -> Result<(), String> {
         ["sleep", ms] => number(ms, 3_600_000).is_some(),
         ["run", seconds, _, ..] => number(seconds, 86_400).is_some(),
         ["http", seconds, _, _, _, headers @ ..] => number(seconds, 3_600).is_some() && headers.len() % 2 == 0,
+        ["dns", _] => true,
+        ["tcp" | "udp", seconds, _, _] => number(seconds, 3_600).is_some(),
         _ => false,
     };
     if good { Ok(()) } else { Err(format!("`ask` returned an unknown or incomplete command: {}", escape(words))) }
@@ -192,6 +194,9 @@ fn perform(words: &[&str], allow: &Allow, limit: usize) -> Answer {
         ["replace_hex", path, text] => replace(&inside(path, &allow.write)?, &unhex(text)?),
         ["run", seconds, program, args @ ..] => execute(seconds, program, args, allow, limit),
         ["http", seconds, method, url, body, headers @ ..] => http(seconds, method, url, body, headers, allow, limit),
+        ["dns", host] => dns(host, allow),
+        ["tcp", seconds, target, data] => tcp(seconds, target, &unhex(data)?, allow, limit),
+        ["udp", seconds, target, data] => udp(seconds, target, &unhex(data)?, allow, limit),
         _ => no(INVALID, "unknown command"),
     }
 }
@@ -354,6 +359,78 @@ fn http(seconds: &str, method: &str, url: &str, body: &str, headers: &[&str], al
         if raw.len() > limit + 65_536 { return no(TOO_LARGE, "answer is too large") }
     }
     match response(&raw, method, true)? { Some(found) => found_text(found, limit), None => no(FAILED, "answer is cut off") }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        for digit in [b >> 4, b & 15] { out.push(char::from_digit(digit.into(), 16).expect("hex digit")) }
+    }
+    out
+}
+
+/// `HOST:PORT` in lower case, if it is one that `--allow net` (or `allow net`) gave.
+fn allowed_target(target: &str, allow: &Allow) -> Result<String, (i64, String)> {
+    let target = target.to_ascii_lowercase();
+    if target.rsplit_once(':').is_none_or(|(h, p)| h.is_empty() || p.parse::<u16>().is_err()) { return no(INVALID, "expected HOST:PORT") }
+    if !allow.net.contains(&target) { return no(DENIED, "not allowed") }
+    Ok(target)
+}
+
+/// The addresses of a host that some allowed `HOST:PORT` names.
+fn dns(host: &str, allow: &Allow) -> Answer {
+    let host = host.to_ascii_lowercase();
+    if !allow.net.iter().any(|t| t.rsplit_once(':').is_some_and(|(h, _)| h == host)) { return no(DENIED, "not allowed") }
+    let mut out: Vec<String> = Vec::new();
+    for a in (host.as_str(), 0).to_socket_addrs().map_err(io)? {
+        let ip = a.ip().to_string();
+        if !out.contains(&ip) { out.push(ip) }
+    }
+    if out.is_empty() { no(MISSING, "no address") } else { Ok(out) }
+}
+
+/// Sends `data` over TCP, closes the sending side, and returns all that comes
+/// back until the other side closes, as hex.
+fn tcp(seconds: &str, target: &str, data: &[u8], allow: &Allow, limit: usize) -> Answer {
+    let target = allowed_target(target, allow)?;
+    let end = Instant::now() + seconds_of(seconds);
+    let left = || Some(end.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
+    let mut stream = None;
+    for address in target.to_socket_addrs().map_err(io)? {
+        match TcpStream::connect_timeout(&address, left().expect("time")) { Ok(s) => { stream = Some(Ok(s)); break } Err(e) => stream = Some(Err(e)) }
+    }
+    let mut stream = stream.ok_or((MISSING, "no address".to_owned()))?.map_err(io)?;
+    stream.set_write_timeout(left()).map_err(io)?;
+    stream.write_all(data).map_err(io)?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let (mut raw, mut buffer) = (Vec::new(), [0; 16384]);
+    loop {
+        if Instant::now() >= end { return no(TIMEOUT, "time is over") }
+        stream.set_read_timeout(left()).map_err(io)?;
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&buffer[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(io(e)),
+        }
+        if raw.len() * 2 > limit { return no(TOO_LARGE, "answer is too large") }
+    }
+    Ok(vec![hex(&raw)])
+}
+
+/// Sends one UDP datagram and returns the first one that comes back, as hex.
+fn udp(seconds: &str, target: &str, data: &[u8], allow: &Allow, limit: usize) -> Answer {
+    let target = allowed_target(target, allow)?;
+    let address = target.to_socket_addrs().map_err(io)?.next().ok_or((MISSING, "no address".to_owned()))?;
+    let local = if address.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+    let socket = std::net::UdpSocket::bind(local).map_err(io)?;
+    socket.connect(address).map_err(io)?;
+    socket.set_read_timeout(Some(seconds_of(seconds).max(Duration::from_millis(1)))).map_err(io)?;
+    socket.send(data).map_err(io)?;
+    let mut buffer = vec![0; 65_536];
+    let n = socket.recv(&mut buffer).map_err(io)?;
+    if n * 2 > limit { return no(TOO_LARGE, "answer is too large") }
+    Ok(vec![hex(&buffer[..n])])
 }
 
 struct Found { status: String, headers: Vec<String>, body: Vec<u8> }
