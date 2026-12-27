@@ -708,6 +708,11 @@ impl Emit<'_>{
             F::TextFromBytes=>format!("{{let xs:&[i64]={};xs.iter().map(|&b|u8::try_from(b).ok()).collect::<Option<Vec<u8>>>().and_then(|v|String::from_utf8(v).ok()).ok_or(SplError::InvalidText)}}",self.expr(&args[0],true)),
             F::TextCmp=>format!("{{let l:&str={};let r:&str={};l.cmp(r) as i64}}",self.text_ref(&args[0]),self.text_ref(&args[1])),
             F::ErrorCustom=>format!("{{let c:i64={};if c<100{{{};}}SplError::Custom(c)}}",v(0),self.trap(n,"domain")),
+            // Digits outside 0..=17 trap `domain`.
+            F::Fixed=>format!("{{let x:f64={};let d:i64={};if !(0..=17).contains(&d){{{};}}format!(\"{{:.*}}\",d as usize,x)}}",v(0),v(1),self.trap(n,"domain")),
+            // Both operands evaluate L-to-R first; then the message goes to
+            // stderr (write errors are ignored) and the value is returned unchanged.
+            F::Trace=>format!("{{let m:&str={};let x={};{{use std::io::Write as _;let _=writeln!(std::io::stderr(),\"{{}}\",m);}}x}}",self.text_ref(&args[0]),v(1)),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }
