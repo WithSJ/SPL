@@ -71,6 +71,8 @@ pub enum ExprKind {
     /// A built-in or user function with exactly its declared number of
     /// arguments. The second argument of `get` is always `Int(0..=7)`.
     Apply { name: String, args: Vec<Expr> },
+    /// SPL23 only: `let NAME VALUE BODY` binds `NAME` to `VALUE` inside `BODY`.
+    Let { name: String, value: Box<Expr>, body: Box<Expr> },
 }
 
 struct Token<'a> {
@@ -117,7 +119,7 @@ fn is_name_byte(byte: u8) -> bool {
 /// Message for a name that cannot be declared, naming reserved words so an
 /// author (often a model) knows to pick another name.
 fn bad_name(text: &str) -> String {
-    if builtin_arity(text).is_some() || matches!(text, "true" | "false" | "it" | "acc") {
+    if builtin_arity(text).is_some() || matches!(text, "true" | "false" | "it" | "acc" | "let") {
         format!("invalid declaration name: `{text}` is reserved; choose another name")
     } else {
         "invalid declaration name".to_owned()
@@ -364,6 +366,10 @@ struct BodyParser<'a> {
     reserved_imports: &'a [&'a str],
     /// Whether `self.name` calls the local function `name`.
     scoped: bool,
+    /// SPL23: whether `let NAME VALUE BODY` is accepted.
+    allow_let: bool,
+    /// Names bound by enclosing `let` expressions, innermost last.
+    lets: Vec<String>,
     next: usize,
 }
 
@@ -421,6 +427,22 @@ impl BodyParser<'_> {
             "true" => ExprKind::Bool(true),
             "false" => ExprKind::Bool(false),
             "it" | "acc" => ExprKind::Var(text.to_owned()),
+            "let" if self.allow_let => {
+                let Some(name) = self.def.body.get(self.next) else {
+                    return fail(span, "let requires a name, a value and a body");
+                };
+                let (name_text, name_span) = (name.text, name.span);
+                if name.literal.is_some() || !is_declarable(name_text) || name_text == "let" {
+                    return fail(name_span, bad_name(name_text));
+                }
+                self.next += 1;
+                let value = self.expr(depth + 1)?;
+                self.lets.push(name_text.to_owned());
+                let body = self.expr(depth + 1);
+                self.lets.pop();
+                ExprKind::Let { name: name_text.to_owned(), value: Box::new(value), body: Box::new(body?) }
+            }
+            _ if self.lets.iter().any(|l| l == text) => ExprKind::Var(text.to_owned()),
             _ if self.def.params.contains(&text) => ExprKind::Var(text.to_owned()),
             _ if is_integer(text) => match text.parse() {
                 Ok(value) => ExprKind::Int(value),
@@ -548,6 +570,19 @@ pub fn parse_with_float_vec_imports(source:&str,externs:&HashMap<String,usize>)-
     parse_module_scoped(source,Some(externs),&reserved,true,true)
 }
 
+/// SPL23: like [`parse_with_dict_imports`], plus `let NAME VALUE BODY`.
+///
+/// `let` becomes a reserved word. The bound name follows the same rules as a
+/// parameter: it shadows functions and outer names inside `BODY` only, and is
+/// always a bare [`ExprKind::Var`] that takes no arguments.
+pub fn parse_with_spl23_imports(
+    source: &str,
+    externs: &HashMap<String, usize>,
+) -> Result<Module, Diagnostic> {
+    let reserved = ["try.at", "text.len", "text.at", "float.sum", "dict.get", "dict.len"];
+    parse_module_full(source, Some(externs), &reserved, true, true, true)
+}
+
 /// SPL22 only: like [`parse_with_float_vec_imports`], but `externs` may also
 /// register `dict.get` and `dict.len` despite `get` and `len` being reserved.
 ///
@@ -578,10 +613,29 @@ fn parse_module_scoped(
     text_literals: bool,
     scoped: bool,
 ) -> Result<Module, Diagnostic> {
+    parse_module_full(source, externs, reserved_imports, text_literals, scoped, false)
+}
+
+/// `allow_let` enables SPL23 `let` expressions and reserves `let`.
+fn parse_module_full(
+    source: &str,
+    externs: Option<&HashMap<String, usize>>,
+    reserved_imports: &[&str],
+    text_literals: bool,
+    scoped: bool,
+    allow_let: bool,
+) -> Result<Module, Diagnostic> {
     if source.len() > MAX_SOURCE_BYTES {
         return fail(Span { line: 1, col: 1 }, "source too large");
     }
     let defs = definitions(source, externs.is_some(), text_literals)?;
+    if allow_let {
+        for def in &defs {
+            if def.name == "let" || def.params.contains(&"let") {
+                return fail(def.span, bad_name("let"));
+            }
+        }
+    }
     let arities: HashMap<&str, usize> = defs.iter().map(|d| (d.name, d.params.len())).collect();
     let mut funcs = Vec::with_capacity(defs.len());
     for def in &defs {
@@ -594,6 +648,8 @@ fn parse_module_scoped(
             externs,
             reserved_imports,
             scoped,
+            allow_let,
+            lets: Vec::new(),
             next: 0,
         };
         let body = parser.expr(0)?;
@@ -625,6 +681,7 @@ mod tests {
             ExprKind::Seq(items) => format!("[{}]", join(items)),
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
+            ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
         }
     }
 
@@ -756,6 +813,17 @@ mod tests {
         assert_err("f a b a = 1", 1, 1, "duplicate parameter");
         assert_err("f g = 1\ng = 1", 1, 1, "parameter collides with a function");
         assert_err("f f = 1", 1, 1, "parameter collides with a function");
+    }
+
+    #[test]
+    fn let_is_spl23_only_and_scoped() {
+        let externs = HashMap::new();
+        let m = parse_with_spl23_imports("f x = let y + x 1 let x * y 2 + x y", &externs).unwrap();
+        assert_eq!(show(&m.funcs[0].body), "(let y (+ $x 1) (let x (* $y 2) (+ $x $y)))");
+        let err = parse_with_spl23_imports("f = + let y 1 y y", &externs).unwrap_err();
+        assert_eq!(err.message, "unknown expression: y");
+        let err = parse_with_dict_imports("f = let y 1 y", &externs).unwrap_err();
+        assert_eq!(err.message, "unknown expression: let");
     }
 
     #[test]
@@ -1064,6 +1132,7 @@ mod spl9_scope_tests {
             ExprKind::Seq(items) => format!("[{}]", join(items)),
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
+            ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
         }
     }
 
