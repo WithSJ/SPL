@@ -97,3 +97,27 @@ The research proposed `mem NAME VALUE BODY` to name a value for the views.
 `spl mem ask --fn` already gives named, typed values: any value can be watched by
 passing it through a one-line helper function (`seen x = x`). A new keyword
 would add grammar for little gain, so it is left out unless a real case needs it.
+
+## For AI agents: the MCP server `spl-mcp`
+
+`spl-mcp` (built next to `spl`) gives any MCP client, such as Claude Code, the
+same tools: `spl_check`, `spl_map`, `spl_build` (with trap cards on by default),
+`spl_run` and `spl_ask`. Start it in the project folder; it runs the `spl`
+beside it, so all of `spl`'s path and size rules still apply, and it only runs
+programs from `build/`. It uses no network.
+
+Claude Code, in the project folder:
+
+```text
+claude mcp add spl -- /path/to/spl-mcp
+```
+
+or in `.mcp.json`:
+
+```json
+{"mcpServers":{"spl":{"command":"/path/to/spl-mcp"}}}
+```
+
+A typical loop: `spl_build` the entry file, `spl_run` it; on a trap read the
+card; if the bad value came from an earlier call, `spl_ask` that function.
+Program output is cut at 8 KiB per stream.
