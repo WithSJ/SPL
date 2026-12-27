@@ -71,6 +71,14 @@ fn appended<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)->Opt
     (all.len()>1&&is_field(all[0],acc,field,record)).then(||all.split_off(1))
 }
 
+/// The updates (push, concat, put) applied to the accumulator's own list
+/// field when `value` is such a chain: `vec.push R.f acc x`.
+fn list_updates<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)->Option<Vec<&'a CheckedExpr>>{
+    if !is_seq(&value.ty){return None}
+    let (root,updates)=chain(value);
+    (!updates.is_empty()&&is_field(root,acc,field,record)&&updates.iter().all(|u|!matches!(u.kind,CheckedKind::TextApply{..}|CheckedKind::DictApply{..}|CheckedKind::RecordApply{..}))).then_some(updates)
+}
+
 impl Emit<'_>{
     fn movable(&self,t:&Type)->bool{is_seq(t)||self.needs_owned_clone(t)}
 
@@ -83,7 +91,8 @@ impl Emit<'_>{
             Let{args,..}=>self.consumes(&args[1],acc),
             Call{func,args}=>self.consumed_argument(*func,args,acc).is_some(),
             RecordApply{op:RecordOp::New{..},args}=>args.iter().enumerate().any(|(i,x)|
-                x.ty==Type::Text&&(is_field(x,acc,i,&n.ty)||appended(x,acc,i,&n.ty).is_some())),
+                x.ty==Type::Text&&(is_field(x,acc,i,&n.ty)||appended(x,acc,i,&n.ty).is_some())
+                ||list_updates(x,acc,i,&n.ty).is_some()),
             _ if receiver(n).is_some()=>{
                 let (root,updates)=chain(n);
                 let later=|from:usize|updates[from..].iter().any(|u|rest(u).iter().any(|x|reads(x,acc)));
@@ -176,7 +185,13 @@ impl Emit<'_>{
         if acc.is_none(){before.push_str(&source)}
         for (k,(field,value)) in fields.iter().enumerate(){
             let once=fields.iter().filter(|(f,_)|f==field).count()==1;
-            if let Some(texts)=acc.filter(|_|once).and_then(|acc|appended(value,acc,*field,record)){
+            if let Some(updates)=acc.filter(|_|once).and_then(|acc|list_updates(value,acc,*field,record)){
+                // A list field grown from its own old value: operands and
+                // checks run first against the old list, then it moves.
+                let (b,a)=self.vec_update_parts(&updates,&format!("k{k}_"),&format!("out.f{field}"),false);
+                write!(before,"let mut k{k}_n=({start}).f{field}.len();{b}").expect("string formatting");
+                after.push_str(&a);
+            }else if let Some(texts)=acc.filter(|_|once).and_then(|acc|appended(value,acc,*field,record)){
                 for (j,p) in texts.iter().enumerate(){
                     write!(before,"let s{k}_{j}={};",self.expr(p,false)).expect("string formatting");
                     write!(after,"out.f{field}.push_str(&s{k}_{j});").expect("string formatting");
@@ -193,12 +208,21 @@ impl Emit<'_>{
     /// it is the accumulator itself: every operand and check runs against the
     /// old vector and a running length `n`, and only then is it moved.
     pub(super) fn vec_updates(&self,start:&str,updates:&[&CheckedExpr],direct:bool)->String{
+        let (before,after)=self.vec_update_parts(updates,"","out",direct);
+        if direct{format!("{{let mut n={start}.len();{before}let mut out={start};{after}out}}")}
+        else{format!("{{let mut out={start};let mut n=out.len();{before}{after}out}}")}
+    }
+    /// The operand code (`before`, against a running length `{p}n`) and the
+    /// changes to `target` (`after`) for a chain of vector updates. Names are
+    /// prefixed with `p` so several chains can share one block.
+    fn vec_update_parts(&self,updates:&[&CheckedExpr],p:&str,target:&str,direct:bool)->(String,String){
+        let n=format!("{p}n");
         let mut before=String::new();let mut after=String::new();
         for (k,u) in updates.iter().enumerate(){
             match &u.kind{
                 CheckedKind::VecApply{op:VecOp::Push,args}=>{
-                    write!(before,"let x{k}={};if n>=SPL_VEC_LIMIT{{{};}}n+=1;",self.expr(&args[1],false),self.trap(u,"limit")).expect("string formatting");
-                    write!(after,"out.push(x{k});").expect("string formatting");
+                    write!(before,"let {p}x{k}={};if {n}>=SPL_VEC_LIMIT{{{};}}{n}+=1;",self.expr(&args[1],false),self.trap(u,"limit")).expect("string formatting");
+                    write!(after,"{target}.push({p}x{k});").expect("string formatting");
                 }
                 CheckedKind::VecApply{op:VecOp::Concat,args}=>{
                     let (value,add)=match &args[1].kind{
@@ -208,18 +232,17 @@ impl Emit<'_>{
                         CheckedKind::Local(id) if !direct||!is_local(chain(u).0,*id)=>(self.expr(&args[1],true),"extend_from_slice"),
                         _=>(self.expr(&args[1],false),"extend"),
                     };
-                    write!(before,"let x{k}={value};n+=x{k}.len();if n>SPL_VEC_LIMIT{{{};}}",self.trap(u,"limit")).expect("string formatting");
-                    write!(after,"out.{add}(x{k});").expect("string formatting");
+                    write!(before,"let {p}x{k}={value};{n}+={p}x{k}.len();if {n}>SPL_VEC_LIMIT{{{};}}",self.trap(u,"limit")).expect("string formatting");
+                    write!(after,"{target}.{add}({p}x{k});").expect("string formatting");
                 }
                 CheckedKind::Apply{op:Op::Put,args}=>{
-                    write!(before,"let i{k}={};let x{k}={};let i{k}=usize::try_from(i{k}).ok().filter(|i|*i<n).unwrap_or_else(||{});",self.expr(&args[1],false),self.expr(&args[2],false),self.trap(u,"index")).expect("string formatting");
-                    write!(after,"out[i{k}]=x{k};").expect("string formatting");
+                    write!(before,"let {p}i{k}={};let {p}x{k}={};let {p}i{k}=usize::try_from({p}i{k}).ok().filter(|i|*i<{n}).unwrap_or_else(||{});",self.expr(&args[1],false),self.expr(&args[2],false),self.trap(u,"index")).expect("string formatting");
+                    write!(after,"{target}[{p}i{k}]={p}x{k};").expect("string formatting");
                 }
                 _=>unreachable!("vector update"),
             }
         }
-        if direct{format!("{{let mut n={start}.len();{before}let mut out={start};{after}out}}")}
-        else{format!("{{let mut out={start};let mut n=out.len();{before}{after}out}}")}
+        (before,after)
     }
     /// Updates of a temporary change it in place, and several updates of a
     /// local copy it once. One update of a local keeps the ordinary code, which

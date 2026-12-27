@@ -14,20 +14,14 @@ pub(super) mod spl_gui{
 }
 
 struct Window{program:&'static Program<'static>,view:usize,update:usize,state:Option<Value>}
-impl Window{
-    fn call(&self,func:usize,slots:Vec<Value>)->Value{
-        // The state is parameter 0; `update` may change it in place.
-        Frame{program:self.program,slots}.eval(&self.program.module.funcs[func].body,Some(0))
-    }
-}
 impl spl_gui::Program for Window{
     fn view(&self)->String{
         let state=self.state.clone().expect("state");
-        self.call(self.view,vec![state]).string().to_owned()
+        Frame::enter(self.program,self.view,vec![state]).string().to_owned()
     }
     fn event(&mut self,id:String,value:String){
         let state=self.state.take().expect("state");
-        self.state=Some(self.call(self.update,vec![state,Value::text(id),Value::text(value)]));
+        self.state=Some(Frame::enter(self.program,self.update,vec![state,Value::text(id),Value::text(value)]));
     }
 }
 
@@ -41,6 +35,6 @@ pub(crate) fn run_window(module:CheckedModule,files:Vec<(usize,String)>,[init,vi
     let first=&module.funcs[init];
     if first.params.is_empty()&&!host.args.is_empty(){host::spl_host_fail(host::spl_host_invalid("this program takes no arguments"))}
     let slots=if first.params.is_empty(){Vec::new()}else{vec![Value::strings(host.args)]};
-    let state=Some(Frame{program,slots}.expr(&first.body));
+    let state=Some(Frame::enter(program,init,slots));
     if let Some(view)=spl_gui::run(Box::new(Window{program,view,update,state}),host.input){host::spl_host_finish(view,host.output)}
 }

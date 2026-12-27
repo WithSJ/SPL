@@ -91,7 +91,7 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | 5 | Function arguments (`sort.by cmp xs`) | C | done (#31) |
 | 6 | Records with list fields; record fields later | C | list fields done (#34) |
 | 7 | Bounded recursion with a depth budget | C | done (#35) |
-| 8 | `trace`, `float.fixed`, byte helpers | C | planned |
+| 8 | `trace`, `float.fixed`, byte helpers | C | done: `debug.trace`, `float.fixed`; byte helpers came with SPL23 bytes |
 | 9 | One spec: SPL.md is the language; per-dialect specs kept as reference | C | done (#42) |
 | 10 | Formatter `spl fmt`, then a language server | P | formatter done |
 | 11 | `spl run` without Rust | P | done, also `spl project test --interpret` |

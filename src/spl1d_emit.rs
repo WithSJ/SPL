@@ -345,6 +345,7 @@ impl Emit<'_>{
             return v
         }
         if borrow{
+            if let Some(field)=self.list_field_ref(n){return field}
             if let Some(element)=self.element_ref(n){return format!("&({element})[..]")}
             return format!("&({})[..]",self.expr(n,false))
         }
@@ -419,12 +420,26 @@ impl Emit<'_>{
         else if let Some((id,field))=self.local_text_field(n){format!("({}).f{field}.as_str()",local(id))}
         else if let Some(element)=self.element_ref(n){format!("{element}.as_str()")}
         else if let Some((element,field))=self.element_field(n){format!("{element}.f{field}.as_str()")}
+        // Refinement D: a literal is lent as a static str, with no allocation.
+        else if let (Some(_),CheckedKind::Text(v))=(self.moves,&n.kind){format!("{v:?}")}
         else{format!("&({})",self.expr(n,false))}
     }
     /// Read-only argument to a private non-Copy record parameter. A checked
     /// local is either an existing &R (parameter/item) or a trap-free owned
     /// binding. A computed expression is evaluated exactly once to an owned
     /// temporary that lives through the call. No reference escapes the call.
+    /// SPL23: a read of a record's list field lends the field in place
+    /// instead of cloning it (benchmark 4.1). Only a local record or a
+    /// borrowed element qualifies, so nothing is evaluated twice.
+    fn list_field_ref(&self,n:&CheckedExpr)->Option<String>{
+        let CheckedKind::RecordApply{op:RecordOp::Get{field,..},args}=&n.kind else{return None};
+        if !is_seq(&n.ty){return None}
+        let base=match args[0].kind{
+            CheckedKind::Local(id)=>local(id),
+            _=>self.element_ref(&args[0])?,
+        };
+        Some(format!("&({base}).f{field}[..]"))
+    }
     fn record_ref(&self,n:&CheckedExpr)->String{
         debug_assert!(noncopy_record(self.module,&n.ty));
         if let CheckedKind::Local(id)=n.kind{
@@ -577,6 +592,13 @@ impl Emit<'_>{
             V::Push=>format!("{{let xs={};let item={};if xs.len()>=SPL_VEC_LIMIT{{{fail};}}let mut out=xs.to_vec();out.push(item);out}}",ar(0),v(1)),
             V::Concat=>format!("{{let l={};let r={};let total=l.len().checked_add(r.len()).filter(|n|*n<=SPL_VEC_LIMIT).unwrap_or_else(||{fail});let mut out=Vec::with_capacity(total);out.extend_from_slice(l);out.extend_from_slice(r);out}}",ar(0),ar(1)),
             V::Repeat=>format!("{{let item={};let count={};let n=usize::try_from(count).ok().filter(|n|*n<=SPL_VEC_LIMIT).unwrap_or_else(||{fail});vec![item;n]}}",v(0),v(1)),
+            // Refinement D: a one-character literal delimiter splits by char,
+            // which searches with memchr; the parts are the same.
+            V::Split if self.moves.is_some()&&matches!(&args[1].kind,CheckedKind::Text(d) if d.chars().count()==1)=>{
+                let CheckedKind::Text(d)=&args[1].kind else{unreachable!()};
+                let c=d.chars().next().expect("one character");
+                format!("{{let s:&str={};let mut out=Vec::with_capacity((s.matches({c:?}).count()+1).min(SPL_VEC_LIMIT+1));for part in s.split({c:?}){{if out.len()>=SPL_VEC_LIMIT{{{fail};}}out.push(part.to_owned());}}out}}",r(0))
+            }
             V::Split=>{
                 // Empty delimiter means exactly one text value per Unicode
                 // scalar, not extra leading/trailing empty elements.
@@ -708,6 +730,11 @@ impl Emit<'_>{
             F::TextFromBytes=>format!("{{let xs:&[i64]={};xs.iter().map(|&b|u8::try_from(b).ok()).collect::<Option<Vec<u8>>>().and_then(|v|String::from_utf8(v).ok()).ok_or(SplError::InvalidText)}}",self.expr(&args[0],true)),
             F::TextCmp=>format!("{{let l:&str={};let r:&str={};l.cmp(r) as i64}}",self.text_ref(&args[0]),self.text_ref(&args[1])),
             F::ErrorCustom=>format!("{{let c:i64={};if c<100{{{};}}SplError::Custom(c)}}",v(0),self.trap(n,"domain")),
+            // Digits outside 0..=17 trap `domain`.
+            F::Fixed=>format!("{{let x:f64={};let d:i64={};if !(0..=17).contains(&d){{{};}}format!(\"{{:.*}}\",d as usize,x)}}",v(0),v(1),self.trap(n,"domain")),
+            // Both operands evaluate L-to-R first; then the message goes to
+            // stderr (write errors are ignored) and the value is returned unchanged.
+            F::Trace=>format!("{{let m:&str={};let x={};{{use std::io::Write as _;let _=writeln!(std::io::stderr(),\"{{}}\",m);}}x}}",self.text_ref(&args[0]),v(1)),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }
@@ -911,7 +938,12 @@ impl Emit<'_>{
                 format!("{arr}.fold({},|{a},{x}|{val})",self.expr(&args[1],false))
             }
             Keep=>{
-                if borrow_item{
+                // Refinement D: a computed list is consumed, so kept items move
+                // instead of being copied (benchmark 4.2). Locals keep the copy.
+                let temporary=!matches!(args[0].kind,CheckedKind::Local(_))&&self.element_ref(&args[0]).is_none()&&!matches!(args[0].kind,CheckedKind::RecordApply{..});
+                if borrow_item&&self.moves.is_some()&&temporary{
+                    format!("({}).into_iter().filter(|borrowed|{{let {x}=borrowed;{}}}).collect::<{}>()",self.expr(&args[0],false),body_cx.expr(&args[1],false),rtype(&n.ty,false))
+                }else if borrow_item{
                     format!("({}).iter().filter(|borrowed|{{let {x}=*borrowed;{}}}).cloned().collect::<{}>()",self.expr(&args[0],true),body_cx.expr(&args[1],false),rtype(&n.ty,false))
                 }else if owned_seq(&args[0].ty){
                     format!("({}).iter().filter(|borrowed|{{let {x}=(**borrowed).clone();{}}}).cloned().collect::<{}>()",self.expr(&args[0],true),body_cx.expr(&args[1],false),rtype(&n.ty,false))

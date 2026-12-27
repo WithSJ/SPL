@@ -28,6 +28,60 @@ pub fn owned_text_suffix(body: &CheckedExpr, acc: LocalId) -> Option<&CheckedExp
     }
 }
 
+/// SPL23: replace `let x R.f r BODY`, where the field is a list and `r` is a
+/// local, by BODY with every `x` read as `R.f r`. A field read of a local is
+/// pure and cannot trap, and locals never change, so the program means the
+/// same; the emitter can then lend the field and grow it in place instead of
+/// copying it into `x` (benchmark 4.1).
+pub fn inline_field_lets(n: &mut CheckedExpr) {
+    if let CheckedKind::Let { local, args } = &mut n.kind {
+        let is_list = matches!(args[0].ty, Type::Seq(_) | Type::OwnedSeq(_));
+        let field_of_local = matches!(&args[0].kind,
+            CheckedKind::RecordApply { op: crate::spl3_record::RecordOp::Get { .. }, args: r } if matches!(r[0].kind, CheckedKind::Local(_)));
+        if is_list && field_of_local {
+            let (x, value) = (*local, args[0].clone());
+            let mut body = args.pop().expect("let body");
+            substitute(&mut body, x, &value);
+            *n = body;
+            inline_field_lets(n);
+            return;
+        }
+    }
+    for child in operands_mut(n) {
+        inline_field_lets(child);
+    }
+}
+fn substitute(n: &mut CheckedExpr, x: LocalId, value: &CheckedExpr) {
+    if matches!(n.kind, CheckedKind::Local(id) if id == x) {
+        *n = value.clone();
+        return;
+    }
+    for child in operands_mut(n) {
+        substitute(child, x, value);
+    }
+}
+fn operands_mut(n: &mut CheckedExpr) -> &mut [CheckedExpr] {
+    use CheckedKind::*;
+    match &mut n.kind {
+        Int(_) | Bool(_) | Text(_) | Float(_) | Local(_) => &mut [],
+        Seq(args) | Tuple(args) => args,
+        Apply { args, .. }
+        | RecordApply { args, .. }
+        | AdtApply { args, .. }
+        | TextApply { args, .. }
+        | VecApply { args, .. }
+        | VecFind { args, .. }
+        | ControlApply { args, .. }
+        | FloatApply { args, .. }
+        | DictApply { args, .. }
+        | ControlLoop { args, .. }
+        | AdtMatch { args, .. }
+        | Call { args, .. }
+        | Iterate { args, .. }
+        | Let { args, .. } => args,
+    }
+}
+
 /// Direct operands of a node, in evaluation order.
 pub fn operands(n: &CheckedExpr) -> &[CheckedExpr] {
     use CheckedKind::*;

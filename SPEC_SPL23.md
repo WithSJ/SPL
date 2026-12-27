@@ -62,6 +62,13 @@ like integer code.
   `float.ceil`, `float.round` (halves away from zero), `float.abs`,
   `float.min`, `float.max`, `float.pow` (non-finite traps `overflow`),
   `float.int` (truncates to `i64`; out of range traps `overflow`).
+- **Fixed decimals:** `float.fixed x digits` returns text with exactly
+  `digits` decimals, rounding the exact value half to even (Rust `{:.N}`): `float.fixed 2.5 0` is
+  `2`, `float.fixed -0.125 1` is `-0.1`. Digits outside 0 to 17 trap `domain`.
+- **Debug output:** `debug.trace MSG X` (text, any type) evaluates MSG then X,
+  writes MSG and a newline to stderr, and returns X. Write errors are ignored.
+  Removing a trace never changes stdout or the output file. Test fixtures can
+  check stderr.
 - **Records:** fields may be `f64`: `record V x f64 y f64 z f64`. Such records
   stay Copy.
 
@@ -193,14 +200,14 @@ Defaults stay small. A project may raise four caps, never past the maxima:
 | Name | Default | Maximum | Covers |
 |---|---|---|---|
 | `data` | 1,048,576 | 67,108,864 (64 MiB) | bytes of `--input` and of output |
-| `list` | 65,536 | 16,777,216 | elements a list may grow to (`vec.range`, `vec.repeat`, `vec.push`, split, concat) |
+| `list` | 65,536 | 16,777,216 | elements a list may grow to (`vec.range`, `vec.repeat`, `vec.push`, split, concat), and the largest `dict.empty` capacity |
 | `loop` | 1,000,000 | 1,000,000,000 | `loop.while` fuel |
 | `depth` | 10,000 | 100,000 | nested calls of recursive functions |
 
 In `spl.project` (before the tests): `limit data 67108864`. On the command
 line: `spl --dialect spl23 --limit data=67108864 compile app.s23`. Project tests
-then also accept fixtures up to the data limit. List literals (4,096) and
-dictionaries (65,536) keep their caps.
+then also accept fixtures up to the data limit. List literals keep their cap of
+4,096 elements.
 
 ## Recursion
 

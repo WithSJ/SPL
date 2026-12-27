@@ -68,7 +68,9 @@ impl Op {
 pub type LocalId=usize;
 pub type DefId=usize;
 pub struct CheckedParam { pub id:LocalId, pub name:String, pub ty:Type }
+#[derive(Clone)]
 pub struct CheckedExpr { pub kind:CheckedKind, pub ty:Type, pub span:Span }
+#[derive(Clone)]
 pub enum CheckedKind {
     Int(i64), Bool(bool), Text(String), Local(LocalId),
     Seq(Vec<CheckedExpr>), Tuple(Vec<CheckedExpr>),
@@ -618,9 +620,11 @@ impl Checker{
         let ints=self.types.add(Shape::Seq(0));
         let operand=match op{F::Parse|F::TextCodes|F::TextToBytes|F::TextCmp=>3,F::TextFromCodes|F::TextFromBytes=>ints,F::FromI64|F::BitAnd|F::BitOr|F::BitXor|F::BitNot|F::Shl|F::Shr|F::Ushr|F::TextFromCode|F::ErrorCustom=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
         // float.pow takes an f64 base and an f64 exponent; all SPL23 ops take f64.
+        // float.fixed takes f64 then i64; debug.trace takes text then any value.
+        let operands:Vec<Option<Tid>>=match op{F::Fixed=>vec![Some(F64_TID),Some(0)],F::Trace=>vec![Some(3),None],_=>vec![Some(operand);args.len()]};
         let mut out=Vec::with_capacity(args.len());
-        for arg in args{
-            let a=self.infer(arg,env,next,calls)?;self.types.unify(a.ty,operand,s)?;out.push(a);
+        for (arg,want) in args.iter().zip(operands){
+            let a=self.infer(arg,env,next,calls)?;if let Some(w)=want{self.types.unify(a.ty,w,s)?;}out.push(a);
         }
         let ty=match op{
             F::Parse|F::Add|F::Sub|F::Mul|F::Div|F::Sum=>self.types.add(Shape::Result(F64_TID)),
@@ -632,7 +636,8 @@ impl Checker{
             F::TextFromBytes=>self.types.add(Shape::Result(3)),
             F::Ne=>1,
             F::ToI64=>self.types.add(Shape::Result(0)),
-            F::ToText=>3,
+            F::ToText|F::Fixed=>3,
+            F::Trace=>out[1].ty,
             F::Eq|F::Lt|F::Le|F::Gt|F::Ge=>1,
         };
         Ok(self.node(e,TempKind::FloatApply{op,args:out},ty))

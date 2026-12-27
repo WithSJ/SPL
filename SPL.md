@@ -113,7 +113,12 @@ Errors: `error.zero` (code 1), `error.overflow` (2), `error.index` (3),
 Literals `1.5 -0.25 2.0e3`. Operators `+. -. *. /.` (non-finite traps
 overflow, `/.` by zero traps div-by-zero), `==. !=. <. <=. >. >=.`. Functions
 `float.sqrt floor ceil round abs min max pow int` (int truncates to i64),
-`float.from_i64`, `float.to_text`, `float.parse` (res), `float.sum xs` (res).
+`float.from_i64`, `float.to_text`, `float.fixed x digits` (text with 0 to 17
+decimals: `float.fixed 3.14159 2` is `3.14`), `float.parse` (res), `float.sum xs` (res).
+
+**Debugging:** `debug.trace MSG X` evaluates both, writes the text MSG as
+one line on stderr and returns X unchanged:
+`step x = debug.trace text.concat "x=" text.from_i64 x * x 2`.
 
 ## 8. Bits and bytes
 
@@ -153,12 +158,12 @@ overwritten. Exit codes: 0 done, 2 usage or path, 3 I/O or size, 101 trap
 | Limit | Default | Can raise to | Set with |
 |---|---|---|---|
 | data (input and output bytes) | 1 MiB | 64 MiB | `limit data N` |
-| list growth | 65,536 | 16,777,216 | `limit list N` |
+| list growth and dictionary size | 65,536 | 16,777,216 | `limit list N` |
 | loop.while fuel | 1,000,000 | 1,000,000,000 | `limit loop N` |
 | recursion depth | 10,000 | 100,000 | `limit depth N` |
 
 On the command line: `--limit data=N` before the command. Other caps: list
-literals 4,096 elements, dictionaries 65,536 entries, 16 parameters, 128
+literals 4,096 elements, 16 parameters, 128
 functions per module, 32 modules.
 
 ## 13. Packages
