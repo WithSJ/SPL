@@ -50,6 +50,13 @@ pub enum FloatOp {
     Shl,
     Shr,
     Ushr,
+    // SPL23: text <-> code points and bytes, and ordering.
+    TextFromCode,
+    TextFromCodes,
+    TextCodes,
+    TextToBytes,
+    TextFromBytes,
+    TextCmp,
 }
 
 /// Resolved source name to operation.
@@ -71,7 +78,12 @@ impl FloatOp {
             | FloatOp::Round
             | FloatOp::Abs
             | FloatOp::Int
-            | FloatOp::BitNot => 1,
+            | FloatOp::BitNot
+            | FloatOp::TextFromCode
+            | FloatOp::TextFromCodes
+            | FloatOp::TextCodes
+            | FloatOp::TextToBytes
+            | FloatOp::TextFromBytes => 1,
             FloatOp::Add
             | FloatOp::Sub
             | FloatOp::Mul
@@ -94,7 +106,8 @@ impl FloatOp {
             | FloatOp::BitXor
             | FloatOp::Shl
             | FloatOp::Shr
-            | FloatOp::Ushr => 2,
+            | FloatOp::Ushr
+            | FloatOp::TextCmp => 2,
         }
     }
 
@@ -137,6 +150,12 @@ impl FloatOp {
             FloatOp::Shl => "bitop_shl",
             FloatOp::Shr => "bitop_shr",
             FloatOp::Ushr => "bitop_ushr",
+            FloatOp::TextFromCode => "textop23_from_code",
+            FloatOp::TextFromCodes => "textop23_from_codes",
+            FloatOp::TextCodes => "textop23_codes",
+            FloatOp::TextToBytes => "textop23_to_bytes",
+            FloatOp::TextFromBytes => "textop23_from_bytes",
+            FloatOp::TextCmp => "textop23_cmp",
         }
     }
 }
@@ -192,6 +211,12 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("bit.shl", FloatOp::Shl),
         ("bit.shr", FloatOp::Shr),
         ("bit.ushr", FloatOp::Ushr),
+        ("text.from_code", FloatOp::TextFromCode),
+        ("text.from_codes", FloatOp::TextFromCodes),
+        ("text.codes", FloatOp::TextCodes),
+        ("text.to_bytes", FloatOp::TextToBytes),
+        ("text.from_bytes", FloatOp::TextFromBytes),
+        ("text.cmp", FloatOp::TextCmp),
     ]);
     table
 }
