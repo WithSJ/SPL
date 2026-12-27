@@ -83,6 +83,69 @@ pub fn options(args: impl Iterator<Item = OsString>) -> Result<(Allow, Vec<OsStr
     Ok((allow, rest))
 }
 
+/// The access a job program gets (docs/PERMISSIONS_AND_JSON_ERRORS.md). With
+/// no `allow` lines it is what `--allow` gave, as before. With them, `--allow`
+/// may only narrow them; without `--allow` the user is asked once, at a
+/// terminal, and a yes is saved in `.spl/grants` for this exact program.
+pub fn granted(given: Allow, flags: bool, declared: &[(String, String)], identity: u64) -> Result<Allow, String> {
+    if declared.is_empty() {
+        return Ok(given);
+    }
+    let folder = |kind: &str, value: &str| {
+        std::fs::canonicalize(value).ok().filter(|p| p.is_dir()).ok_or_else(|| format!("allow {kind} {value}: `{value}` is not a directory"))
+    };
+    let mut wanted = Allow::default();
+    for (kind, value) in declared {
+        match kind.as_str() {
+            "read" => wanted.read.push(folder(kind, value)?),
+            "write" => wanted.write.push(folder(kind, value)?),
+            "run" => wanted.run.push(value.clone()),
+            _ => wanted.net.push(value.to_ascii_lowercase()),
+        }
+    }
+    if flags {
+        let inside = |p: &PathBuf, roots: &[PathBuf]| roots.iter().any(|r| p.starts_with(r));
+        let outside = given.read.iter().find(|p| !inside(p, &wanted.read)).map(|p| format!("read={}", p.display()))
+            .or_else(|| given.write.iter().find(|p| !inside(p, &wanted.write)).map(|p| format!("write={}", p.display())))
+            .or_else(|| given.run.iter().find(|r| !wanted.run.contains(r)).map(|r| format!("run={r}")))
+            .or_else(|| given.net.iter().find(|n| !wanted.net.contains(n)).map(|n| format!("net={n}")));
+        return match outside {
+            Some(o) => Err(format!("--allow {o} is more than the program's allow lines")),
+            None => Ok(given),
+        };
+    }
+    let key = format!("{identity:016x}");
+    let grants = Path::new(".spl").join("grants");
+    if std::fs::read_to_string(&grants).is_ok_and(|t| t.lines().any(|l| l == key)) {
+        return Ok(wanted);
+    }
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
+        let _ = writeln!(std::io::stderr(), "job: no access granted; run once at a terminal to answer, or pass --allow");
+        return Ok(Allow::default());
+    }
+    let mut ask = String::from("This program asks to:\n");
+    for (kind, value) in declared {
+        ask.push_str(&format!("  {kind} {value}\n"));
+    }
+    ask.push_str("Allow? [y/N] ");
+    let _ = std::io::stderr().write_all(ask.as_bytes());
+    let mut answer = String::new();
+    let _ = std::io::stdin().read_line(&mut answer);
+    if !matches!(answer.trim(), "y" | "Y" | "yes") {
+        return Ok(Allow::default());
+    }
+    std::fs::create_dir_all(".spl").map_err(|e| format!("cannot save the grant: {e}"))?;
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&grants).map_err(|e| format!("cannot save the grant: {e}"))?;
+    writeln!(file, "{key}").map_err(|e| format!("cannot save the grant: {e}"))?;
+    Ok(wanted)
+}
+
+/// Whether `--allow` appears before `--`.
+pub fn has_flags(args: &[OsString]) -> bool {
+    args.iter().take_while(|a| *a != "--").any(|a| a == "--allow")
+}
+
 /// Runs to `exit` and returns the exit code.
 pub fn run(program: &mut dyn Program, allow: &Allow, replies: Option<String>, limit: usize) -> Result<i32, String> {
     let mut script = replies.as_deref().map(|t| t.lines().enumerate());

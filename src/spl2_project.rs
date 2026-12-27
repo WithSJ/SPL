@@ -78,7 +78,7 @@ fn display_path(path: &Path) -> String {
 struct Export { sig: Signature, span: Span }
 #[derive(Debug)]
 struct Import { alias: String, path: String, span: Span }
-struct Source { raw: String, name: String, path: String, body: String, lines: usize, imports: Vec<Import>, exports: BTreeMap<String, Export>, raw_exports: Vec<(String,Span,Option<Vec<usize>>)>, records: Vec<(RecordSchema,Span)>, public_records: BTreeSet<String> }
+struct Source { raw: String, name: String, path: String, body: String, lines: usize, imports: Vec<Import>, exports: BTreeMap<String, Export>, raw_exports: Vec<(String,Span,Option<Vec<usize>>)>, records: Vec<(RecordSchema,Span)>, public_records: BTreeSet<String>, allows: Vec<(String,String)> }
 struct Unit { source: Source, edges: BTreeMap<String, usize> }
 
 fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(PathBuf, Source), ProjectError> {
@@ -115,7 +115,7 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
     }
     let mut name=None; let mut imports=Vec::new(); let mut aliases=BTreeSet::new();
     let mut exports=BTreeMap::new(); let mut raw_exports=Vec::new(); let mut records=Vec::new(); let mut public_records=BTreeSet::new(); let mut body=String::new(); let mut started=false;
-    let mut lines=0usize;let mut enums:BTreeMap<String,usize>=BTreeMap::new();
+    let mut lines=0usize;let mut enums:BTreeMap<String,usize>=BTreeMap::new();let mut allows:Vec<(String,String)>=Vec::new();
     for (i,line) in source.lines().enumerate() {
         lines=i+1; let span=at(lines);
         let content=line.split('#').next().unwrap_or("").trim();
@@ -124,7 +124,7 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
         let pub_record=compact_enabled&&raw_first==Some("pub")&&words.clone().next()==Some("record")&&!content.contains('=');
         let inline_pub=compact_enabled&&raw_first==Some("pub")&&content.split('=').next().unwrap_or("").contains("->");
         let first=if pub_record{words.next();Some("record")}else{raw_first};
-        let header=matches!(first,Some("module"|"import"|"export")) || records_enabled && first==Some("record") || spl23 && first==Some("enum");
+        let header=matches!(first,Some("module"|"import"|"export")) || records_enabled && first==Some("record") || spl23 && matches!(first,Some("enum"|"allow"));
         if first.is_none(){body.push('\n');continue}
         if name.is_none() && first!=Some("module") { return Err(error(&shown,span,"first declaration must be `module NAME`")); }
         if header && started { return Err(error(&shown,span,if records_enabled{"module metadata declarations must precede functions"}else{"module, import and export declarations must precede functions"})); }
@@ -165,6 +165,14 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
                 }
                 body.push('\n');
             }
+            // SPL23: what a job program may touch, asked of the user once
+            // (docs/PERMISSIONS_AND_JSON_ERRORS.md): `allow read DIR` and so on.
+            Some("allow") if spl23=>{
+                let (Some(kind),Some(value),None)=(words.next(),words.next(),words.next()) else{return Err(error(&shown,span,"expected allow read|write|run|net VALUE"))};
+                if !matches!(kind,"read"|"write"|"run"|"net"){return Err(error(&shown,span,format!("allow {kind}: expected read, write, run or net")))}
+                if imported{return Err(error(&shown,span,"only the root module can declare `allow`; a package cannot ask for access"))}
+                allows.push((kind.to_owned(),value.to_owned()));body.push('\n');
+            }
             Some("export") if records_enabled=>{
                 if words.next()==Some("record") {
                     let n=words.next().filter(|n|plain_ident(n)).ok_or_else(||error(&shown,span,"expected export record NAME"))?;
@@ -186,7 +194,7 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
         }
     }
     let name=name.ok_or_else(||error(&shown,at(1),"missing module declaration"))?;
-    Ok((identity,Source{raw,name,path:shown,body,lines:lines.max(1),imports,exports,raw_exports,records,public_records}))
+    Ok((identity,Source{raw,name,path:shown,body,lines:lines.max(1),imports,exports,raw_exports,records,public_records,allows}))
 }
 
 struct Loader<'a> {
@@ -285,6 +293,10 @@ pub struct Project {
     pub control_ops:BTreeMap<String,ControlOp>,
     pub float_ops:BTreeMap<String,FloatOp>,
     pub dict_ops:DictMap,
+    /// SPL23: the root module's `allow` lines, and a hash of every module's
+    /// source and of those lines, which a saved grant is tied to.
+    pub allows:Vec<(String,String)>,
+    pub identity:u64,
 }
 impl Project{
     pub fn diagnostic(&self,e:Diagnostic)->ProjectError{
@@ -649,5 +661,7 @@ fn link(loader: &mut Loader<'_>) -> Result<Project, ProjectError> {
         }
         funcs.extend(module.funcs);offset+=unit.source.lines;
     }
-    Ok(Project{ast:Module{funcs},signatures,source_map,display_names,param_names,root_name,records,record_ops,adt_ops,text_ops,vec_ops,control_ops,float_ops,dict_ops})
+    let allows=loader.units[0].source.allows.clone();
+    let identity={use std::hash::{Hash,Hasher};let mut h=std::collections::hash_map::DefaultHasher::new();for u in &loader.units{u.source.raw.hash(&mut h)}allows.hash(&mut h);h.finish()};
+    Ok(Project{ast:Module{funcs},signatures,source_map,display_names,param_names,root_name,records,record_ops,adt_ops,text_ops,vec_ops,control_ops,float_ops,dict_ops,allows,identity})
 }

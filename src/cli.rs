@@ -388,6 +388,7 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     if command=="compile" && !checked.runs(){
         return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if spl23{"compile requires root main, or init, view and update, or init, ask and reply"}else if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))
     }
+    checked.allows=project.allows.clone();checked.identity=project.identity;
     if checked.spl23{for f in &mut checked.funcs{
         crate::spl8_opt::inline_field_lets(&mut f.body);
         let mut next=crate::spl8_opt::max_local(&f.body).max(f.params.iter().map(|p|p.id).max().unwrap_or(0))+1;
@@ -476,7 +477,8 @@ fn interpreted_entry(root:&Root,file:&str)->Result<(spl2_project::Project,spl1d_
     };
     let shown=|e:spl2_project::ProjectError|Failure::Rejected(e.show().replacen("spl2:",&format!("{dialect}:"),1));
     let mut project=load_current(root,file,dialect).map_err(shown)?;
-    let checked=check_current(&mut project,dialect).map_err(|e|shown(project.diagnostic(e)))?;
+    let mut checked=check_current(&mut project,dialect).map_err(|e|shown(project.diagnostic(e)))?;
+    checked.allows=project.allows.clone();checked.identity=project.identity;
     if !checked.runs(){
         return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: run requires root main{}",if dialect=="spl23"{", or init, view and update, or init, ask and reply"}else{""})))
     }
