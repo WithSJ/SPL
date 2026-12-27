@@ -12,7 +12,7 @@
 //! - operands that read the accumulator finish, as owned values, before it moves.
 use super::*;
 use crate::spl8_opt::{operands,reads};
-use std::cell::RefCell;
+use std::cell::{Cell,RefCell};
 use std::collections::BTreeSet;
 
 /// Facts about helper functions, shared by all bodies of one module.
@@ -22,10 +22,12 @@ pub(super) struct Moves{
     params:RefCell<Vec<Option<Option<usize>>>>,
     /// Functions whose consuming variant `c_f_NAME` is called.
     used:RefCell<BTreeSet<usize>>,
+    /// Whether any loop declares a text cursor.
+    pub(super) cursors:Cell<bool>,
 }
 impl Moves{
     pub(super) fn new(module:&CheckedModule)->Self{
-        Self{params:RefCell::new(vec![None;module.funcs.len()]),used:RefCell::new(BTreeSet::new())}
+        Self{params:RefCell::new(vec![None;module.funcs.len()]),used:RefCell::new(BTreeSet::new()),cursors:Cell::new(false)}
     }
     /// The next function whose variant is needed but not yet `done`.
     pub(super) fn pending(&self,done:&BTreeSet<usize>)->Option<usize>{

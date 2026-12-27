@@ -11,7 +11,7 @@ file pkg/ppm/spl.package a7a3371ac6b22e846ce0df3e3054a86ac71c38a41c618e13c3e986c
 file pkg/ppm/ppm.s20 1b8c179551ea161e48727e45926748acc3bb75d3ccab42b94cdc1151ff2a509e
 package sort 0.2.0
 file pkg/sort/spl.package de8e08b45593a3e95c477e6a34924f83b8cc64a7b0054e74e4535cb79c4b849d
-file pkg/sort/sort.s20 6487f5eb31a7778dadb4d3b0d4550f9b25d32a990a7f59fef54a73b99cca99d0
+file pkg/sort/sort.s20 48a5688cbfa759595c14f612b07bbc6ab78ea556fca5b7d1116d1579fcd8b67e
 package rand 0.1.0
 file pkg/rand/spl.package 78f86f684265cf7280417088ecdeea36c5ff927683e6603eaf6506432a0e03e8
 file pkg/rand/rand.s20 1bdd9be6331437e8a24bf884acf23d0212a44185e83e48728de8c72fcd0f037c

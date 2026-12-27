@@ -43,3 +43,10 @@ fn put(r:&Path,n:&str,s:&str){let p=r.join(n);fs::create_dir_all(p.parent().unwr
     assert_eq!(t.status,Some(3),"{t:?}");
     assert!(t.stderr.contains(&format!("{want}11/12 cases passed\n")),"{t:?}");
 }
+#[test] fn an_existing_build_directory_may_have_another_spelling(){
+    let r=fresh_dir("portable-build");fs::create_dir(r.join("Build")).unwrap();
+    put(&r,"app.s20","module app\nmain = 1\n");put(&r,"one.txt","1\n");
+    put(&r,"spl.project","spl-project 1\ndialect spl20\nentry app.s20\noutput build/app.exe\ntest one\nstdout one.txt\nend\n");
+    // On Linux this is another directory, and `build` is created beside it.
+    let t=spl(&r,&["project","test"]);assert_eq!((t.status,t.stdout.as_str()),(Some(0),"PASS one\n1/1 cases passed\n"),"{t:?}");
+}

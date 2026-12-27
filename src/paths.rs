@@ -43,6 +43,13 @@ impl Root {
 
     /// Strict existing fixture path for the local project tool.
     pub fn fixture(&self, arg: &str) -> Result<PathBuf, String> {
+        let path = self.confined(arg)?;
+        self.exact_name(&path)?;
+        Ok(path)
+    }
+
+    /// The same for a file this tool made, whose directory may be spelled `Build`.
+    pub fn confined(&self, arg: &str) -> Result<PathBuf, String> {
         if arg.len()>512 || arg.split('/').any(|name| !is_plain_name(name)) {
             return Err(format!("invalid plain fixture path: {}",arg.escape_debug()));
         }
@@ -54,7 +61,6 @@ impl Root {
         }
         let meta=fs::metadata(&path).map_err(|e|format!("cannot inspect fixture `{arg}`: {e}"))?;
         if !meta.is_file() || !self.contains(&path) { return Err(format!("fixture `{arg}` is not a confined regular file")); }
-        self.exact_name(&path)?;
         Ok(path)
     }
 

@@ -178,7 +178,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         let mut done=std::collections::BTreeSet::new();
         while let Some(func)=facts.pending(&done){output.push_str(&cx.consuming_function(func));done.insert(func);}
     }
-    if output.contains("SplCursor::new()"){output.push_str(cursor::RUNTIME);}
+    if facts.cursors.get(){output.push_str(cursor::RUNTIME);}
     if let Some(f)=module.funcs.iter().find(|f|f.name=="main"){
         let fmt=if matches!(f.ret,Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)|Type::Record{..}|Type::Option(_)|Type::Result(_)|Type::Error|Type::Dict(_)){"{:?}"}else{"{}"};
         if host{

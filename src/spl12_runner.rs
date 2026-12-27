@@ -103,7 +103,7 @@ pub fn preflight_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result
     #[cfg(windows)]{
         use std::os::windows::ffi::OsStrExt;
         const LIMIT:usize=32767;
-        let path=root.fixture(executable)?;
+        let path=root.confined(executable)?;
         let path=fs::canonicalize(path).map_err(|e|format!("cannot resolve reserved executable: {}",e.kind()))?;
         // The executable token is always quoted; include terminal NUL.
         let base=path.as_os_str().encode_wide().count()+3;
@@ -123,23 +123,24 @@ pub fn preflight_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result
 /// supply a different executable or shell. Expected output comparisons are
 /// binary exact, and mismatches disclose sizes/offsets but not fixture content.
 pub fn run_cases(root:&Root,executable:&str,cases:&[PreparedCase])->Result<String,String>{
-    let path=root.fixture(executable)?;
+    let path=root.confined(executable)?;
     let executable=fs::canonicalize(path).map_err(|e|format!("cannot resolve built executable: {}",e.kind()))?;
     let cwd=std::env::current_dir().map_err(|e|format!("cannot resolve project directory: {}",e.kind()))?;
     let results:Vec<OnceLock<Result<Vec<String>,String>>>=cases.iter().map(|_|OnceLock::new()).collect();
     let next=AtomicUsize::new(0);
     let stop=AtomicBool::new(false);
     let workers=thread::available_parallelism().map_or(1,|n|n.get()).min(WORKERS).min(cases.len());
+    let work=||while !stop.load(Ordering::Relaxed){
+        let i=next.fetch_add(1,Ordering::Relaxed);
+        let Some(case)=cases.get(i) else{break};
+        let result=run_case(case,&executable,&cwd);
+        if result.is_err(){stop.store(true,Ordering::Relaxed)}
+        let _=results[i].set(result);
+    };
     thread::scope(|scope|{
-        for _ in 0..workers{
-            scope.spawn(||while !stop.load(Ordering::Relaxed){
-                let i=next.fetch_add(1,Ordering::Relaxed);
-                let Some(case)=cases.get(i) else{break};
-                let result=run_case(case,&executable,&cwd);
-                if result.is_err(){stop.store(true,Ordering::Relaxed)}
-                let _=results[i].set(result);
-            });
-        }
+        // This thread works too, so a helper that cannot start is no failure.
+        for _ in 1..workers{let _=thread::Builder::new().spawn_scoped(scope,work);}
+        work();
     });
     // Report in manifest order, up to the first case that could not be run.
     let mut report=String::new();

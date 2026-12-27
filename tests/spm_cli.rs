@@ -339,6 +339,37 @@ fn oversized_project_files_are_not_written() {
     assert_eq!(fs::read_to_string(dir.join("spl.deps")).unwrap(), deps);
 }
 
+/// Files are replaced through a new temporary file: nobody else's file is used
+/// for it, and the permissions stay.
+#[test]
+fn replacing_a_file_touches_nothing_else() {
+    let dir = fresh_dir("spm-replace");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\n");
+    write(&dir.join("spl.deps.spm-tmp"), "mine\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir.join("spl.deps"), fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    assert_eq!(spm(&dir, &["add", "base", "1.0.0"]).status, Some(0));
+    assert_eq!(fs::read_to_string(dir.join("spl.deps.spm-tmp")).unwrap(), "mine\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(dir.join("spl.deps")).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    // Where case is ignored, a directory with another spelling breaks imports.
+    fs::create_dir_all(dir.join("pkg/Base")).unwrap();
+    let ran = spm(&dir, &["install"]);
+    if dir.join("pkg/base").exists() && ran.status != Some(0) {
+        assert_eq!(ran, Ran::new(1, "", &format!("spm: `{}` is named `Base`; rename it\n", Path::new("pkg").join("base").display())));
+    } else {
+        assert!(!cfg!(windows), "{ran:?}");
+    }
+    assert_eq!(fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".spm-")).count(), 1);
+}
+
 /// A linked package directory would let install write outside the project.
 #[test]
 fn linked_package_directories_are_refused() {

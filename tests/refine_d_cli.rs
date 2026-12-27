@@ -144,6 +144,9 @@ once s = res.match text.at s 0 it 0
     // Outside a loop there is nothing to remember.
     assert!(!function(&rust,"once").contains("SplCursor"));
     let plain=spl(&r,&["--dialect","spl20","expand","app.s20"]);assert!(!plain.stdout.contains("SplCursor"));
+    // The text of a program does not decide what its code needs.
+    fs::write(r.join("text.s20"),"module app\nmain = \"SplCursor::new()\"\n").unwrap();
+    assert!(!expand(&r,"spl20","text.s20").contains("struct SplCursor"));
 }
 #[test] fn nested_lists_borrow_their_rows(){
     let r=fresh_dir("refine-d-nested");

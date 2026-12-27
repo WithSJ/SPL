@@ -64,7 +64,7 @@ impl Emit<'_>{
     /// The cursors to declare around `n`, and the context that uses them.
     /// `n` is a loop, or an operation such as `sum` fused with its loop.
     pub(super) fn cursor_scope(&self,n:&CheckedExpr)->Option<(String,Self)>{
-        self.moves?;
+        let moves=self.moves?;
         let one=match &n.kind{CheckedKind::Apply{args,..} if repeated(n).is_empty()=>args.first()?,_=>n};
         let (mut indexed,mut bound)=(Vec::new(),Vec::new());
         for x in repeated(one){scan(x,&mut indexed,&mut bound)}
@@ -77,6 +77,7 @@ impl Emit<'_>{
         }
         indexed.retain(|id|!bound.contains(id)&&!self.cursors.contains(id));
         if indexed.is_empty(){return None}
+        moves.cursors.set(true);
         let open=indexed.iter().map(|id|format!("let c_{id}=SplCursor::new();")).collect();
         let mut cx=self.clone();cx.cursors.extend(indexed);
         Some((open,cx))
