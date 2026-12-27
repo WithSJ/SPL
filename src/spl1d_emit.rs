@@ -147,6 +147,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
     if module.vec{output.push_str("const SPL_VEC_LIMIT:usize=65536;\n");}
     if module.control{output.push_str("const SPL_LOOP_LIMIT:i64=1000000;\n");}
     // The float checker always enables ADT and text, hence the full SplError.
+    if !module.recursive.is_empty(){output.push_str(DEPTH_RUNTIME);}
     if module.float{output.push_str(FLOAT_RUNTIME);}
     if module.dict{output.push_str(DICT_RUNTIME);}
     let facts=Moves::new(module);
@@ -160,7 +161,11 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         let dict_params:Vec<LocalId>=f.params.iter().filter(|p|is_dict(&p.ty)).map(|p|p.id).collect();
         let cx=Emit{module,source_map,optimize_owned_text,borrow_owned_iteration,fuse_split_count,borrow_text_calls,borrow_record_calls,move_vec_state,fuse_keep_count,moves,borrowed_items:Vec::new(),borrowed_params,borrowed_record_params,dict_params,cursors:Vec::new()};
         let params=f.params.iter().map(|p|format!("{}:{}",local(p.id),rtype(&p.ty,true))).collect::<Vec<_>>().join(",");
-        let ret=rtype(&f.ret,false);let body=cx.expr(&f.body,false);
+        let ret=rtype(&f.ret,false);let mut body=cx.expr(&f.body,false);
+        if module.recursive.contains(&f.name){
+            // SPL23 recursion: each call counts against SPL_DEPTH_LIMIT and traps `limit` past it.
+            body=format!("let (over,_depth)=spl_depth_enter();if over{{{};}}{body}",cx.trap(&f.body,"limit"));
+        }
         if cx.borrowed_params.is_empty()&&cx.borrowed_record_params.is_empty(){
             writeln!(output,"pub fn f_{}({params})->{ret}{{{body}}}",f.name).expect("string formatting");
         }else{
@@ -215,8 +220,19 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
             writeln!(output,"fn main(){{println!(\"{}\",f_main())}}",fmt).expect("string formatting");
         }
     }
+    if !module.recursive.is_empty(){
+        // Recursion needs room: run the program on a thread with a 1 GiB stack
+        // (reserved, used only as deep as the calls go).
+        if let Some(at)=output.rfind("fn main(){"){
+            output.replace_range(at..at+"fn main(){".len(),"fn spl_main(){");
+            output.push_str("fn main(){let t=std::thread::Builder::new().stack_size(1<<30).spawn(spl_main);match t.map(|h|h.join()){Ok(Ok(()))=>{},_=>std::process::exit(101)}}\n");
+        }
+    }
     output
 }
+/// SPL23 recursion depth budget. The program runs on a thread with a large
+/// stack (see the end of [`emit_impl`]) so the budget, not the stack, is the limit.
+const DEPTH_RUNTIME:&str="const SPL_DEPTH_LIMIT:u32=10000;\nthread_local!{static SPL_DEPTH:std::cell::Cell<u32>=const{std::cell::Cell::new(0)};}\nstruct SplDepthGuard;impl Drop for SplDepthGuard{fn drop(&mut self){SPL_DEPTH.with(|d|d.set(d.get()-1));}}\nfn spl_depth_enter()->(bool,SplDepthGuard){let over=SPL_DEPTH.with(|d|{let n=d.get()+1;d.set(n);n>SPL_DEPTH_LIMIT});(over,SplDepthGuard)}\n";
 fn rtype(t:&Type,borrow:bool)->String{
     match t{
         Type::I64=>"i64".into(),Type::Bool=>"bool".into(),Type::F64=>"f64".into(),

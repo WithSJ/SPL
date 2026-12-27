@@ -98,7 +98,9 @@ pub struct CheckedFunc {
 /// `float` is true exactly for modules from `check_with_project_float`,
 /// `check_with_project_float_vec` and `check_with_project_dict`; `dict` is true
 /// exactly for the last of these.
-pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool, pub dict:bool, pub spl23:bool }
+pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSchema>, pub adt:bool, pub text:bool, pub vec:bool, pub control:bool, pub float:bool, pub dict:bool, pub spl23:bool,
+    /// SPL23: functions that call themselves directly or through others; they get a depth budget.
+    pub recursive:BTreeSet<String> }
 impl CheckedModule {
     pub fn has_main(&self)->bool { self.funcs.iter().any(|f|f.name=="main") }
     pub fn signature_line(&self)->String {
@@ -963,9 +965,21 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
         for j in targets{visit(j,sigs,graph,color)?}
         color[i]=2;Ok(())
     }
-    let mut color=vec![0;c.sigs.len()];
-    for i in 0..c.sigs.len(){visit(i,&c.sigs,&graph,&mut color)?}
-    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict,spl23})
+    let mut recursive=BTreeSet::new();
+    if spl23{
+        // SPL23 allows recursion; a function is recursive if it can reach itself.
+        for i in 0..graph.len(){
+            let mut seen=BTreeSet::new();let mut stack:Vec<usize>=graph[i].iter().copied().collect();
+            while let Some(j)=stack.pop(){
+                if j==i{recursive.insert(c.sigs[i].name.clone());break}
+                if seen.insert(j){stack.extend(graph[j].iter().copied())}
+            }
+        }
+    }else{
+        let mut color=vec![0;c.sigs.len()];
+        for i in 0..c.sigs.len(){visit(i,&c.sigs,&graph,&mut color)?}
+    }
+    Ok(CheckedModule{funcs:result,records:records.to_vec(),adt:enable_adt,text:enable_text,vec:enable_vec,control:enable_control,float:allow_float,dict:allow_dict,spl23,recursive})
 }
 
 #[cfg(test)]
