@@ -1,17 +1,42 @@
 #!/usr/bin/env bash
+# Builds and tests everything on Linux or macOS, x86-64 or ARM.
 set -euo pipefail
 root="$(pwd)"
-command -v rustc cargo cc readelf
+command -v rustc cargo cc
 rustc -vV
 cargo --version
 cc --version
 uname -srm
-getconf GNU_LIBC_VERSION
 host="$(rustc -vV | sed -n 's/^host: //p')"
-[[ "$host" == x86_64-unknown-linux-gnu ]]
+case "$host" in
+  x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu)
+    getconf GNU_LIBC_VERSION
+    is_native() { readelf -h "$1" | grep 'ELF64'; } ;;
+  aarch64-apple-darwin|x86_64-apple-darwin)
+    is_native() { file "$1" | grep 'Mach-O 64-bit executable'; } ;;
+  *) printf 'Untested host: %s\n' "$host" >&2; exit 1 ;;
+esac
 export CARGO_NET_OFFLINE=true
 cargo metadata --offline --locked --no-deps --format-version 1 >/dev/null
-cargo test --offline --locked --target "$host"
+# The logs of failed runs need an account; annotations are readable by all.
+if ! cargo test --offline --locked --no-fail-fast --target "$host" >test.log 2>&1; then
+  cat test.log
+  grep -A8 'panicked at' test.log | cut -c1-900 | head -60 | sed "s/^/::error title=$host::/"
+  exit 1
+fi
+cat test.log
+# Window programs once more on real GTK widgets. A failure becomes an annotation,
+# which is readable without the log.
+if command -v xvfb-run && command -v ldconfig && ldconfig -p | grep -q 'libgtk-3\.so\.0'; then
+  if ! SPL_TEST_WINDOW=1 xvfb-run -a cargo test --offline --locked --target "$host" --test gui_cli >gui.log 2>&1; then
+    cat gui.log
+    grep -A6 'panicked at' gui.log | cut -c1-900 | head -20 | sed 's/^/::error title=GTK::/'
+    exit 1
+  fi
+  cat gui.log
+else
+  echo '::warning title=GTK::no xvfb-run or GTK 3 here: windows were not tested'
+fi
 cargo build --release --offline --locked --target "$host"
 spl="$root/target/$host/release/spl"
 spm="$root/target/$host/release/spm"
@@ -19,7 +44,7 @@ test -x "$spl"
 test -x "$spm"
 "$spm" --version
 "$spm" --registry "$root/packages" search
-readelf -h "$spl"
+is_native "$spl"
 "$spl" --refine --dialect spl20 --version
 "$spl" --refine --dialect spl22 --version
 manifest_value() {
@@ -50,7 +75,7 @@ for dir in "$root"/examples/projects/* "$root"/skills/spl-authoring/assets/*; do
     project_cmd spl.project build
     output="$(manifest_value output spl.project)"
     test -x "$output"
-    readelf -h "$output" | grep 'ELF64'
+    is_native "$output"
   )
 done
 cd "$root"
@@ -82,7 +107,7 @@ printf 'outside\n' > "$scratch/outside/data.txt"
   unlink build
   "$spl" --refine --dialect spl22 compile main.s22
   test -x build/app.exe
-  readelf -h build/app.exe | grep 'ELF64'
+  is_native build/app.exe
   expect_status 2 'host: path contains a link or reparse point' build/app.exe --input external/data.txt
   expect_status 2 'host: path contains a link or reparse point' build/app.exe --input input.txt --output external/new.txt
   test ! -e ../outside/new.txt
@@ -96,4 +121,4 @@ printf 'outside\n' > "$scratch/outside/data.txt"
   expect_status 3 'host: output already exists' build/app.exe --input input.txt --output hardlink.txt
   cmp input.txt hardlink.txt
 )
-printf 'Linux preflight completed.\n'
+printf 'Preflight completed on %s.\n' "$host"

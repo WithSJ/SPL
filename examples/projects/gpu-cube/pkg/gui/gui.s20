@@ -1,0 +1,90 @@
+module gui
+#: Native windows (Windows, GTK 3 on Linux) for an SPL23 root module without main: init = STATE; view STATE = gui.window ...; update STATE id value = STATE per event. "" is no widget.
+#: whole view: width height (0 fits the content) title widgets
+export window i64 i64 text [text] -> text
+#: text; breaks lines at \n and where it does not fit
+export label text -> text
+#: id text; event value ""
+export button text text -> text
+#: id text: one line; event value is the new text, and Enter sends id "ID.enter"
+export input text text -> text
+#: id text: input that hides its text
+export secret text text -> text
+#: id text: many lines; event value is the new text
+export area text text -> text
+#: id on text; event value "1" or "0", see on
+export check text bool text -> text
+#: id on text: one choice of its container; event value ""
+export radio text bool text -> text
+#: id index items: drop-down, index -1 is none; event value is the index, see int
+export select text i64 [text] -> text
+#: id index items: open list, otherwise like select
+export list text i64 [text] -> text
+#: id low high value; event value is the number, see int
+export slider text i64 i64 i64 -> text
+#: 0 to 100
+export progress i64 -> text
+#: horizontal rule
+export line -> text
+#: free space: pushes its neighbours apart
+export gap -> text
+#: widgets side by side
+export row [text] -> text
+#: widgets from top to bottom
+export col [text] -> text
+#: columns widgets: equal cells, row by row
+export grid i64 [text] -> text
+#: title widgets: frame around a column
+export box text [text] -> text
+#: widget that takes the free space of its row or column
+export grow text -> text
+#: width height widget: fixed size in pixels, 0 is natural
+export size i64 i64 text -> text
+#: disabled? widget
+export off bool text -> text
+#: id milliseconds: event with value "" again and again
+export timer text i64 -> text
+#: closes the window
+export quit -> text
+#: value of a select, list or slider; 0 if it is no number
+export int text -> i64
+#: value of a check
+export on text -> bool
+#: name number: id for one of many widgets
+export key text i64 -> text
+#: name id: the number of a key with this name
+export nth text text -> opt i64
+esc s = text.join text.split text.join text.split s "\\" "\\\\" "\n" "\\n"
+num n = text.from_i64 n
+words xs = text.join xs " "
+bit b = if b "1" "0"
+window w h title body = text.join [self.words ["win" self.num w self.num h self.esc title] text.join body "\n"] "\n"
+label s = text.concat "label " self.esc s
+button id s = self.words ["button" id self.esc s]
+input id s = self.words ["input" id self.esc s]
+secret id s = self.words ["secret" id self.esc s]
+area id s = self.words ["area" id self.esc s]
+check id b s = self.words ["check" id self.bit b self.esc s]
+radio id b s = self.words ["radio" id self.bit b self.esc s]
+items kind id i xs = text.join [self.words [kind id self.num i] text.join map xs text.concat "item " self.esc it "\n"] "\n"
+select id i xs = self.items "select" id i xs
+list id i xs = self.items "list" id i xs
+slider id lo hi n = self.words ["slider" id self.num lo self.num hi self.num n]
+progress n = text.concat "progress " self.num n
+line = "line"
+gap = "gap"
+held head body = text.join [head text.join body "\n" "end"] "\n"
+row body = self.held "row" body
+col body = self.held "col" body
+grid n body = self.held text.concat "grid " self.num n body
+box title body = self.held text.concat "box " self.esc title body
+grow w = text.concat "grow\n" w
+size w h x = text.join [self.words ["size" self.num w self.num h] x] "\n"
+off b w = if b text.concat "off\n" w w
+timer id ms = self.words ["timer" id self.num ms]
+quit = "quit"
+int v = res.match text.parse_i64 v it 0
+on v = text.eq v "1"
+key name i = text.join [name self.num i] "-"
+rest name id = res.match text.slice id + 1 text.len name - text.len id + 1 text.len name it ""
+nth name id = if text.starts id text.concat name "-" res.match text.parse_i64 self.rest name id opt.some it opt.none opt.none

@@ -1,0 +1,4 @@
+spm-deps 1
+registry ../../../packages
+require gui 0.1.0
+require gpu 0.1.0

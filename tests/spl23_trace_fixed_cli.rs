@@ -36,3 +36,9 @@ fn out(r:&Path,b:&str)->String{let n=exec(r,b);assert_eq!(n.status,Some(0),"{b}:
     put(&r,"old.s22","module app\nmain = float.fixed 1.0 2\n");
     assert_eq!(spl(&r,&["--dialect","spl22","check","old.s22"]).status,Some(1));
 }
+#[test]fn interpreter_matches(){
+    let r=fresh_dir("t23-tf-run");
+    put(&r,"app.s23","module app\nmain = + 1 debug.trace text.concat \"f=\" float.fixed 3.14159 2 41\n");
+    let n=run(Command::new(env!("CARGO_BIN_EXE_spl")).current_dir(&r).args(["run","app.s23"]));
+    assert_eq!(n.status,Some(0),"{n:?}");assert_eq!(n.stdout,"42\n");assert_eq!(n.stderr,"f=3.14\n");
+}

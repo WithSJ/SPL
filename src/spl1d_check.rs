@@ -103,6 +103,8 @@ pub struct CheckedModule { pub funcs:Vec<CheckedFunc>, pub records:Vec<RecordSch
     pub recursive:BTreeSet<String> }
 impl CheckedModule {
     pub fn has_main(&self)->bool { self.funcs.iter().any(|f|f.name=="main") }
+    /// The `init`, `view` and `update` of an SPL23 window program.
+    pub fn window(&self)->Option<[usize;3]>{if self.spl23{window_functions(self.funcs.iter().map(|f|f.name.as_str()))}else{None}}
     pub fn signature_line(&self)->String {
         self.funcs.iter().map(|f|format!("{}: ({}) -> {}",f.name,
             f.params.iter().map(|p|p.ty.spelling()).collect::<Vec<_>>().join(", "),f.ret.spelling()))
@@ -111,6 +113,13 @@ impl CheckedModule {
 }
 pub fn signature_line(module:&CheckedModule)->String { module.signature_line() }
 pub fn has_main(module:&CheckedModule)->bool { module.has_main() }
+/// A root module without `main` that defines all three functions is a window
+/// program; `m0_` is the prefix that the loader gives to root functions.
+fn window_functions<'a>(names:impl Iterator<Item=&'a str>+Clone)->Option<[usize;3]>{
+    let at=|name:&str|names.clone().position(|n|n==name);
+    if at("main").is_some(){return None}
+    Some([at("m0_init")?,at("m0_view")?,at("m0_update")?])
+}
 
 type Tid=usize;
 #[derive(Clone)]
@@ -125,6 +134,14 @@ const MAX_NESTING:usize=3;
 /// allow_float_vec and is off by default.
 struct Types { entries:Vec<Shape>, records:Vec<RecordSchema>, allow_owned_seq:bool, allow_vec_payload:bool, allow_float:bool, allow_float_vec:bool, allow_dict:bool, allow_nested:bool }
 fn loc(s:&Span)->Span { Span {line:s.line,col:s.col} }
+/// A function's source name: drops the project prefix `mN_` and the `__gN`
+/// and `__fN` suffixes of generic and function-argument copies.
+fn shown_name(name:&str)->&str{
+    let mut n=name;
+    if let Some(rest)=n.strip_prefix('m'){ if let Some(i)=rest.find('_'){ if i>0&&rest[..i].bytes().all(|b|b.is_ascii_digit()){n=&rest[i+1..]} } }
+    while let Some(i)=n.rfind("__"){ let tail=&n[i+2..]; if tail.len()>1&&(tail.starts_with('g')||tail.starts_with('f'))&&tail[1..].bytes().all(|b|b.is_ascii_digit()){n=&n[..i]}else{break} }
+    n
+}
 fn err(s:&Span,msg:impl Into<String>)->Diagnostic { Diagnostic{span:loc(s),message:msg.into()} }
 impl Types {
     fn new(records:&[RecordSchema],allow_owned_seq:bool,allow_vec_payload:bool,allow_float:bool)->Self {
@@ -391,8 +408,18 @@ impl Checker{
                 if ps.len()!=args.len(){return Err(err(s,"wrong argument count"))}
                 calls.insert(f);
                 let mut result=Vec::with_capacity(args.len());
-                for (x,t) in args.iter().zip(ps){
-                    let y=self.infer(x,env,next,calls)?;self.types.unify(y.ty,t,s)?;result.push(y);
+                for (i,(x,t)) in args.iter().zip(ps).enumerate(){
+                    let y=self.infer(x,env,next,calls)?;
+                    // Say which argument of which function clashed, so the fix is obvious.
+                    let (got,needs)=(self.types.describe(y.ty),self.types.describe(t));
+                    self.types.unify(y.ty,t,s).map_err(|mut d|{
+                        if d.message.starts_with("expected compatible types"){
+                            let name=shown_name(&self.sigs[f].name);
+                            d.message=format!("`{name}` needs {needs} as argument {}, got {got} (expected compatible types)",i+1);
+                        }
+                        d
+                    })?;
+                    result.push(y);
                 }
                 Ok(self.node(e,TempKind::Call{func:f,args:result},ty))
             }
@@ -924,6 +951,20 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
             }
             let t=c.types.declared_type(&public.ret,&sig.span)?;
             c.types.unify(sig.ret,t,&sig.span)?;
+        }
+    }
+    if spl23&&host&&let Some([init,view,update])=window_functions(module.funcs.iter().map(|f|f.name.as_str())){
+        // init [args] = STATE; view STATE = text; update STATE id value = STATE
+        for (i,counts,form) in [(init,0..=1,"init` takes nothing or the arguments"),(view,1..=1,"view` takes the state"),(update,3..=3,"update` takes the state, an id and a value")]{
+            if !counts.contains(&c.sigs[i].params.len()){return Err(err(&c.sigs[i].span,format!("window program: `{form}")))}
+        }
+        let state=c.sigs[init].ret;
+        let text=c.types.declared_type(&Type::Text,&c.sigs[view].span)?;
+        let args=c.types.declared_type(&Type::OwnedSeq(Box::new(Type::Text)),&c.sigs[init].span)?;
+        let pairs=[(init,c.sigs[init].params.first().copied(),args),(view,Some(c.sigs[view].params[0]),state),(view,Some(c.sigs[view].ret),text),
+            (update,Some(c.sigs[update].params[0]),state),(update,Some(c.sigs[update].params[1]),text),(update,Some(c.sigs[update].params[2]),text),(update,Some(c.sigs[update].ret),state)];
+        for (i,inferred,wanted) in pairs{
+            if let Some(t)=inferred{let span=c.sigs[i].span.clone();c.types.unify(t,wanted,&span)?;}
         }
     }
     let mut temps=Vec::with_capacity(module.funcs.len());

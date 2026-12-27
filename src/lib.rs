@@ -6,6 +6,8 @@ pub mod check;
 pub mod cli;
 pub mod codegen;
 pub mod diag;
+mod formatter;
+mod interp;
 pub mod lexer;
 pub mod parser;
 pub mod paths;

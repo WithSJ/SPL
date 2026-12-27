@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Window programs: an SPL23 root module with `init`, `view` and `update` instead of
+  `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
+  builds the view, `--input events.txt` replays events without a window for project
+  tests, and `SPL_GUI_SHOT=shot.png` saves a picture. See docs/GUI.md.
+- `map` and `keep` use all processors when their body has a loop, or calls a
+  function with one, and the list takes over a millisecond. Results and traps are
+  those of one thread. The environment variable SPL_THREADS sets a lower number.
+- Package gpu 0.1.0: canvases for window programs, drawn by the graphics card with
+  OpenGL 3.3 on Windows and Linux: 2D shapes without a shader, GLSL shaders for
+  every pixel, 3D meshes, mouse and key events. See docs/GPU.md.
+- `spl run` interprets SPL20 to SPL23 programs, window programs included, without a
+  Rust toolchain, and `spl project test --interpret` runs project cases that way.
+  Output, traps and exit codes are those of the compiled program; compute-heavy
+  programs are many times slower.
+- `spl fmt` formats named sources or a project's reachable modules in place.
+  Project formatting skips `pkg/`. Use `spl fmt --check` to check without writing.
 - AI memory, first part (docs/AI_VIEW.md): `spl --ai-view ...` builds programs whose
   traps also print the active calls with short views of their arguments, found by
   replaying the run; `spl --refine --dialect spl23 map FILE` prints a compact map of

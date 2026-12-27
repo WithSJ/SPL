@@ -1,0 +1,9 @@
+tick
+tick
+cube down 10 10
+cube key right
+cube key up
+cube key a
+cube keyup a
+bar move 200 30
+on 0

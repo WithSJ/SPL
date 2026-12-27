@@ -16,9 +16,9 @@ impl Signature {
 }
 
 #[derive(Clone,Copy)]
-struct Token<'a>{text:&'a str,at:Span}
+pub(crate) struct Token<'a>{pub(crate) text:&'a str,at:Span}
 fn error(at:Span,msg:impl Into<String>)->Diagnostic {Diagnostic{span:at,message:msg.into()}}
-fn lex(line:&str,base:Span,qualified:bool)->Result<Vec<Token<'_>>,Diagnostic>{
+pub(crate) fn lex(line:&str,base:Span,qualified:bool)->Result<Vec<Token<'_>>,Diagnostic>{
     if line.len()>4096{return Err(error(base,"export interface line too long"))}
     let mut out=Vec::new();let mut pos=0;let mut col=base.col;
     while pos<line.len(){

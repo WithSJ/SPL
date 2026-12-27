@@ -1,0 +1,20 @@
+win 380 0 Tasks
+row
+grow
+input new 
+off
+button add Add
+end
+box To do
+row
+check done-1 1 Buy milk
+gap
+button drop-1 Delete
+end
+row
+check done-2 0 Read a \\ b
+gap
+button drop-2 Delete
+end
+end
+label 1 of 2 left

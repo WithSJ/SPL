@@ -5,7 +5,7 @@
 //! links, not another process that changes the directory at the same time.
 
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf, is_separator};
 
 /// Holds default outputs and temporary files. Its files may be replaced.
@@ -139,6 +139,32 @@ impl Root {
         }
         Ok(path)
     }
+}
+
+/// Replaces a file in one step: after a failure it is either old or new. The
+/// file keeps its permissions; no other file is touched.
+pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut serial = 0;
+    let (temporary, mut file) = loop {
+        let mut name = path.file_name().unwrap_or_default().to_owned();
+        name.push(format!(".spm-{}-{serial}", std::process::id()));
+        let temporary = path.with_file_name(name);
+        match fs::OpenOptions::new().write(true).create_new(true).open(&temporary) {
+            Ok(file) => break (temporary, file),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && serial < 100 => serial += 1,
+            Err(e) => return Err(e),
+        }
+    };
+    let kept = match fs::metadata(path) {
+        Ok(old) => fs::set_permissions(&temporary, old.permissions()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    };
+    let written = kept.and_then(|()| file.write_all(bytes));
+    drop(file);
+    written.and_then(|()| fs::rename(&temporary, path)).inspect_err(|_| {
+        let _ = fs::remove_file(&temporary);
+    })
 }
 
 impl Output {

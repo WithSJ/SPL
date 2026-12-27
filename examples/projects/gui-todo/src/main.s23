@@ -1,0 +1,18 @@
+module todo
+import g pkg/gui/gui.s20
+# State: the text being typed, then one text per task: "1" (done) or "0", then its name.
+init args = [""]
+done t = text.starts t "1"
+name t = res.match text.slice t 1 - text.len t 1 it ""
+total s = - len s 1
+left s = - self.total s len keep s self.done it
+task t i = g.row [g.check g.key "done" i self.done t self.name t g.gap g.button g.key "drop" i "Delete"]
+rows s = map vec.range 1 len s self.task at s it it
+count s = text.join [text.from_i64 self.left s "of" text.from_i64 self.total s "left"] " "
+entry s = g.row [g.grow g.input "new" at s 0 g.off text.is_blank_ascii at s 0 g.button "add" "Add"]
+view s = g.window 380 0 "Tasks" [self.entry s g.box "To do" self.rows s g.label self.count s]
+add s = if text.is_blank_ascii at s 0 s put vec.push s text.concat "0" at s 0 0 ""
+mark s i v = put s i text.concat v self.name at s i
+drop s i = map keep vec.range 0 len s if == it i false true at s it
+row s id v = opt.match g.nth "done" id self.mark s it v opt.match g.nth "drop" id self.drop s it s
+update s id v = if text.eq id "new" put s 0 v if any ["add" "new.enter"] text.eq it id self.add s self.row s id v

@@ -1,0 +1,6 @@
+spl-package 1
+name gui
+version 0.1.0
+dialect spl20
+summary native windows for SPL23 programs with init, view and update: buttons, text, lists, sliders, layout
+file gui.s20
