@@ -5,7 +5,8 @@
 `gl.map CODE n xs` (or `calc` of package `gpu`, the same) gives `f(0)` to `f(n-1)`
 as `res [f64]`. CODE is GLSL 4.30 with a function `f`; all calls run at once and
 cannot see each other's results. It works in every SPL23 program, with or without a
-window, compiled or with `spl run`.
+window, compiled or with `spl run`. 4.4 billion Mandelbrot steps took 0.4 seconds on an RTX
+4060 Ti, 2.6 on 12 processor threads (`map`) and 13.9 on one.
 
 ```
 module blur

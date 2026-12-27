@@ -81,7 +81,8 @@ Types are inferred. A function can be used at several types (see Functions).
   (`it` is the element, `acc` the state), `vec.push`, `vec.concat`,
   `vec.repeat x n`, `vec.range a b` (half open), `vec.slice xs start count`
   (res), `vec.find xs PRED` (opt), `vec.find_index`, `vec.fold_until xs SEED
-  STOP BODY`.
+  STOP BODY`. `map` and `keep` with a loop or recursion inside use all processors
+  when that saves time; results and traps stay the same.
 - Tuples: `{1 true}`, `get t 0` (literal index).
 - Records: `P.new 1.0 2.0`, `P.x p`, `P.with_x p 5.0`.
 - Loops: `loop.while FUEL SEED COND BODY` with `acc` as state; fuel caps steps.

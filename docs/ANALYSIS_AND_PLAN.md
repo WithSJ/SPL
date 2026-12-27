@@ -100,7 +100,7 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | 13 | macOS and ARM CI | P | done (`platforms.yml`), release archives for each |
 | 14 | Parallel `map` and `keep` | P | done |
 | 15 | Remote SPM index with hash-locked downloads | open | later |
-| - | Loop and copy speed (`perf/moves-and-borrows`) | P | in progress |
+| - | Loop and copy speed (`perf/moves-and-borrows`) | P | done: loops hand over their state, matches and reads borrow |
 | - | GUI and graphics libraries | P | done: packages `gui` and `gpu` (OpenGL canvases, `gl.map` for computing); Vulkan and CUDA not planned, OpenGL reaches the same cards |
 | - | 57 file format libraries | F | in progress |
 
