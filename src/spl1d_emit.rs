@@ -743,6 +743,10 @@ impl Emit<'_>{
             // Both operands evaluate L-to-R first; then the message goes to
             // stderr (write errors are ignored) and the value is returned unchanged.
             F::Trace=>format!("{{let m:&str={};let x={};{{use std::io::Write as _;let _=writeln!(std::io::stderr(),\"{{}}\",m);}}x}}",self.text_ref(&args[0]),v(1)),
+            // Display matches text.from_i64, text.from_bool and float.to_text.
+            F::TextOf=>if args[0].ty==Type::Text{v(0)}else{format!("({}).to_string()",v(0))},
+            // Each `{}` takes the next item; a count that differs traps `domain`.
+            F::TextFmt=>format!("{{let t:&str={};let xs={};let mut parts=t.split(\"{{}}\");let mut out=String::with_capacity(t.len()+8*xs.len());out.push_str(parts.next().unwrap_or(\"\"));let mut k=0usize;for p in parts{{let Some(x)=xs.get(k) else{{{fail}}};{{use std::fmt::Write as _;let _=write!(out,\"{{}}\",x);}}k+=1;out.push_str(p);}}if k!=xs.len(){{{fail};}}out}}",self.text_ref(&args[0]),self.expr(&args[1],true),fail=self.trap(n,"domain")),
             F::Sum=>format!("{{let xs:&[f64]={};xs.iter().copied().try_fold(0.0f64,|acc,x|spl_f64_finite(acc+x))}}",self.expr(&args[0],true)),
         }
     }
