@@ -1,33 +1,38 @@
-# SPL v0.3.0: SPL23, packages (SPM) and native Linux and Windows builds
+# SPL v0.4.0: one language (SPL23), functions as arguments, recursion and file formats
 
 Experimental prerelease. The compiler changes in this release, so the checksums of
 earlier compilers no longer apply.
 
 ## New
 
-- **SPL23 dialect** (`--dialect spl23`, `.s23` files): `let NAME VALUE BODY`; f64 floats
-  (`1.5`, `+.`, `*.`, `float.sqrt`, `float.floor`, `float.pow`, f64 record fields) that trap on overflow,
-  division by zero and domain errors; bit operations on i64 (and, or, xor, not, shifts);
-  raw byte input and output as `[i64]`; text from code points and UTF-8 bytes, and
-  text ordering.
-  See SPEC_SPL23.md. SPL20 stays the recommended dialect.
-- **SPM**, an offline package manager: `spm search`, `info`, `add`, `install`, `verify`,
-  `list`. Versions are exact and every installed file is pinned by SHA-256 in `spl.lock`.
-  See SPM.md.
-- **Twelve packages**: fixed, vec3, ppm, sort, rand, strx, json, stats, kv, csv, ascii, ini.
-- **Short docs for AI**: `spm guide`, `spm index`, `spm doc NAME` and `spm doc NAME.FN`
-  load only what a task needs.
-- **Clearer diagnostics** for reserved names and for infix-style code such as `a + b`.
-- **Ray tracer examples** in SPL20 and SPL23 with a benchmark against Python and Rust.
-- **Linux and Windows CI** on every pull request and every push to main.
+- **One spec**: SPL.md describes the whole SPL23 language in one file. SPL23 is now
+  the documented dialect; SPEC_SPL23.md has the details.
+- **Functions as arguments**: a parameter `f/N` takes a function by name
+  (`twice f/1 x = f f x`), compiled to checked copies with no run-time closures.
+- **Generic functions**: one definition works at many types.
+- **Recursion** with a depth budget (10,000 by default) that traps `limit`.
+- **Lists inside lists** (up to 3 levels, also in exports) and **lists inside records**.
+- **Project limits**: `limit data|list|loop|depth N` in `spl.project` or `--limit`, so
+  inputs up to 64 MiB and lists up to 16,777,216 elements work.
+- **Custom error codes**: `error.custom N` (N from 100).
+- **Imports** of `.s20` and `.s22` packages from SPL23 code.
+- **Clearer type errors** at function calls: the message names the function, the
+  argument number and both types.
+- **File format packages** in SPM: data and config formats (JSON, YAML, TOML, INI,
+  CSV), markup (XML, HTML, Markdown, SVG), images, audio, video, DEFLATE, archives,
+  Office documents, PDF, SQLite and more. See packages/FORMATS.md.
+- **AI memory**: `spl mem ask`, trap cards and an `spl-mcp` server, so an AI loads only
+  the SPL facts a task needs.
+- **Benchmark round 1** against Python and Rust (docs/BENCHMARK_V1.md).
+- **Release workflow**: releases are built and published by GitHub Actions.
 
 ## Downloads
 
 | File | Contents |
 | --- | --- |
-| SPL-Windows-v0.3.0.zip | `spl.exe`, `spm.exe`, packages, docs, examples |
-| SPL-Linux-x86_64-v0.3.0.tar.gz | `bin/spl`, `bin/spm`, packages, docs, examples |
-| SPL-Source-v0.3.0.zip | full source |
+| SPL-Windows-v0.4.0.zip | `spl.exe`, `spm.exe`, packages, docs, examples |
+| SPL-Linux-x86_64-v0.4.0.tar.gz | `bin/spl`, `bin/spm`, packages, docs, examples |
+| SPL-Source-v0.4.0.zip | full source |
 | SHA256SUMS.txt | checksums of the three archives |
 
 Start with README_FIRST.md in the package. `check`, `expand` and `spm` need nothing else;
@@ -41,6 +46,7 @@ were unpacked again, hash-checked and used to compile and run a program. Other s
 
 ## Limits
 
-Not production-ready. A vector holds at most 65,536 items, and programs read and
-write at most 1 MiB. Only SPL23 programs can read or write non-text files. MIT for SPL-owned material; third-party notices
+Not production-ready. By default a vector holds at most 65,536 items and programs
+read and write at most 1 MiB; SPL23 projects can raise these to 16,777,216 items
+and 64 MiB. Only SPL23 programs can read or write non-text files. MIT for SPL-owned material; third-party notices
 are included.
