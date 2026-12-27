@@ -165,7 +165,8 @@ grid w h = map vec.range 0 h map vec.range 0 w * it 10
 cell g x y = at at g y x
 ```
 
-Export signatures may name them too: `export total [[i64]] -> i64`.
+Export signatures may name them too: `export total [[i64]] -> i64`,
+`export index [text] -> dict [i64]`.
 
 ## Function arguments
 
