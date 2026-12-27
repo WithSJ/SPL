@@ -16,7 +16,8 @@ of n = * n 10000
 frac a b = / * a 10000 b
 mul a b = / * a b 10000
 div a b = / * a 10000 b
-isqrt n = if <= n 1 n loop.while 200 n < / + acc / n acc 2 acc / + acc / n acc 2
+seed n = loop.while 64 1 and < acc 3037000499 < * acc acc n * acc 2
+isqrt n = if <= n 1 n loop.while 64 self.seed n < / + acc / n acc 2 acc / + acc / n acc 2
 sqrt a = if < a 0 0 self.isqrt * a 10000
 abs a = if < a 0 - 0 a a
 clamp a lo hi = max lo min hi a
