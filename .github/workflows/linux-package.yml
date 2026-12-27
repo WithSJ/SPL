@@ -1,0 +1,43 @@
+name: Linux package
+# Builds the Linux release archive from a release tag, or tries it on a
+# `package/vX.Y.Z` branch first. The archive is a workflow artifact; publishing
+# the release stays a manual step.
+on:
+  push:
+    tags: ['v*.*.*']
+    branches: ['package/v*.*.*']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch exact revision (no credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+      - name: Native locked build, regressions, examples and link probes
+        shell: bash
+        run: bash ci/linux-preflight.sh
+      - name: Package the tested build and check the archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/package.py linux "${GITHUB_REF_NAME#package/}" release-output
+          python3 ci/package.py sums release-output
+      - name: Upload archive and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-package
+          path: release-output/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
