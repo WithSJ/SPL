@@ -1,0 +1,7 @@
+spl-package 1
+name json
+version 0.1.0
+dialect spl20
+summary build JSON text: str num bool null arr obj strs nums
+file json.s20
+require strx 0.1.0

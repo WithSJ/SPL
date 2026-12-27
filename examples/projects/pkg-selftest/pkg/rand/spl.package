@@ -1,0 +1,6 @@
+spl-package 1
+name rand
+version 0.1.0
+dialect spl20
+summary deterministic random numbers (Park-Miller): seed next int unit states ints
+file rand.s20

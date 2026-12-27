@@ -3,3 +3,8 @@ registry ../../../packages
 require fixed 0.1.0
 require vec3 0.1.0
 require ppm 0.1.0
+require sort 0.1.0
+require rand 0.1.0
+require strx 0.1.0
+require json 0.1.0
+require stats 0.1.0

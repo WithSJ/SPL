@@ -1,0 +1,17 @@
+module sort
+# Sorting and searching for [i64]. Insertion based: fine up to a few thousand
+# elements (work grows with the square of the length).
+export asc [i64] -> [i64]
+export desc [i64] -> [i64]
+export uniq [i64] -> [i64]
+export rev [i64] -> [i64]
+export is_asc [i64] -> bool
+export insert [i64] i64 -> [i64]
+export rank [i64] i64 -> i64
+insert s x = vec.concat vec.push keep s <= it x x keep s > it x
+asc s = fold s [] self.insert acc it
+rev s = map vec.range 0 len s at s - - len s 1 it
+desc s = self.rev self.asc s
+uniq s = fold self.asc s [] if and > len acc 0 == at acc - len acc 1 it acc vec.push acc it
+is_asc s = all vec.range 1 len s <= at s - it 1 at s it
+rank s x = len keep s < it x

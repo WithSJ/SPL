@@ -1,0 +1,16 @@
+module rand
+# Deterministic pseudo-random numbers (Park-Miller minimal standard, period
+# 2^31-2). The state is itself the random number: s2 = next s1, then read it
+# with int or unit. Not for secrets.
+export seed i64 -> i64
+export next i64 -> i64
+export int i64 i64 i64 -> i64
+export unit i64 -> i64
+export states i64 i64 -> [i64]
+export ints i64 i64 i64 i64 -> [i64]
+seed n = + 1 % + % n 2147483646 2147483646 2147483646
+next s = % * s 48271 2147483647
+int s lo hi = + lo % s + 1 - hi lo
+unit s = / * s 10000 2147483647
+states s n = fold vec.range 0 n [] vec.push acc self.next if == len acc 0 s at acc - len acc 1
+ints s n lo hi = map self.states s n self.int it lo hi
