@@ -1,4 +1,4 @@
-# SPL23: SPL22 plus let, floats, bits, bytes, text, generics, error codes
+# SPL23: SPL22 plus let, floats, bits, bytes, text, generics, errors, nested lists
 
 Use when the project says spl23/.s23 (`spl --dialect spl23`, manifest
 `dialect spl23`). Everything in SPL20 and SPL22 (dict) still works. Choose
@@ -27,5 +27,8 @@ gets a checked copy. `first xs = at xs 0` then `first [3 4]` and
 `first ["a" "b"]`. Exports keep declared types. Max 64 copies per project.
 ERROR: error.custom N (N >= 100, else trap domain) for res.err; error.code
 returns N. `res.err error.custom 101`.
-STILL NOT: recursion, nested vectors, vectors inside records/tuples. Use fold/loop.while, flat [T] plus index math, records of scalars.
+NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
+opt/res/dict payloads; `cell g x y = at at g y x`. Not in export signatures.
+STILL NOT: recursion, vectors inside records/tuples. Use fold/loop.while and
+records of scalars.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).
