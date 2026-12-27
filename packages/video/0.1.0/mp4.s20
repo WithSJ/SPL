@@ -1,0 +1,61 @@
+module mp4
+#: MP4, MOV, M4A headers: boxes, duration, tracks. No picture or sound decoding. The moov box must lie inside the data.
+import b pkg/bytes/bytes.s20
+import u pkg/uni/uni.s20
+import c pkg/cut/cut.s20
+record X at_ i64 size i64 head i64 path text up i64 stop i64
+#: boxes in file order as "path offset size", e.g. "moov/trak[2]/mdia 812 460"
+export boxes [i64] -> res [text]
+#: file brand such as isom, "" if there is no ftyp box
+export brand [i64] -> text
+#: duration in ms, -1 without a moov/mvhd box
+export millis [i64] -> i64
+#: tracks as "kind codec ms width height" (vide, soun, ...); width and height are 0 for sound
+export tracks [i64] -> [text]
+#: iTunes-style tags ["title" t "artist" a "album" b "date" d "tool" e], only those present
+export tags [i64] -> [text]
+long d i = if == b.be d + i 8 4 0 b.be d + i 12 4 -1
+size d i stop = if == b.be d i 4 1 self.long d i if == b.be d i 4 0 - stop i b.be d i 4
+nest = ["" "moov" "trak" "mdia" "minf" "stbl" "udta" "ilst" "edts" "dinf" "moof" "traf" "mvex" "meta"]
+is_nest p = any self.nest text.eq it c.before c.after_last p "/" "["
+# a step descends into containers, else moves on; "up" indexes the parent item
+xlast v = at v - len v 1
+skip4 d x = if and text.eq c.after_last X.path x "/" "meta" == b.be d + X.at_ x 8 4 0 4 0
+inner d x = + + X.at_ x X.head x self.skip4 d x
+end_ x = + X.at_ x X.size x
+name d i up v = self.number text.concat if text.eq X.path at v up "" "" text.concat X.path at v up "/" b.tag d + i 4 4 + 1 len keep v and == X.up it up text.eq c.before c.after_last X.path it "/" "[" b.tag d + i 4 4
+number p n = if == n 1 p text.join [p "[" text.from_i64 n "]"] ""
+make d v i up stop size = X.new i size if == b.be d i 4 1 16 8 self.name d i up v up stop
+sized d v i up stop size = if or < size 8 > + i size len d self.cutoff d v i up stop size self.make d v i up stop size
+cutoff d v i up stop size = if < size 8 X.new i -1 8 "" up stop X.new i -2 8 self.name d i up v up stop
+box d v i up = self.sized d v i up X.stop at v up self.size d i self.limit d at v up
+limit d x = min len d self.end_ x
+climb v i up = loop.while 20000 up and > acc 0 >= + i 8 self.end_ at v acc X.up at v acc
+place d v i up = if > + i 8 self.limit d at v up X.new i -3 8 "" 0 0 self.box d v i up
+next d v x = if and self.is_nest X.path x >= X.size x + 8 X.head x self.place d v self.inner d x - len v 1 self.place d v self.end_ x self.climb v self.end_ x X.up x
+walk d = loop.while 20000 [X.new 0 len d 0 "" 0 len d] >= X.size self.xlast acc 0 vec.push acc self.next d acc self.xlast acc
+real v = keep v and and > X.size it 0 not text.eq X.path it "" != X.head it 0
+is_mp4 d = any ["ftyp" "moov" "wide" "mdat" "free" "skip" "pnot"] text.eq it b.tag d 4 4
+line x = text.join [X.path x text.from_i64 X.at_ x text.from_i64 X.size x] " "
+bad v = == X.size self.xlast v -1
+boxesv v = if self.bad v res.err error.invalid_text res.ok map self.real v self.line it
+boxes d = if self.is_mp4 d self.boxesv self.walk d res.err error.invalid_text
+brand d = if text.eq b.tag d 4 4 "ftyp" text.trim_ascii b.tag d 8 4 ""
+seek v p = opt.match vec.find self.real v text.eq X.path it p + X.at_ it X.head it -1
+# mvhd and mdhd: version 0 has 32-bit times, version 1 has 64-bit
+dur d i = if < i 0 -1 if == b.be d i 1 1 self.ms b.be d + i 20 4 b.be d + i 28 4 self.ms b.be d + i 12 4 b.be d + i 16 4
+ms scale n = if <= scale 0 -1 / * 1000 n scale
+millis d = if self.is_mp4 d self.dur d self.seek self.walk d "moov/mvhd" -1
+wh d i = if == b.be d i 1 1 + i 88 + i 76
+dim d i = text.join [text.from_i64 max 0 b.be d self.wh d i 2 text.from_i64 max 0 b.be d + 4 self.wh d i 2] " "
+track d v p = text.join [b.tag d + 8 self.seek v text.concat p "/mdia/hdlr" 4 text.trim_ascii b.tag d + 12 self.seek v text.concat p "/mdia/minf/stbl/stsd" 4 text.from_i64 self.dur d self.seek v text.concat p "/mdia/mdhd" self.dim d self.seek v text.concat p "/tkhd"] " "
+is_trak p = and text.eq c.before c.after_last p "/" "[" "trak" text.eq c.before_last p "/" "moov"
+tracksv d v = map keep map self.real v X.path it self.is_trak it self.track d v it
+tracks d = if self.is_mp4 d self.tracksv d self.walk d []
+# tag boxes start with the copyright sign, which tag shows as "."
+keys = [".nam" ".ART" ".alb" ".day" ".too"]
+names = ["title" "artist" "album" "date" "tool"]
+tagval d i = u.dec b.cut d + i 16 - b.be d i 4 16
+tagat d v k = self.seek v text.concat "moov/udta/meta/ilst/" at self.keys k
+tagsv d v = fold vec.range 0 5 [] if < self.tagat d v it 0 acc vec.push vec.push acc at self.names it self.tagval d self.tagat d v it
+tags d = if self.is_mp4 d self.tagsv d self.walk d []

@@ -1,0 +1,11 @@
+spl-package 1
+name video
+version 0.1.0
+dialect spl20
+summary Video containers: MP4/MOV/M4A and AVI headers.
+file mp4.s20
+file avi.s20
+require ascii 0.1.0
+require uni 0.1.0
+require cut 0.1.0
+require bytes 0.1.0

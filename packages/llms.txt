@@ -7,12 +7,15 @@ Use: spm add NAME; spm install; then import ALIAS as doc shows and call ALIAS.FN
 
 # SPL packages. spm doc NAME: functions. spm doc NAME.FN: one function.
 ascii: ASCII codes and character classes.
+audio: Audio: WAV samples and MIDI notes in and out; MP3, FLAC, OGG headers and tags.
 bytes: Binary data as [i64] of 0..255: hex, integers, search; bit operations and checksums.
 config: Config and log text: .env, Java properties, logfmt, TOML, YAML.
 csv: CSV/TSV, RFC 4180: quotes, doubled quotes, delimiters and newlines inside quotes. d is the delimiter, e.g. "," or "\t".
 cut: Slice text without traps: missing parts give "".
+deflate: DEFLATE and zlib data: decompress anything, write stored (uncompressed) blocks.
 enc: Text encodings of data: Base64, percent encoding, URLs and query strings, hex dumps.
 fixed: Fixed-point decimals: raw i64 = value*10000 (4 places). Checked: overflow traps.
+image: Images: PNG, BMP, TGA, PPM/PGM/PBM pixels in and out; ICO; GIF, JPEG, WebP headers.
 ini: INI files: [section], key = value or key: value, ; and # comments.
 json: JSON read and write, JSON Lines, GeoJSON. Other parsers (yaml, toml) return the same node lists.
 kv: Flat key/value lists [k1 v1 k2 v2 ...], returned by every config parser.
@@ -28,3 +31,4 @@ strx: Text helpers the core lacks. Case changes are ASCII only.
 subs: Subtitles and playlists: SRT, WebVTT, M3U.
 uni: Unicode code points, UTF-8 bytes and text. No CJK ideographs or Hangul: SPL has no code-to-text builtin, so chr uses tables.
 vec3: 3D vectors of fixed-point numbers (see fixed).
+video: Video containers: MP4/MOV/M4A and AVI headers.

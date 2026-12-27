@@ -23,6 +23,10 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | subs | 0.1.0 | `srt vtt m3u`. |
 | out | 0.1.0 | Write only: `sql dot latex`. |
 | mesh | 0.1.0 | `obj stl`. |
+| deflate | 0.1.0 | `deflate zlib`: decompress; compress by storing. |
+| image | 0.1.0 | Pixels in and out: `png bmp tga pnm`; `ico`; headers of `gif jpeg webp`; colours in `pix`. |
+| audio | 0.1.0 | `wav midi`; headers and tags of `mp3 flac ogg`. |
+| video | 0.1.0 | Headers: `mp4` (MP4, MOV, M4A), `avi`. |
 
 Every package in one line each: `llms.txt`. Support level of every file format: `FORMATS.md`.
 

@@ -1,0 +1,76 @@
+module deflate
+#: Raw DEFLATE (RFC 1951), used by ZIP, GZIP, PNG and PDF.
+import b pkg/bytes/bytes.s20
+record H code i64 first i64 index i64 size i64 win i64 sym i64
+#: decompress the stream that starts at byte i; error overflow if the result is over 65535 bytes, invalid_text if damaged
+export inflate [i64] i64 -> res [i64]
+#: valid DEFLATE stream that stores v uncompressed
+export store [i64] -> [i64]
+# Output items pack a byte with the decoder state after it, so each step only
+# pushes: byte + 256*bitpos + 2^28*copies left + 2^37*distance + 2^53*mode.
+# Mode 0 running, 1 end of block, 2 damaged, 3 finished, 4 too long.
+pack byte p left dist mode = + byte + * 256 p + * 268435456 left + * 137438953472 dist * 9007199254740992 mode
+byte e = % e 256
+bitpos e = % / e 256 1048576
+left e = % / e 268435456 512
+dist e = % / e 137438953472 65536
+mode e = / e 9007199254740992
+last v = at v - len v 1
+p2 n = if < n 8 if < n 4 if < n 2 if == n 0 1 2 if == n 2 4 8 if < n 6 if == n 4 16 32 if == n 6 64 128 * 256 self.p2b - n 8
+p2b n = if < n 4 if < n 2 if == n 0 1 2 if == n 2 4 8 if < n 6 if == n 4 16 32 if == n 6 64 128
+d8 d i = if < i len d at d i 0
+win d i s = / + self.d8 d i + * 256 self.d8 d + i 1 + * 65536 self.d8 d + i 2 * 16777216 self.d8 d + i 3 self.p2 s
+bits d p n = % self.win d / p 8 % p 8 self.p2 n
+# Huffman table: 16 counts by length, then symbols in code order
+table ls = vec.concat map vec.range 0 16 self.count ls it self.order ls
+count ls n = if == n 0 0 len keep ls == it n
+order ls = fold vec.range 1 16 [] vec.concat acc self.having ls it
+having ls n = keep vec.range 0 len ls == at ls it n
+hstep t s c = if < - + H.code s % H.win s 2 c H.first s H.new 0 0 0 + H.size s 1 0 at t + 16 + H.index s - + H.code s % H.win s 2 H.first s H.new * 2 + H.code s % H.win s 2 * 2 + H.first s c + H.index s c + H.size s 1 / H.win s 2 -1
+hloop t w = loop.while 16 H.new 0 0 0 0 w -1 and < H.sym acc 0 < H.size acc 15 self.hstep t acc at t + H.size acc 1
+hpack s = if < H.sym s 0 -1 + * 16 H.sym s H.size s
+# symbol*16 + code length, -1 if no code matches
+symbol t w = self.hpack self.hloop t w
+sym t d p = self.symbol t self.bits d p 15
+len_extra k = if < k 8 0 if == k 28 0 / - k 4 4
+len_base k = if < k 8 + k 3 if == k 28 258 + 3 * self.p2 self.len_extra k + 4 % k 4
+dist_extra k = if < k 4 0 / - k 2 2
+dist_base k = if < k 4 + k 1 + 1 * self.p2 self.dist_extra k + 2 % k 2
+bad = self.pack 0 0 0 0 2
+copy out p n q = if > q - len out 1 self.bad self.pack self.byte at out - len out q p - n 1 q 0
+far out d p n k = if > k 29 self.bad self.copy out + p self.dist_extra k n + self.dist_base k self.bits d p self.dist_extra k
+dsym out d p n s = if < s 0 self.bad self.far out d + p % s 16 n / s 16
+length out d dt p k = if > k 28 self.bad self.dsym out d + p self.len_extra k + self.len_base k self.bits d p self.len_extra k self.sym dt d + p self.len_extra k
+emit out d dt p s = if < s 0 self.bad if < s 4096 self.pack / s 16 + p % s 16 0 0 0 if == / s 16 256 self.pack 0 + p % s 16 0 0 1 self.length out d dt + p % s 16 - / s 16 257
+next out d lt dt e = if >= len out 65535 self.pack 0 0 0 0 4 if > self.left e 0 self.pack self.byte at out - len out self.dist e self.bitpos e - self.left e 1 self.dist e 0 if > self.bitpos e * 8 len d self.bad self.emit out d dt self.bitpos e self.sym lt d self.bitpos e
+codes out d lt dt = loop.while 65600 out == self.mode self.last acc 0 vec.push acc self.next acc d lt dt self.last acc
+# drop the end marker and move its bit position to the item before it
+head v n = res.match vec.slice v 0 n it v
+seal_at v e final = if == self.mode e 1 put self.head v - len v 1 - len v 2 self.pack self.byte at v - len v 2 self.bitpos e 0 0 if == final 1 3 0 v
+seal v final = self.seal_at v self.last v final
+again out p mode = put out - len out 1 self.pack self.byte self.last out p 0 0 mode
+fixed_lens = map vec.range 0 288 if < it 144 8 if < it 256 9 if < it 280 7 8
+fixed out d p final = self.seal self.codes self.again out p 0 d self.table self.fixed_lens self.table vec.repeat 5 30 final
+# code lengths: items pack length + 16*(repeats left + 256*bitpos)
+cl_order = [16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15]
+cl_len d p n i = opt.match vec.find_index self.cl_order == it i if < it n self.bits d + p * 3 it 3 0 0
+cl_lens d p n = map vec.range 0 19 self.cl_len d p n it
+cpack v left p = + v * 16 + left * 256 p
+rep prev d p s = if < s 16 self.cpack s 0 p if == s 16 self.cpack prev + 2 self.bits d p 2 + p 2 if == s 17 self.cpack 0 + 2 self.bits d p 3 + p 3 self.cpack 0 + 10 self.bits d p 7 + p 7
+lnext t d e s = if < s 0 -1 self.rep % e 16 d + / e 4096 % s 16 / s 16
+lstep t d e = if > % / e 16 256 0 - e 16 self.lnext t d e self.sym t d / e 4096
+lens t d p n = loop.while 400 [self.cpack 0 0 p] and < len acc + n 1 >= self.last acc 0 vec.push acc self.lstep t d self.last acc
+part v i n = res.match vec.slice v i n map it % it 16 []
+dyn3 out d ls nl nd final = if < self.last ls 0 [self.bad] self.seal self.codes self.again out / self.last ls 4096 0 d self.table self.part ls 1 nl self.table self.part ls + 1 nl nd final
+dyn2 out d p nl nd nc final = self.dyn3 out d self.lens self.table self.cl_lens d p nc d + p * 3 nc + nl nd nl nd final
+dynamic out d p final = self.dyn2 out d + p 14 + 257 self.bits d p 5 + 1 self.bits d + p 5 5 + 4 self.bits d + p 10 4 final
+raw3 out d i n final = if or > + + i 4 n len d != + n b.le d + i 2 2 65535 [self.bad] if > + len out n 65535 [self.pack 0 0 0 0 4] self.again vec.concat out b.cut d + i 4 n * 8 + + i 4 n if == final 1 3 0
+raw out d i final = if > + i 4 len d [self.bad] self.raw3 out d i b.le d i 2 final
+kind out d p k final = if == k 0 self.raw out d / + p 7 8 final if == k 1 self.fixed out d p final if == k 2 self.dynamic out d p final [self.bad]
+block out d p = if > + p 3 * 8 len d [self.bad] self.kind out d + p 3 self.bits d + p 1 2 self.bits d p 1
+blocks d p = loop.while 65536 [self.pack 0 p 0 0 0] == self.mode self.last acc 0 self.block acc d self.bitpos self.last acc
+bytes_ v = map res.match vec.slice v 1 - len v 1 it [] self.byte it
+result v = if == self.mode self.last v 3 res.ok self.bytes_ v if == self.mode self.last v 4 res.err error.overflow res.err error.invalid_text
+inflate d i = self.result self.blocks d * 8 i
+store1 v final = vec.concat vec.concat [final] vec.concat b.put_le len v 2 b.put_le - 65535 len v 2 v
+store v = if > len v 65535 vec.concat self.store1 b.cut v 0 65535 0 self.store1 b.cut v 65535 1 1 self.store1 v 1

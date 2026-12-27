@@ -1,0 +1,14 @@
+spl-package 1
+name audio
+version 0.1.0
+dialect spl20
+summary Audio: WAV samples and MIDI notes in and out; MP3, FLAC, OGG headers and tags.
+file wav.s20
+file midi.s20
+file mp3.s20
+file flac.s20
+file ogg.s20
+require ascii 0.1.0
+require uni 0.1.0
+require cut 0.1.0
+require bytes 0.1.0

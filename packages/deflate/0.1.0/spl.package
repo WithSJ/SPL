@@ -1,0 +1,10 @@
+spl-package 1
+name deflate
+version 0.1.0
+dialect spl20
+summary DEFLATE and zlib data: decompress anything, write stored (uncompressed) blocks.
+file deflate.s20
+file zlib.s20
+require ascii 0.1.0
+require uni 0.1.0
+require bytes 0.1.0
