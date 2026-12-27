@@ -26,15 +26,29 @@ fn has_window() -> bool {
 
 fn program(dir: &Path) -> Command {
     let mut command = Command::new(dir.join("app.exe"));
-    // GTK warns on stderr where no accessibility service runs.
     command.env("NO_AT_BRIDGE", "1");
     command
 }
 
+/// Runs with a real window. Where parts of a desktop are missing, such as icons
+/// or the accessibility service, GTK warns on stderr; only our lines count.
+fn in_window(command: &mut Command) -> Ran {
+    let mut ran = common::run(command.env("SPL_GUI", "window"));
+    if cfg!(unix) {
+        let mut ours = false;
+        ran.stderr = ran.stderr.lines().filter(|line| {
+            // A message of ours may have more lines; a warning starts with a blank one.
+            ours = ["gui: ", "trap[", "host: "].iter().any(|start| line.starts_with(start)) || ours && !line.is_empty();
+            ours
+        }).map(|line| format!("{line}\n")).collect();
+    }
+    ran
+}
+
 fn app(dir: &Path, window: bool, args: &[&str]) -> Ran {
     let mut command = program(dir);
-    if window { command.env("SPL_GUI", "window"); } else { command.env_remove("SPL_GUI"); }
-    common::run(command.args(args).current_dir(dir))
+    command.args(args).current_dir(dir);
+    if window { in_window(&mut command) } else { common::run(command.env_remove("SPL_GUI")) }
 }
 
 fn replay(dir: &Path, events: &str, args: &[&str]) -> Ran {
@@ -120,7 +134,7 @@ fn every_widget_reports_and_shows() {
     assert_eq!(fs::read_to_string(dir.join("view.txt")).unwrap() + "\n", SHOWN.replace("label 26", "label 28"));
     if has_window() {
         let mut command = program(&dir);
-        let ran = common::run(command.args(["--input", "events.txt"]).envs([("SPL_GUI", "window"), ("SPL_GUI_SHOT", "shot.png")]).current_dir(&dir));
+        let ran = in_window(command.args(["--input", "events.txt"]).env("SPL_GUI_SHOT", "shot.png").current_dir(&dir));
         assert_eq!(ran, Ran::new(0, SHOWN, ""));
         let shot = fs::read(dir.join("shot.png")).unwrap();
         assert!(shot.starts_with(b"\x89PNG\r\n\x1a\n") && shot.ends_with(b"IEND\xae\x42\x60\x82"));
