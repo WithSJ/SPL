@@ -1,0 +1,6 @@
+module app
+# Arguments: words. Prints the percent of words that start with a capital
+# letter A to Z, rounded down. Example: -- Hello world prints 50
+cap w = res.match text.at w 0 and >= it 65 <= it 90 false
+pct a b = / * a 100 b
+main args = let caps keep args cap it text.from_i64 pct len args len caps

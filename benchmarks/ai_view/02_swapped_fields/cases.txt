@@ -1,0 +1,2 @@
+ann:30:3 bob:0:2 cy:12:4	ann=10\nbob=0\ncy=3
+dan:9:3	dan=3

@@ -1,0 +1,8 @@
+module app
+# Arguments: numbers. Prints the sum of their squares modulo 1000000007.
+# Example: -- 1 2 3 prints 14
+num t = res.match text.parse_i64 t it 0
+m = 1000000007
+sq x = let r % x m * r r
+step a x = % + a sq x m
+main args = text.from_i64 fold map args num it 0 step acc it

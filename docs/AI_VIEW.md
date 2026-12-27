@@ -34,8 +34,8 @@ How it stays cheap: a normal run only counts calls (one counter and a small
 stack). When a trap fires, the program starts itself again with the same
 arguments and input, told which calls to look at; SPL runs are deterministic,
 so the replay reaches the same trap and formats only those calls. Measured on
-the SPL23 ray tracer at 320x240: 53 ms plain, 217 ms with `--ai-view`, same
-output. A first version that formatted every call took 16 s.
+the SPL23 ray tracer at 320x240: 52 ms plain, about 290 ms with `--ai-view`,
+same output. A first version that formatted every call took 16 s.
 
 Limits of this prototype: loop items and `let` names inside a function are not
 shown, only function arguments. If a program ever stops being deterministic,
@@ -58,3 +58,42 @@ fn app.main -> i64 @app.s23:6
 
 One line per record and per function, with source names, types and the source
 line, so an AI can see what state a program has without reading all of it.
+
+## Asking about calls: `spl mem ask`
+
+```text
+spl mem ask build/app.exe --fn app.index [--limit 5] -- PROGRAM ARGUMENTS...
+```
+
+Runs a program built with `--ai-view` and shows the first calls (default 5,
+at most 1000) of one function, each with its arguments and its result, then how
+the run ended:
+
+```text
+call 1 app.index hs=[n=4: "id" " name " "  score  " "city"] name="score" -> -1
+trap[index] at app.s23:10:30
+app.index: 1 calls, 1 shown
+calls (innermost last):
+  app.main args=[n=1: "score"] input="id, Name ,  Score  ,city\n0,p0,52,c0.."
+  app.column rows=[n=300: ..] i=-1
+exit 101
+```
+
+This answers the question the trap card cannot: which earlier call made the bad
+value. Here `index` had already returned `-1` because the header names keep
+their spaces. The program is run again for each question; SPL runs are
+deterministic, so the answer is the same every time. Program output is not
+shown. Program arguments go after `--`, and the program's own `--` follows them.
+
+## Measured effect
+
+benchmarks/ai_view/RESULTS.md: on 12 small seeded bugs, fresh AI agents fixed
+48 of 48 with and without trap cards. The card did not help on small, well
+commented programs; larger programs and data-driven bugs still need testing.
+
+## Not built: `mem` probes
+
+The research proposed `mem NAME VALUE BODY` to name a value for the views.
+`spl mem ask --fn` already gives named, typed values: any value can be watched by
+passing it through a one-line helper function (`seen x = x`). A new keyword
+would add grammar for little gain, so it is left out unless a real case needs it.

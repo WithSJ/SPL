@@ -1,0 +1,8 @@
+module app
+# Arguments: W H, then W*H numbers row by row. Prints the sum of the last column.
+# Example: -- 2 2 1 2 3 4 prints 6
+num t = res.match text.parse_i64 t it 0
+nums args = map args num it
+cell xs w r c = at xs + 2 + * r w c
+col xs w h c = fold vec.range 0 h 0 + acc cell xs w it c
+main args = let xs nums args let w at xs 0 let h at xs 1 text.from_i64 col xs w h - w 1
