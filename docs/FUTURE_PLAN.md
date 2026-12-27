@@ -103,6 +103,17 @@ after every change. Plan and design: [EVAL_PLAN.md](EVAL_PLAN.md).
 for each package version, checked before install and before every build, so
 that an AI cannot pick up a changed or fake package. Design: [SPM_SECURITY.md](SPM_SECURITY.md).
 
-## 7. Housekeeping
+## 7. A frozen language
+
+SPL23 becomes SPL 1: its syntax and built-ins keep their meaning, new things
+come as new names or libraries, and a compatibility corpus in CI holds the
+promise. Design: [STABILITY_AND_ASK.md](STABILITY_AND_ASK.md).
+
+## 8. `spl ask`
+
+`spl ask count words` prints one tested example in two or three lines, from a
+table of recipes and the installed packages, offline. Design: the same file.
+
+## 9. Housekeeping
 
 1. **Benchmark round 4:** rerun round 3 from scratch on current main.
