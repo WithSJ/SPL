@@ -37,6 +37,10 @@ pub(crate) enum Failure {
 /// Runs the compiler on a thread of its own, because the main thread's stack size
 /// depends on the platform.
 pub fn main(args: Vec<OsString>) -> ExitCode {
+    // `--json` anywhere before `--`: problems as JSON lines on stderr.
+    let end=args.iter().position(|a|a=="--").unwrap_or(args.len());
+    let json=args[..end].iter().any(|a|a=="--json");
+    let args:Vec<OsString>=if json{crate::json_errors::enable();args.into_iter().enumerate().filter(|(i,a)|*i>=end||a!="--json").map(|(_,a)|a).collect()}else{args};
     let thread = std::thread::Builder::new().stack_size(STACK_BYTES);
     let result = match thread.spawn(|| run(args)).map(|worker| worker.join()) {
         Ok(Ok(result)) => result,
@@ -58,6 +62,7 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
         }
     }
     if !message.is_empty() {
+        let message=if json{crate::json_errors::lines(message.trim_end())}else{message};
         let _ = writeln!(io::stderr(), "{}", message.trim_end());
     }
     ExitCode::from(status)
@@ -368,7 +373,9 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
             }
             let _=spl1d_emit::take_copy_notes();
             let _=spl1d_emit::emit_project_moves(probe,&project.source_map);
-            for note in spl1d_emit::take_copy_notes(){eprintln!("spl23: warning: {note}")}
+            for note in spl1d_emit::take_copy_notes(){
+                if crate::json_errors::enabled(){eprintln!("{}",crate::json_errors::line(&format!("spl23: warning: {note}"),"warning"))}else{eprintln!("spl23: warning: {note}")}
+            }
         }
         return Ok(line)
     }

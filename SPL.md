@@ -14,6 +14,7 @@ spl --dialect spl23 compile app.s23 -o build/x.exe
 spl --refine project check|deps|test|build [spl.project]
 spl run app.s23 [--input F] [--output F] [-- ARGS]   runs at once, no Rust needed, slower
 spl fmt app.s23                            one layout for every program; --check only reports
+spl --json ...                             each problem as one JSON line with a fix
 ```
 
 A project file (`end` closes a test; with no tests there is no `end`):
