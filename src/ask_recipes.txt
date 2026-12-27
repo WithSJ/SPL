@@ -1,0 +1,354 @@
+# Recipes for `spl ask`. Each block: q (words to match), ex (the example
+# shown), uses, and run (a program that holds EX; tests run every one,
+# except `run: none` for project lines and commands).
+# Blank lines separate blocks. Keep each example one line.
+
+q: read input lines split text into lines
+ex: text.split input "\n"
+uses: main args input, text.split
+run: main args input = text.of len EX
+
+q: split line by comma fields columns csv
+ex: text.split line ","
+uses: text.split
+run: main args input = let line "a,b,c" text.join EX "|"
+
+q: count words occurrences frequency histogram
+ex: fold text.split t " " dict.empty 1000 dict.set acc it + 1 opt.match dict.get acc it it 0
+uses: fold, dict.set, dict.get, opt.match
+run: main args input = let t "a b a" let d EX text.of opt.match dict.get d "a" it 0
+
+q: parse number integer from text string to int
+ex: res.match text.parse_i64 t it 0
+uses: text.parse_i64, res.match
+run: main args input = let t "42" text.of EX
+
+q: number to text int to string show print value
+ex: text.of n
+uses: text.of
+run: main args input = let n 7 EX
+
+q: format text template output several values
+ex: text.fmt "{} has {} items" [name text.of n]
+uses: text.fmt, text.of
+run: main args input = let name "box" let n 3 EX
+
+q: join list of text with separator
+ex: text.join xs ", "
+uses: text.join
+run: main args input = let xs ["a" "b"] EX
+
+q: sum list of numbers total
+ex: sum xs
+uses: sum
+run: main args input = let xs [1 2 3] text.of EX
+
+q: average mean of numbers
+ex: / sum xs max 1 len xs
+uses: sum, len
+run: main args input = let xs [2 4 6] text.of EX
+
+q: maximum largest biggest value in list
+ex: fold xs at xs 0 max acc it
+uses: fold, max
+run: main args input = let xs [3 9 2] text.of EX
+
+q: minimum smallest value in list
+ex: fold xs at xs 0 min acc it
+uses: fold, min
+run: main args input = let xs [3 9 2] text.of EX
+
+q: filter keep elements matching condition
+ex: keep xs > it 0
+uses: keep
+run: main args input = let xs [-1 2 3] text.of len EX
+
+q: transform each element map list
+ex: map xs * it 2
+uses: map
+run: main args input = let xs [1 2] text.of sum EX
+
+q: count elements matching condition how many
+ex: len keep xs == it 0
+uses: len, keep
+run: main args input = let xs [0 1 0] text.of EX
+
+q: sort numbers ascending order
+ex: vec.sort xs
+uses: vec.sort
+run: main args input = let xs [3 1 2] text.of at EX 0
+
+q: sort descending reverse order largest first
+ex: vec.sort_by xs - 0 it
+uses: vec.sort_by
+run: main args input = let xs [3 1 2] text.of at EX 0
+
+q: sort records by field key
+ex: vec.sort_by rows P.age it
+uses: vec.sort_by, record get
+run: record P age i64\nmain args input = let rows [P.new 30 P.new 20] text.of P.age at EX 0
+
+q: find first element matching search
+ex: opt.match vec.find xs > it 5 it -1
+uses: vec.find, opt.match
+run: main args input = let xs [1 7 9] text.of EX
+
+q: index position of element find index
+ex: opt.match vec.find_index xs == it 9 it -1
+uses: vec.find_index
+run: main args input = let xs [1 7 9] text.of EX
+
+q: check any element exists contains
+ex: any xs == it 7
+uses: any
+run: main args input = let xs [1 7] text.of EX
+
+q: check all elements every
+ex: all xs > it 0
+uses: all
+run: main args input = let xs [1 7] text.of EX
+
+q: range of numbers loop from to indexes
+ex: vec.range 0 n
+uses: vec.range
+run: main args input = let n 4 text.of sum EX
+
+q: loop with index over list positions
+ex: map vec.range 0 len xs * it at xs it
+uses: vec.range, at, map
+run: main args input = let xs [5 6] text.of sum EX
+
+q: append add element to list push
+ex: vec.push xs 4
+uses: vec.push
+run: main args input = let xs [1] text.of len EX
+
+q: build list in loop accumulate collect
+ex: fold xs [] vec.push acc * it it
+uses: fold, vec.push
+run: main args input = let xs [1 2 3] text.of sum EX
+
+q: concatenate two lists combine
+ex: vec.concat xs ys
+uses: vec.concat
+run: main args input = let xs [1] let ys [2 3] text.of len EX
+
+q: slice part of list sublist first n
+ex: res.match vec.slice xs 0 2 it []
+uses: vec.slice, res.match
+run: main args input = let xs [1 2 3] text.of len EX
+
+q: replace update element at index set
+ex: put xs 1 99
+uses: put
+run: main args input = let xs [1 2 3] text.of at EX 1
+
+q: repeat value n times fill list zeros
+ex: vec.repeat 0 n
+uses: vec.repeat
+run: main args input = let n 3 text.of len EX
+
+q: while loop repeat until condition iterate
+ex: loop.while 1000 1 < acc 100 * acc 2
+uses: loop.while
+run: main args input = text.of EX
+
+q: stop early break fold until
+ex: vec.fold_until xs 0 > acc 10 + acc it
+uses: vec.fold_until
+run: main args input = let xs [5 6 7 8] text.of EX
+
+q: dictionary map key value store lookup
+ex: opt.match dict.get d "k" it 0
+uses: dict.empty, dict.set, dict.get
+run: main args input = let d dict.set dict.empty 10 "k" 5 text.of EX
+
+q: dictionary keys values list entries
+ex: dict.keys d
+uses: dict.keys, dict.values
+run: main args input = let d dict.set dict.empty 10 "k" 5 text.join EX ","
+
+q: dictionary has key contains check
+ex: dict.has d "k"
+uses: dict.has
+run: main args input = let d dict.set dict.empty 10 "k" 5 text.of EX
+
+q: record struct type fields define
+ex: P.with_age p + P.age p 1
+uses: record, P.new, P.age, P.with_age
+run: record P name text age i64\nmain args input = let p P.new "a" 3 text.of P.age EX
+
+q: tuple pair two values return several
+ex: {+ a b * a b}
+uses: tuple, get
+run: main args input = let a 2 let b 3 text.of get EX 1
+
+q: list of pairs tuples
+ex: map xs {it * it it}
+uses: map, tuple
+run: main args input = let xs [1 2] text.of get at EX 1 1
+
+q: optional value maybe none some
+ex: opt.match o it 0
+uses: opt.some, opt.none, opt.match
+run: main args input = let o opt.some 4 text.of EX
+
+q: error handling result try fail
+ex: res.match try.div a b it 0
+uses: try.div, res.match
+run: main args input = let a 6 let b 0 text.of EX
+
+q: custom error own code
+ex: res.err error.custom 100
+uses: res.err, error.custom, error.code
+run: main args input = text.of res.match if true EX res.ok 1 it error.code it
+
+q: if else condition branch
+ex: if > n 0 "pos" "neg"
+uses: if
+run: main args input = let n 3 EX
+
+q: and or both conditions safe index check
+ex: and < i len xs > at xs i 0
+uses: and, or
+run: main args input = let xs [1] let i 5 text.of EX
+
+q: text length size characters
+ex: text.len t
+uses: text.len, text.bytes
+run: main args input = let t "héllo" text.of EX
+
+q: substring slice part of text
+ex: res.match text.slice t 0 3 it ""
+uses: text.slice
+run: main args input = let t "hello" EX
+
+q: cut text by byte offset fast scan
+ex: text.cut t 1 3
+uses: text.cut, text.byte
+run: main args input = let t "hello" EX
+
+q: character at position byte code scan tokenizer
+ex: text.is_digit text.byte t i
+uses: text.byte, text.is_digit, text.is_alpha, text.is_space
+run: main args input = let t "a1" let i 1 text.of EX
+
+q: character literal code point char
+ex: == c 'a'
+uses: 'a'
+run: main args input = let c 97 text.of EX
+
+q: text starts ends contains prefix suffix search
+ex: text.contains t "ell"
+uses: text.contains, text.starts, text.ends
+run: main args input = let t "hello" text.of EX
+
+q: compare text equal strings
+ex: text.eq a b
+uses: text.eq, text.cmp
+run: main args input = let a "x" let b "x" text.of EX
+
+q: trim whitespace blank line empty
+ex: text.trim_ascii t
+uses: text.trim_ascii, text.is_blank_ascii
+run: main args input = let t "  hi " EX
+
+q: concatenate join two text strings
+ex: text.concat a b
+uses: text.concat
+run: main args input = let a "x" let b "y" EX
+
+q: uppercase characters codes convert case
+ex: text.from_codes map text.codes t if and >= it 'a' <= it 'z' - it 32 it
+uses: text.codes, text.from_codes
+run: main args input = let t "abC" EX
+
+q: float decimal real number math
+ex: float.fixed *. x 2.5 2
+uses: f64 literals, *., float.fixed
+run: main args input = let x 1.5 EX
+
+q: square root power float math
+ex: float.sqrt float.pow x 2.0
+uses: float.sqrt, float.pow
+run: main args input = let x 3.0 float.to_text EX
+
+q: integer to float convert
+ex: float.from_i64 n
+uses: float.from_i64, float.int
+run: main args input = let n 3 float.to_text EX
+
+q: parse float decimal from text
+ex: res.match float.parse t it 0.0
+uses: float.parse
+run: main args input = let t "2.5" float.to_text EX
+
+q: bits bitwise and or xor shift
+ex: bit.and bit.xor h c 4294967295
+uses: bit.and, bit.or, bit.xor, bit.shl, bit.shr
+run: main args input = let h 5 let c 3 text.of EX
+
+q: hash text string checksum fnv
+ex: fold text.to_bytes t 2166136261 bit.and * bit.xor acc it 16777619 4294967295
+uses: fold, text.to_bytes, bit.xor
+run: main args input = let t "ab" text.of EX
+
+q: function define helper reuse call
+ex: twice x = * x 2
+uses: NAME PARAMS = BODY
+run: twice x = * x 2\nmain args input = text.of twice 4
+
+q: pass function as argument higher order
+ex: apply f/1 x = f x
+uses: f/N parameters
+run: apply f/1 x = f x\ninc x = + x 1\nmain args input = text.of apply inc 4
+
+q: recursion recursive function factorial
+ex: fact n = if <= n 1 1 * n fact - n 1
+uses: recursion, depth limit
+run: fact n = if <= n 1 1 * n fact - n 1\nmain args input = text.of fact 5
+
+q: name value local variable let
+ex: let k * n 2 + k 1
+uses: let
+run: main args input = let n 3 text.of EX
+
+q: outer loop item in inner loop nested
+ex: map rows let r it map r + it len r
+uses: let, it
+run: main args input = let rows [[1] [2 3]] text.of sum at EX 1
+
+q: nested loop two dimensional grid matrix
+ex: map vec.range 0 h let y it map vec.range 0 w * y it
+uses: map, vec.range, let
+run: main args input = let h 2 let w 3 text.of sum at EX 1
+
+q: write output to file result
+ex: main args input = text.concat input "!"
+uses: --output PATH
+run: EX
+
+q: bytes binary file read
+ex: main args bytes = text.of len bytes
+uses: main args bytes
+run: EX
+
+q: command line arguments args
+ex: main args = text.join args " "
+uses: main args
+run: EX
+
+q: debug print trace log value
+ex: debug.trace "x" n
+uses: debug.trace
+run: main args input = let n 3 text.of EX
+
+q: limit raise big input list size
+ex: limit list 2000000
+uses: spl.project, --limit
+run: none
+
+q: package library install import spm
+ex: spm add json && spm install && import j pkg/json/json.s20
+uses: spm index, spm doc NAME
+run: none
