@@ -82,7 +82,7 @@ def payload(files, system):
 
 def tools(target, suffix, magic):
     found = {}
-    for name in ("spl", "spm"):
+    for name in ("spl", "spm", "spl-mcp"):
         path = ROOT / "target" / target / "release" / (name + suffix)
         found[name + suffix] = path.read_bytes()
         if not found[name + suffix].startswith(magic):
