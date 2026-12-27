@@ -15,6 +15,13 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 **The language in one file: [SPL.md](SPL.md)** describes SPL23, which includes
 SPL20 and SPL22. Read it first; the per-dialect `SPEC_SPL*.md` files are reference.
 
+## A stable language
+
+SPL23 is SPL 1: a program that builds today keeps building and keeps its
+results; new things come as new names and packages. See
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). CI runs the tests of every
+SPL23 project in the repository to hold this.
+
 ## Known limitation: AI models do not know SPL yet
 
 Python and Rust are in every model's training data; SPL is new, so today an AI
