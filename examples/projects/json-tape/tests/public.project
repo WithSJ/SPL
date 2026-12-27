@@ -1,0 +1,57 @@
+spl-project 1
+dialect spl22
+entry src/main.s22
+output build/public-test.exe
+test nested_duplicate
+input fixtures/nested_duplicate.json
+stdout fixtures/nested_duplicate.expected.txt
+end
+test unicode_raw
+input fixtures/unicode_raw.json
+stdout fixtures/unicode_raw.expected.txt
+end
+test scalar
+input fixtures/scalar.json
+stdout fixtures/scalar.expected.txt
+end
+test missing_digit
+input fixtures/missing_digit.json
+stdout fixtures/missing_digit.expected.txt
+end
+test trailing_comma
+input fixtures/trailing_comma.json
+stdout fixtures/trailing_comma.expected.txt
+end
+test extra_root
+input fixtures/extra_root.json
+stdout fixtures/extra_root.expected.txt
+end
+test missing_root
+input fixtures/missing_root.json
+stdout fixtures/missing_root.expected.txt
+end
+test lone_surrogate
+input fixtures/lone_surrogate.json
+stdout fixtures/lone_surrogate.expected.txt
+end
+test deep
+input fixtures/deep.json
+stdout fixtures/deep.expected.txt
+end
+test input_cap
+input fixtures/input_cap.json
+stdout fixtures/input_cap.expected.txt
+end
+test raw_token_cap
+input fixtures/raw_token_cap.json
+stdout fixtures/raw_token_cap.expected.txt
+end
+test token_cap
+input fixtures/token_cap.json
+stdout fixtures/token_cap.expected.txt
+end
+test argv
+input fixtures/argv.json
+arg extra
+stdout fixtures/argv.expected.txt
+end

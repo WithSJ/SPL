@@ -1,0 +1,4 @@
+module app
+import jt src/json_tape.s22
+line t = text.concat text.from_i64 jt.tag t text.concat ":" text.concat text.from_i64 jt.start t text.concat ":" text.from_i64 jt.count t
+main args input = if > len args 0 "ERROR:ARGS" text.join map jt.parse input line it "\n"

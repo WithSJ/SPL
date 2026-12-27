@@ -1,3 +1,64 @@
+# SPL v0.2.4 - JSON raw tape library/sample update
+
+Compiler, grammar and skill unchanged. Exact Windows compiler SHA-256
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Existing Linux minimal SPL-Linux-x86_64-v0.2.2.tar.gz and compiler remain
+byte-identical; no new JSON application Linux-test claim. SPL AI skill
+v0.3.0 ZIP unchanged SHA
+9EDFBBA818ADBEB3D46A173F79608E3DCB4532F272FFAD92A2435770099593EB.
+Recommended SPL20, optional V21/V22; explicit dialect/manifest as before.
+
+A pure SPL library/example parses strict JSON into an ordered raw tape of
+Unicode-scalar spans. Duplicate object keys and number lexemes stay in
+source order and form; no decoded DOM or arbitrary new language/container
+feature. Errors are negative error rows. Explicit parser limits: input
+32768 bytes, 8192 tape tokens, depth64, 4096 raw string/number cap. This is a sample
+library, not a compiler-native JSON feature, arbitrary document engine or
+production/security guarantee. Original public contract and author
+manifest preserved, public synthetic fixture manifest separate.
+
+Actual untouched Claude first draft: two modules, 7367 source bytes;
+reported local proxy source2589 + manifest23 tokens (not provider billing).
+Independent 267 datasets tested in stdout and file modes, 534/534 raw exact
+checks, 24/24 stress outputs, separate 9/9 host-safety cases (separate roots);
+zero repairs. Median 16.775ms on 31.5KiB input, no matched comparator;
+no universal speed/memory/security or token-savings claim. Separate
+[JSON tape evaluation](benchmarks/JSON_TAPE.md).
+
+Source example examples/projects/json-tape; Windows projects/json-tape.
+Original src/json_tape.s22, src/main.s22, CONTRACT.md, BUILD.md, spl.project
+and SHA256SUMS.txt preserved exactly. Separate tests/public.project contains
+13 public synthetic cases (nested duplicates, Unicode raw, scalar, malformed
+number/trailing comma/extra root/empty/high surrogate, depth/input/raw token/
+token cap and argv). All 13 native cases passed. From the example root:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project test tests/public.project
+& $spl --refine project build
+.\build\json_tape.exe --input fixtures/nested_duplicate.json
+.\build\json_tape.exe --input fixtures/nested_duplicate.json --output tape.txt
+```
+Output lines tag:start:count (Unicode-scalar offsets), stdout adds final LF;
+file exact bytes without trailing LF. No payload args (ERROR:ARGS).
+Negative tags -1 malformed, -2 byte cap, -3 token cap, -4 depth cap,
+-5 raw string/number cap; count0 and ordinary exit0 for parser error row.
+Existing output refused exit3. See example CONTRACT.md for exact tags,
+parser behavior/limits and README for root-relative library reuse;
+historical BUILD.md preserved. New example 34 files.
+
+Fresh v0.2.4 Windows gate: clean locked 436 passed, zero failed, one inherited
+ignored (36 groups); rebuild SHA-256
+D71083B7871B6D15E3E0A96DF12EF15539D0999869C43362D8AB64EFCD00C3D2
+differs from unchanged shipped 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Build provenance differs; no causal or bit-identical claim. Entire Windows
+package 16 project builds, 102 native manifest cases (including13 JSON),
+8 stdlib, 2 skill starters passed. JSON extra native3/3: exact stdout,
+output bytes without LF, repeat existing-output refused exit3 and unchanged
+file. No app-specific Linux tests; verified earlier Linux compiler/tar reused.
+
+---
+
 # SPL v0.2.3 - compact AI skill distribution update
 
 No compiler, grammar, language semantics or runtime change. Exact Windows

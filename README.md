@@ -6,7 +6,7 @@ it; the machine executes it. The real goals are concise, expressive, correct
 programs and measurable token efficiency, without equating fewer characters
 with lower costs or compromising checks.
 
-**Release v0.2.3 distribution-only prerelease** | Windows x86-64 GNU; Linux x86-64 GNU (Ubuntu 24.04 tested) | MIT for SPL-owned material.
+**Release v0.2.4 library/sample-only prerelease** | Windows x86-64 GNU; Linux x86-64 GNU (Ubuntu 24.04 tested) | MIT for SPL-owned material.
 Prefer canonical SPL20; optional bounded SPL22 and backward-compatible compact SPL21 remain
 experimental. Select the dialect explicitly; the bare CLI identifies historic
 spl0. The unchanged Windows compiler SHA-256 is
@@ -14,7 +14,7 @@ spl0. The unchanged Windows compiler SHA-256 is
 
 ## Quick start (Windows)
 
-Download SPL-Windows-v0.2.3.zip from Releases and verify the external SHA256SUMS/checksum manifest. Source archive SPL-Source-v0.2.3.zip is separate. The source tree contains examples/projects; extracted Windows package contains projects/. Extract to
+Download SPL-Windows-v0.2.4.zip from Releases and verify the external SHA256SUMS/checksum manifest. Source archive SPL-Source-v0.2.4.zip is separate. The source tree contains examples/projects; extracted Windows package contains projects/. Extract to
 a normal local directory you control; run PowerShell there.
 ```powershell
 $spl = (Resolve-Path .\spl.exe).Path
@@ -66,7 +66,66 @@ zero failures. Portable examples: 12 projects, 22 tests, 12 builds, 8 stdlib
 selftest manifests. Clean rebuild is behaviorally verified, not bitwise
 reproducible; historical R4 binary hash is documented in the prior release.
 
-## v0.2.3 distribution update: compact AI authoring skill v0.3.0
+## v0.2.4 library/sample-only update: JSON raw tape
+
+Compiler, grammar and skill unchanged. Exact Windows compiler SHA-256
+90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Existing Linux minimal SPL-Linux-x86_64-v0.2.2.tar.gz and compiler remain
+byte-identical; no new JSON application Linux-test claim. SPL AI skill
+v0.3.0 ZIP unchanged SHA
+9EDFBBA818ADBEB3D46A173F79608E3DCB4532F272FFAD92A2435770099593EB.
+Recommended SPL20, optional V21/V22; explicit dialect/manifest as before.
+
+A pure SPL library/example parses strict JSON into an ordered raw tape of
+Unicode-scalar spans. Duplicate object keys and number lexemes stay in
+source order and form; no decoded DOM or arbitrary new language/container
+feature. Errors are negative error rows. Explicit parser limits: input
+32768 bytes, 8192 tape tokens, depth64, 4096 raw string/number cap. This is a sample
+library, not a compiler-native JSON feature, arbitrary document engine or
+production/security guarantee. Original public contract and author
+manifest preserved, public synthetic fixture manifest separate.
+
+Actual untouched Claude first draft: two modules, 7367 source bytes;
+reported local proxy source2589 + manifest23 tokens (not provider billing).
+Independent 267 datasets tested in stdout and file modes, 534/534 raw exact
+checks, 24/24 stress outputs, separate 9/9 host-safety cases (separate roots);
+zero repairs. Median 16.775ms on 31.5KiB input, no matched comparator;
+no universal speed/memory/security or token-savings claim. Separate
+[JSON tape evaluation](benchmarks/JSON_TAPE.md).
+
+Source example examples/projects/json-tape; Windows projects/json-tape.
+Original src/json_tape.s22, src/main.s22, CONTRACT.md, BUILD.md, spl.project
+and SHA256SUMS.txt preserved exactly. Separate tests/public.project contains
+13 public synthetic cases (nested duplicates, Unicode raw, scalar, malformed
+number/trailing comma/extra root/empty/high surrogate, depth/input/raw token/
+token cap and argv). All 13 native cases passed. From the example root:
+```powershell
+& $spl --refine project check
+& $spl --refine project deps
+& $spl --refine project test tests/public.project
+& $spl --refine project build
+.\build\json_tape.exe --input fixtures/nested_duplicate.json
+.\build\json_tape.exe --input fixtures/nested_duplicate.json --output tape.txt
+```
+Output lines tag:start:count (Unicode-scalar offsets), stdout adds final LF;
+file exact bytes without trailing LF. No payload args (ERROR:ARGS).
+Negative tags -1 malformed, -2 byte cap, -3 token cap, -4 depth cap,
+-5 raw string/number cap; count0 and ordinary exit0 for parser error row.
+Existing output refused exit3. See example CONTRACT.md for exact tags,
+parser behavior/limits and README for root-relative library reuse;
+historical BUILD.md preserved. New example 34 files.
+
+Fresh v0.2.4 Windows gate: clean locked 436 passed, zero failed, one inherited
+ignored (36 groups); rebuild SHA-256
+D71083B7871B6D15E3E0A96DF12EF15539D0999869C43362D8AB64EFCD00C3D2
+differs from unchanged shipped 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Build provenance differs; no causal or bit-identical claim. Entire Windows
+package 16 project builds, 102 native manifest cases (including13 JSON),
+8 stdlib, 2 skill starters passed. JSON extra native3/3: exact stdout,
+output bytes without LF, repeat existing-output refused exit3 and unchanged
+file. No app-specific Linux tests; verified earlier Linux compiler/tar reused.
+
+## Historical v0.2.3 distribution update: compact AI authoring skill v0.3.0
 
 No compiler, grammar, language semantics or runtime change. Exact Windows
 compiler unchanged:
@@ -142,8 +201,8 @@ Contained bin/spl SHA-256
 1889e02da4864fffb5579f5c3eb0daf5e72e96fc57abe54d9eb236d0c610635e.
 Archive verification: 11 safe members, 7 internal checksums. This is a
 minimal binary distribution, not the source/example/stdlib/skill package.
-Use matching SPL-Source-v0.2.3.zip for examples/project manifests, stdlib,
-specifications and skill source. The Windows package SPL-Windows-v0.2.3.zip
+Use matching SPL-Source-v0.2.4.zip for examples/project manifests, stdlib,
+specifications and skill source. The Windows package SPL-Windows-v0.2.4.zip
 retain the previous compiler. Historical skill v0.2.0 is superseded by the optional compact skill v0.3.0; exact prior skill remains available.
 
 Verified Ubuntu 24.04 x86-64, glibc 2.39, Rust 1.100.1, GNU target/linker.

@@ -1,0 +1,101 @@
+module json_tape
+# Pure JSON validation and raw lexical tape. See CONTRACT.md for the registry.
+# Token.next is private: offset of the first nonwhite scalar after the token.
+record Token tag i64 start i64 count i64 next i64
+# Scan is the per-token cursor. unit/left are used only inside \u escapes.
+record Scan pos i64 mode i64 unit i64 left i64
+# Shape is the structural state. lo/hi are container bit stacks (1 = object)
+# for depths 1..32 and 33..64.
+record Shape want i64 depth i64 lo i64 hi i64 code i64 spot i64
+export record Token
+export parse text -> [Token]
+export tag Token -> i64
+export start Token -> i64
+export count Token -> i64
+tag t = Token.tag t
+start t = Token.start t
+count t = Token.count t
+#
+# Shared lexical helpers
+fail code p = Token.new code p 0 p
+is_digit c = and >= c 48 <= c 57
+is_space c = or == c 32 or == c 9 or == c 10 == c 13
+skip cps n p = loop.while 40000 p and < acc n is_space at cps acc + acc 1
+good cps n k p e = Token.new k p - e p skip cps n e
+#
+# Literals: count matching scalars, first one already known to match
+matched cps n p w = loop.while 8 1 and < acc len w and < + p acc n == at cps + p acc at w acc + acc 1
+word_end cps n p k size m = if == m size good cps n k p + p m fail -1 + p m
+lex_word cps n p k w = word_end cps n p k len w matched cps n p w
+#
+# Numbers. Modes: 0 start, 1 after minus, 2 leading zero, 3 integer digits,
+# 4 after point, 5 fraction digits, 6 after exponent letter, 7 after exponent
+# sign, 8 exponent digits, 9 ended, 10 malformed, 11 raw cap.
+exp_or c other = if or == c 101 == c 69 6 other
+num_int c = if == c 48 2 3
+num_tail c d again = if d again if == c 46 4 exp_or c 9
+num_move m c d = if == m 0 if == c 45 1 num_int c if == m 1 if d num_int c 10 if == m 2 num_tail c d 10 if == m 3 num_tail c d 3 if == m 4 if d 5 10 if == m 5 if d 5 exp_or c 9 if == m 6 if d 8 if or == c 43 == c 45 7 10 if == m 7 if d 8 10 if d 8 9
+num_put s p m = if >= m 9 Scan.new Scan.pos s m 0 0 if >= - Scan.pos s p 4096 Scan.new Scan.pos s 11 0 0 Scan.new + Scan.pos s 1 m 0 0
+num_step s p c = num_put s p num_move Scan.mode s c is_digit c
+num_scan cps n p = loop.while 5000 Scan.new p 0 0 0 and < Scan.mode acc 9 < Scan.pos acc n num_step acc p at cps Scan.pos acc
+num_full m = or == m 9 or == m 2 or == m 3 or == m 5 == m 8
+num_end cps n p s = if num_full Scan.mode s good cps n 8 p Scan.pos s fail if == Scan.mode s 11 -5 -1 Scan.pos s
+lex_number cps n p = num_end cps n p num_scan cps n p
+#
+# Strings. Modes: 0 plain, 1 after backslash, 2 hex of first unit, 3 needs
+# backslash of low surrogate, 4 needs its u, 5 hex of low unit, 6 closed,
+# 7 malformed at pos. The scan stops at EOF or the raw cap, whichever is first.
+str_go s m = Scan.new + Scan.pos s 1 m 0 0
+str_hexes s m = Scan.new + Scan.pos s 1 m 0 4
+str_bad p = Scan.new p 7 0 0
+is_simple c = or == c 34 or == c 92 or == c 47 or == c 98 or == c 102 or == c 110 or == c 114 == c 116
+is_high u = and >= u 55296 <= u 56319
+is_low u = and >= u 56320 <= u 57343
+hex_value c = if is_digit c - c 48 if and >= c 65 <= c 70 - c 55 if and >= c 97 <= c 102 - c 87 -1
+str_plain s c = if == c 34 str_go s 6 if == c 92 str_go s 1 if < c 32 str_bad Scan.pos s str_go s 0
+str_escape s c = if == c 117 str_hexes s 2 if is_simple c str_go s 0 str_bad Scan.pos s
+str_unit s u = if == Scan.mode s 5 if is_low u str_go s 0 str_bad - Scan.pos s 3 if is_low u str_bad - Scan.pos s 3 if is_high u str_go s 3 str_go s 0
+str_hex s v = if < v 0 str_bad Scan.pos s if == Scan.left s 1 str_unit s + * Scan.unit s 16 v Scan.new + Scan.pos s 1 Scan.mode s + * Scan.unit s 16 v - Scan.left s 1
+str_step s c = if == Scan.mode s 0 str_plain s c if == Scan.mode s 1 str_escape s c if == Scan.mode s 3 if == c 92 str_go s 4 str_bad Scan.pos s if == Scan.mode s 4 if == c 117 str_hexes s 5 str_bad Scan.pos s str_hex s hex_value c
+str_scan cps p stop = loop.while 5000 Scan.new + p 1 0 0 0 and < Scan.mode acc 6 < Scan.pos acc stop str_step acc at cps Scan.pos acc
+str_end cps n p s = if == Scan.mode s 6 good cps n 7 p Scan.pos s fail if or == Scan.mode s 7 >= Scan.pos s n -1 -5 Scan.pos s
+lex_string cps n p = str_end cps n p str_scan cps p min n + p 4096
+#
+# One token at nonwhite offset p < n
+punct c = if == c 123 1 if == c 125 2 if == c 91 3 if == c 93 4 if == c 58 5 if == c 44 6 0
+scan_other cps n p c = if == c 34 lex_string cps n p if or == c 45 is_digit c lex_number cps n p if == c 116 lex_word cps n p 9 [116 114 117 101] if == c 102 lex_word cps n p 10 [102 97 108 115 101] if == c 110 lex_word cps n p 11 [110 117 108 108] fail -1 p
+scan_kind cps n p c k = if > k 0 good cps n k p + p 1 scan_other cps n p c
+scan_char cps n p c = scan_kind cps n p c punct c
+scan cps n p = scan_char cps n p at cps p
+#
+# Lexical tape. A lexical failure is pushed as the last record and ends the loop.
+more n t = and > Token.tag t 0 < Token.next t n
+follow cps n used t = if >= used 8192 fail -3 Token.next t scan cps n Token.next t
+lex cps n p = loop.while 8200 [scan cps n p] more n at acc - len acc 1 vec.push acc follow cps n len acc at acc - len acc 1
+#
+# Structure. want: 0 value, 1 value or ], 2 key or }, 3 key, 4 colon,
+# 5 comma or close, 6 root complete, 7 failed.
+shape_bad code p = Shape.new 7 0 0 0 code p
+shape_to s w = Shape.new w Shape.depth s Shape.lo s Shape.hi s 0 0
+shape_top s = if > Shape.depth s 32 % Shape.hi s 2 % Shape.lo s 2
+rest_want d = if == d 0 6 5
+shape_value s = shape_to s rest_want Shape.depth s
+shape_push s k d = if > d 32 Shape.new + k 1 d Shape.lo s + * Shape.hi s 2 k 0 0 Shape.new + k 1 d + * Shape.lo s 2 k Shape.hi s 0 0
+shape_open s k p = if >= Shape.depth s 64 shape_bad -4 p shape_push s k + Shape.depth s 1
+shape_pop s d = if >= d 32 Shape.new rest_want d d Shape.lo s / Shape.hi s 2 0 0 Shape.new rest_want d d / Shape.lo s 2 Shape.hi s 0 0
+shape_close s = shape_pop s - Shape.depth s 1
+shape_first s k p = if == k 1 shape_open s 1 p if == k 3 shape_open s 0 p if >= k 7 shape_value s if and == k 4 == Shape.want s 1 shape_close s shape_bad -1 p
+shape_key s k p = if == k 7 shape_to s 4 if and == k 2 == Shape.want s 2 shape_close s shape_bad -1 p
+shape_after s k p obj = if == k 6 shape_to s if obj 3 0 if == k if obj 2 4 shape_close s shape_bad -1 p
+shape_step s k p = if <= Shape.want s 1 shape_first s k p if <= Shape.want s 3 shape_key s k p if and == Shape.want s 4 == k 5 shape_to s 0 if == Shape.want s 5 shape_after s k p == shape_top s 1 shape_bad -1 p
+shape_scan tape = vec.fold_until tape Shape.new 0 0 0 0 0 0 != Shape.code acc 0 shape_step acc Token.tag it Token.start it
+shape_end n tape s = if != Shape.code s 0 [fail Shape.code s Shape.spot s] if == Shape.want s 6 tape [fail -1 n]
+#
+# Entry: byte cap, then the whole lexical pass, then structure
+judge n tape t = if < Token.tag t 0 [t] shape_end n tape shape_scan tape
+judge_tape n tape = judge n tape at tape - len tape 1
+parse_at cps n p = if >= p n [fail -1 n] judge_tape n lex cps n p
+parse_sized cps n = parse_at cps n skip cps n 0
+parse_codes cps = parse_sized cps len cps
+codes s = map text.split s "" res.match text.at it 0 it 0
+parse s = if > text.bytes s 32768 [fail -2 0] parse_codes codes s

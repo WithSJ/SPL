@@ -111,3 +111,24 @@ projects built, 89 manifest cases, eight stdlib tests and both exact
 promoted skill starters check/deps/test/build/native stdout passed. Linux
 minimal tar unchanged, prior Linux CI verification retained.
 R2 stress36/36 combined (18/18 each), 139/139 raw each; aggregate report/chart/CSV exact approved bytes; only wrapper stress wording clarified, tested skill payloads byte-identical. Final ZIP SHA9EDFBBA818ADBEB3D46A173F79608E3DCB4532F272FFAD92A2435770099593EB.
+
+v0.2.4 library/sample-only update: preserve untouched original JSON tape
+author source/manifest and exact public contract; independent oracle and
+synthetic public fixture manifest separate. Record 267 datasets, raw exact
+stdout/file checks, stress and host-root/no-overwrite safety gates, precise
+Unicode scalar/lexeme/order/cap semantics, no decoded DOM claim. Distinguish
+library example from compiler/runtime feature, disclose finite test scope
+and no matched timing baseline. Revalidate unchanged compiler/skill hashes,
+existing Linux tar provenance; do not claim new JSON sample Linux tests.
+Update both guides and package docs; aggregate-only evidence, no hidden
+datasets/oracle/agent logs.
+
+Fresh v0.2.4 Windows gate: clean locked 436 passed, zero failed, one inherited
+ignored (36 groups); rebuild SHA-256
+D71083B7871B6D15E3E0A96DF12EF15539D0999869C43362D8AB64EFCD00C3D2
+differs from unchanged shipped 90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+Build provenance differs; no causal or bit-identical claim. Entire Windows
+package 16 project builds, 102 native manifest cases (including13 JSON),
+8 stdlib, 2 skill starters passed. JSON extra native3/3: exact stdout,
+output bytes without LF, repeat existing-output refused exit3 and unchanged
+file. No app-specific Linux tests; verified earlier Linux compiler/tar reused.

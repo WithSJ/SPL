@@ -1,0 +1,4 @@
+spl-project 1
+dialect spl22
+entry src/main.s22
+output build/json_tape.exe
