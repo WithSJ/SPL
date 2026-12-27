@@ -1,0 +1,16 @@
+module pptx
+#: PPTX: text of every slide in show order, tables included. No notes, images or layout text.
+import x pkg/markup/xml.s23
+import c pkg/cut/cut.s20
+import p pkg/office/part.s23
+#: one text per slide, one line per non-empty paragraph
+export slides [i64] -> res [text]
+main_ = "ppt/presentation.xml"
+mark q s = if text.eq q "t" if p.shut s "" p.body s if text.eq q "/p" "﷐" if text.eq q "br" "\n" if text.eq q "Fallback" if p.shut s "" "﷑" if text.eq q "/Fallback" "﷒" ""
+lines s = text.join keep text.split p.without text.join map x.pieces s self.mark p.name it it "" "﷑" "﷒" "﷐" not text.is_blank_ascii it "\n"
+# a slide that cannot be read turns into the mark 7, and the whole result into an error
+part_ d n = res.match p.load d n self.lines it "﷗"
+slide d i = res.match p.target d self.main_ i self.part_ d it "﷗"
+checked v = if any v text.eq it "﷗" res.err error.invalid_text res.ok v
+ids s = map keep x.pieces s text.eq p.name it "sldId" p.attr it "r:id"
+slides d = res.match p.load d self.main_ self.checked map self.ids it self.slide d it res.err it

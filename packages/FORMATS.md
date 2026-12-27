@@ -62,7 +62,7 @@ functions, for example `spm doc yaml`.
 | 50 | GZIP | archive/gzip | full | full | one member; written uncompressed | done |
 | 51 | TAR | archive/tar | full | full | ustar; long names are read, written names up to 100 bytes | done |
 | 52 | DOCX | office/docx | basic | - | paragraphs, heading styles, tables; no headers, footers, notes | done |
-| 53 | XLSX | office/xlsx | basic | - | sheet names, stored values; dates stay serial numbers | done |
+| 53 | XLSX | office/xlsx | basic | basic | sheet names, stored values, sheets up to 16 million bytes unpacked; dates stay serial numbers; writes one sheet of text cells | done |
 | 54 | PPTX | office/pptx | basic | - | text per slide; no notes | done |
 | 55 | EPUB | office/epub | basic | - | title, author, chapter text | done |
 | 56 | PDF | office/pdf | basic | basic | read: info and page text in every script that the file maps to Unicode; no encryption, forms, scans; write: text pages, Windows-1252 letters only | done |

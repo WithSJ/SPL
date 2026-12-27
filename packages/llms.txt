@@ -5,6 +5,12 @@ SPM: SPL libraries for AI. Load only what the task needs:
 4. spm doc NAME.FN or NAME/MODULE.FN  one function with its source line
 Use: spm add NAME; spm install; then import ALIAS as doc shows and call ALIAS.FN.
 
+SPM: SPL libraries for AI. Load only what the task needs:
+1. spm index            one line per package
+2. spm doc NAME         its functions: name params -> result: description; a library lists its modules
+3. spm doc NAME/MODULE  the functions of one module
+4. spm doc NAME.FN or NAME/MODULE.FN  one function with its source line
+Use: spm add NAME; spm install; then import ALIAS as doc shows and call ALIAS.FN.
 # SPL packages. spm doc NAME: functions. spm doc NAME.FN: one function.
 archive: Archives: ZIP, GZIP and TAR, read (DEFLATE included) and written uncompressed.
 ascii: ASCII codes and character classes.
