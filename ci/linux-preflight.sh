@@ -81,6 +81,11 @@ done
 cd "$root"
 for manifest in stdlib*-selftest.project; do project_cmd "$manifest" test; done
 scratch="$(mktemp -d)"
+# Whether this machine computes with OpenGL 4.3 or has to say no (error code 5).
+printf 'module gl\nmain = gl.map "float f(int i) { return float(i) + x[0]; }" 3 [0.5]\n' >"$scratch/gl.s23"
+gl="$(cd "$scratch" && "$spl" run gl.s23)"
+[[ "$gl" == 'Ok([0.5, 1.5, 2.5])' || "$gl" == 'Err(Custom(5))' ]]
+echo "::notice title=gl.map on $host::$gl"
 expect_status() {
   local expected="$1" diagnostic="$2"; shift 2
   local actual=0

@@ -9,7 +9,10 @@
 - `map` and `keep` use all processors when their body has a loop, or calls a
   function with one, and the list takes over a millisecond. Results and traps are
   those of one thread. The environment variable SPL_THREADS sets a lower number.
-- Package gpu 0.1.0: canvases for window programs, drawn by the graphics card with
+- `gl.map CODE n xs` computes a list on the graphics card with OpenGL 4.3, in any
+  SPL23 program on Windows and Linux. Only programs that use it contain its fixed
+  runtime. See docs/GPU.md.
+- Package gpu: canvases for window programs, drawn by the graphics card with
   OpenGL 3.3 on Windows and Linux: 2D shapes without a shader, GLSL shaders for
   every pixel, 3D meshes, mouse and key events. See docs/GPU.md.
 - `spl run` interprets SPL20 to SPL23 programs, window programs included, without a

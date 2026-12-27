@@ -1,0 +1,55 @@
+module gpu
+#: The graphics card, with OpenGL: calc computes lists; draw, paint and mesh are canvases for the views of package gui, which send events with id ID (see what).
+#: id shapes: 2D shapes from rect, disc, seg and tri in pixels from the top left; later ones cover earlier ones
+export draw text [text] -> text
+#: x y width height color; colors are "rrggbb" or "rrggbbaa" in hex
+export rect i64 i64 i64 i64 text -> text
+#: x y radius color: filled circle around (x, y)
+export disc i64 i64 i64 text -> text
+#: x y x y width color: straight line
+export seg i64 i64 i64 i64 i64 text -> text
+#: x y x y x y color: filled triangle
+export tri i64 i64 i64 i64 i64 i64 text -> text
+#: id fragment u: GLSL "void main() { color = vec4(...); }" for every pixel. Given: vec2 at from (0,0) top left to (1,1), vec2 size in pixels, float u[]
+export paint text text [f64] -> text
+#: id vertex fragment u parts vertices: triangles. parts [3 2] gives the vertex shader vec3 a0 and vec2 a1; it sets gl_Position and its own outs. Given: size, u[]
+export mesh text text text [f64] [i64] [f64] -> text
+#: code n x: f(0) to f(n-1), computed at once. code is GLSL that defines float, vec2, vec3 or vec4 f(int i); given: float x[], int n. Error code 5: no OpenGL 4.3 here. Needs no window
+export calc text i64 [f64] -> res [f64]
+#: kind of a canvas event value: down, move, up (mouse), key, keyup
+export what text -> text
+#: x of a mouse event in pixels, 0 for others
+export x text -> i64
+#: y of a mouse event
+export y text -> i64
+#: key of a key event: a..z 0..9 left right up down space enter esc backspace delete shift ctrl plus minus; "" for others
+export key text -> text
+calc code n x = gl.map code n x
+esc s = text.join text.split text.join text.split s "\\" "\\\\" "\n" "\\n"
+num n = text.from_i64 n
+nums xs = text.join map xs float.to_text it " "
+flat_v = "out vec2 q;\nout vec4 c;\nvoid main() {\n    float n = a2.x;\n    q = a1;\n    c = vec4(floor(n / 65536.0), mod(floor(n / 256.0), 256.0), mod(n, 256.0), a2.y) / 255.0;\n    gl_Position = vec4(a0.x / size.x * 2.0 - 1.0, 1.0 - a0.y / size.y * 2.0, 0.0, 1.0);\n}"
+flat_f = "in vec2 q;\nin vec4 c;\nvoid main() {\n    float d = length(q);\n    color = vec4(c.rgb, c.a * clamp((1.0 - d) / max(fwidth(d), 0.0001), 0.0, 1.0));\n}"
+lines id v f u = text.join [text.concat "canvas " id text.concat "frag " self.esc f text.concat "vert " self.esc v text.concat "nums " u] "\n"
+draw id shapes = text.join [self.lines id self.flat_v self.flat_f "" text.concat "mesh 2,2,2 " text.join shapes " "] "\n"
+paint id f u = text.join [text.concat "canvas " id text.concat "frag " self.esc f text.concat "nums " self.nums u] "\n"
+mesh id v f u parts xs = text.join [self.lines id v f self.nums u text.join ["mesh" text.join map parts text.from_i64 it "," self.nums xs] " "] "\n"
+digit c = if and >= c 48 <= c 57 - c 48 if and >= c 97 <= c 102 - c 87 if and >= c 65 <= c 70 - c 55 0
+hex s = fold text.codes s 0 + * acc 16 self.digit it
+part s a b = res.match text.slice s a b it ""
+ink s = text.join [self.num self.hex self.part s 0 6 self.num if == text.len s 8 self.hex self.part s 6 2 255] " "
+corner x y q ink = text.join [self.num x self.num y q ink] " "
+quad x y w h a b ink = let r self.corner + x w y a ink let l self.corner x + y h b ink text.join [self.corner x y if text.eq a b a "-1 -1" ink r l r l self.corner + x w + y h if text.eq a b a "1 1" ink] " "
+rect x y w h c = self.quad x y w h "0 0" "0 0" self.ink c
+disc x y r c = self.quad - x r - y r * r 2 * r 2 "1 -1" "-1 1" self.ink c
+tri a b c d e f s = let ink self.ink s text.join [self.corner a b "0 0" ink self.corner c d "0 0" ink self.corner e f "0 0" ink] " "
+spot x y ink = text.join [float.to_text x float.to_text y "0 0" ink] " "
+side a b c d nx ny ink = let p self.spot +. a nx +. b ny ink let q self.spot -. c nx -. d ny ink text.join [p self.spot -. a nx -. b ny ink q p q self.spot +. c nx +. d ny ink] " "
+thick a b c d w ink = let dx -. c a let dy -. d b let n float.max 0.0001 float.sqrt +. *. dx dx *. dy dy let k /. w *. 2.0 n self.side a b c d *. dy k -. 0.0 *. dx k ink
+seg a b c d w s = self.thick float.from_i64 a float.from_i64 b float.from_i64 c float.from_i64 d float.from_i64 w self.ink s
+word v i = let xs text.split v " " if < i len xs at xs i ""
+what v = self.word v 0
+place v i = if text.starts v "key" 0 res.match text.parse_i64 self.word v i it 0
+x v = self.place v 1
+y v = self.place v 2
+key v = if text.starts self.what v "key" self.word v 1 ""

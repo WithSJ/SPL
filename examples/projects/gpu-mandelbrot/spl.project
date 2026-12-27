@@ -1,0 +1,8 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/gpu-mandelbrot.exe
+# On the graphics card, or on the processor where there is no OpenGL 4.3.
+test picture
+stdout fixtures/picture.txt
+end

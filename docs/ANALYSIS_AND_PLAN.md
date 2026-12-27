@@ -89,10 +89,10 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | 3 | Bigger list literals for tables | C | planned |
 | 4 | Error messages that name the function and argument | C | planned |
 | 5 | Function arguments (`sort.by cmp xs`) | C | done (#31) |
-| 6 | Records with list fields; record fields later | C | list fields in #34 |
-| 7 | Bounded recursion with a depth budget | C | planned |
+| 6 | Records with list fields; record fields later | C | list fields done (#34) |
+| 7 | Bounded recursion with a depth budget | C | done (#35) |
 | 8 | `trace`, `float.fixed`, byte helpers | C | planned |
-| 9 | One spec: SPL23 as the language, older specs in `reference/` | C | planned |
+| 9 | One spec: SPL.md is the language; per-dialect specs kept as reference | C | done (#42) |
 | 10 | Formatter `spl fmt`, then a language server | P | formatter done |
 | 11 | `spl run` without Rust | P | done, also `spl project test --interpret` |
 | 12 | Move SPM packages to SPL23, bigger files | F | in progress: SPM takes SPL23 packages, 13 byte/Unicode packages moved; big files after 1 |
@@ -100,7 +100,7 @@ Owners: **C** = compiler worker (Duet thread), **P** = PC session with Codex,
 | 14 | Parallel `map` and `keep` | P | done |
 | 15 | Remote SPM index with hash-locked downloads | open | later |
 | - | Loop and copy speed (`perf/moves-and-borrows`) | P | in progress |
-| - | GUI and graphics libraries | P | `gui` and `gpu` (OpenGL canvases) done; GPU computing in progress |
+| - | GUI and graphics libraries | P | done: packages `gui` and `gpu` (OpenGL canvases, `gl.map` for computing); Vulkan and CUDA not planned, OpenGL reaches the same cards |
 | - | 57 file format libraries | F | in progress |
 
 ## 6. What not to change
