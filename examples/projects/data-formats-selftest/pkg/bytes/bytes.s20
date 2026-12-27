@@ -31,7 +31,9 @@ nibs s = keep map u.codes s if or == it 32 or == it 9 == it 13 -2 self.hexval it
 bad v = or != % len v 2 0 any v < it 0
 pairs v = map vec.range 0 / len v 2 + * 16 at v * 2 it at v + 1 * 2 it
 line st s = vec.concat st self.pairs self.nibs s
-from_hex s = if any text.split s "\n" self.bad self.nibs it res.err error.invalid_text if > text.len s 200000 res.err error.overflow res.ok fold text.split s "\n" [] self.line acc it
+drop s q = text.join text.split s q ""
+size s = / text.len self.drop self.drop self.drop s "\n" " " "\r" 2
+from_hex s = if > self.size s 65536 res.err error.overflow if any text.split s "\n" self.bad self.nibs it res.err error.invalid_text res.ok fold text.split s "\n" [] self.line acc it
 digit n = res.match text.slice "0123456789abcdef" n 1 it "?"
 hx n = text.concat self.digit / n 16 self.digit % n 16
 hexline v = text.join map v self.hx it ""
