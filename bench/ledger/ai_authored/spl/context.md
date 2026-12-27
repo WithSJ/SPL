@@ -1,0 +1,10 @@
+docs/spl-authoring/SKILL.md | whole
+docs/spl-authoring/references/spl23.md | whole
+docs/spl-authoring/references/host-project.md | whole
+docs/SPEC_SPL23.md | whole
+docs/spl-authoring/references/sequence-control.md | whole
+docs/spl-authoring/references/text.md | whole
+docs/spl-authoring/references/errors.md | whole
+docs/spl-authoring/references/float.md | whole
+docs/spl-authoring/references/stdlib.md | whole
+docs/spl-authoring/references/dict22.md | whole

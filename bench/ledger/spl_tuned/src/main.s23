@@ -1,0 +1,37 @@
+module app
+# SPLBench-1 (bench/ledger/TASK.md) in SPL23: sales ledger report + grid path (tuned grid loop).
+record R day i64 user text item text qty i64 price i64
+record P name text val i64
+record G s i64 row [i64]
+num t = res.match text.parse_i64 t it -1
+rec f = R.new num at f 0 at f 1 at f 2 num at f 3 num at f 4
+parse line = let f text.split line "," if != len f 5 R.new -1 "" "" -1 -1 rec f
+within x lo hi = and >= x lo <= x hi
+good r = and and and within R.day r 1 90 within R.qty r 1 50 within R.price r 1 100000 and not text.eq R.user r "" not text.eq R.item r ""
+value r = * R.qty r R.price r
+bump d k v = dict.set d k + v opt.match dict.get d k it 0
+pairs d = let ks dict.keys d let vs dict.values d map vec.range 0 len ks P.new at ks it at vs it
+beats a b = or > P.val a P.val b and == P.val a P.val b < text.cmp P.name a P.name b 0
+best ps = fold ps at ps 0 if beats it acc it acc
+notin chosen p = not any chosen text.eq P.name it P.name p
+pick ps chosen = let rest keep ps notin chosen it if == len rest 0 chosen vec.push chosen best rest
+top5 d = let ps pairs d map fold vec.range 0 5 [] pick ps acc text.concat text.concat P.name it " " text.from_i64 P.val it
+bestday dr = fold vec.range 2 91 1 if > at dr it at dr acc it acc
+streak dr = get fold vec.range 2 91 {1 1} let run if > at dr it at dr - it 1 + get acc 0 1 1 {run max run get acc 1} 1
+hund x = float.int float.floor +. *. x 100.0 0.5
+fsum xs = fold xs 0.0 +. acc float.from_i64 it
+sqdev xs m = fold xs 0.0 let d -. float.from_i64 it m +. acc *. d d
+stats xs = if == len xs 0 "mean 0 stddev 0" let n float.from_i64 len xs let m /. fsum xs n text.concat text.concat "mean " text.from_i64 hund m text.concat " stddev " text.from_i64 hund float.sqrt /. sqdev xs m n
+# Tuned: the hot loops keep a plain [i64] accumulator (updated in place by the
+# compiler) instead of a record with a list field (cloned on every step).
+nexts s = % * s 48271 2147483647
+states s n = fold vec.range 0 n [] vec.push acc nexts if == len acc 0 s at acc - len acc 1
+cell r c k up row = + k if == r 0 if == c 0 0 at row - c 1 if == c 0 at up c min at row - c 1 at up c
+dprow r up ks = fold vec.range 0 len ks [] vec.push acc cell r it at ks it up acc
+gridrow n r g = let st states G.s g n G.new at st - n 1 dprow r G.row g map st + % it 9 1
+path n rev = let g fold vec.range 0 n G.new + % rev 2147483646 1 vec.repeat 0 n gridrow n it acc at G.row g - n 1
+kv a b = text.concat text.concat a " " b
+report t n = let recs map keep text.split t "\n" not text.eq it "" parse it let vs keep recs good it let rev fold vs 0 + acc value it let us fold vs dict.empty 65536 bump acc R.user it value it let is fold vs dict.empty 65536 bump acc R.item it R.qty it let dr fold vs vec.repeat 0 91 put acc R.day it + at acc R.day it value it let bd bestday dr text.join vec.concat vec.concat [kv kv kv kv kv "lines" text.from_i64 len recs "valid" text.from_i64 len vs "invalid" text.from_i64 - len recs len vs kv "revenue" text.from_i64 rev kv kv kv "users" text.from_i64 dict.len us "items" text.from_i64 dict.len is "top users"] top5 us vec.concat vec.concat ["top items"] top5 is [kv kv "best day" text.from_i64 bd text.from_i64 at dr bd kv "streak" text.from_i64 streak dr stats map vs value it kv "path" text.from_i64 path n rev] "\n"
+fnv t = fold text.to_bytes t 2166136261 % * bit.xor acc it 16777619 4294967296
+size args = res.match try.at args 0 res.match text.parse_i64 it max 1 it 250 250
+main args input = let body text.concat report input size args "\n" text.concat body kv "checksum" text.from_i64 fnv body

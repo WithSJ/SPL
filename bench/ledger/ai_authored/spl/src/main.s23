@@ -1,0 +1,29 @@
+module app
+record R day i64 user text item text qty i64 price i64 ok bool
+record St s i64 row [i64]
+num t = res.match text.parse_i64 t it -1
+rng x lo hi = and >= x lo <= x hi
+mk f = let d self.num at f 0 let q self.num at f 3 let p self.num at f 4 let u at f 1 let i at f 2 R.new d u i q p and and and and self.rng d 1 90 self.rng q 1 50 self.rng p 1 100000 > text.len u 0 > text.len i 0
+parse line = let f text.split line "," if == len f 5 self.mk f R.new 0 "" "" 0 0 false
+rev valid = sum map valid * R.qty it R.price it
+udict valid = fold valid dict.empty 65536 let u R.user it let v * R.qty it R.price it dict.set acc u opt.match dict.get acc u + it v v
+idict valid = fold valid dict.empty 65536 let u R.item it let v R.qty it dict.set acc u opt.match dict.get acc u + it v v
+head l valid = let v len valid text.join ["lines " text.from_i64 l " valid " text.from_i64 v " invalid " text.from_i64 - l v "\n" "revenue " text.from_i64 self.rev valid "\n" "users " text.from_i64 dict.len self.udict valid " items " text.from_i64 dict.len self.idict valid "\n"] ""
+better names vals i j = let a at vals i let b at vals j or > a b and == a b < text.cmp at names i at names j 0
+pick names vals chosen = fold vec.range 0 len names -1 let i it if any chosen == it i acc if == acc -1 i if self.better names vals i acc i acc
+top names vals = fold vec.range 0 min 5 len names [] vec.push acc self.pick names vals acc
+rows names vals = text.join map self.top names vals text.join [at names it " " text.from_i64 at vals it "\n"] "" ""
+tops valid = let ud self.udict valid let im self.idict valid text.join ["top users\n" self.rows dict.keys ud dict.values ud "top items\n" self.rows dict.keys im dict.values im] ""
+days valid = fold valid vec.repeat 0 91 let d R.day it put acc d + at acc d * R.qty it R.price it
+streak ds = get fold vec.range 2 91 {1 1} let c if > at ds it at ds - it 1 + get acc 0 1 1 {c max c get acc 1} 1
+dayp valid = let ds self.days valid let b fold vec.range 1 91 1 if > at ds it at ds acc it acc text.join ["best day " text.from_i64 b " " text.from_i64 at ds b "\n" "streak " text.from_i64 self.streak ds "\n"] ""
+fmt x = float.int float.floor +. *. x 100.0 0.5
+stats2 xs nf = let m /. fold xs 0.0 +. acc it nf let var /. fold xs 0.0 let d -. it m +. acc *. d d nf text.join ["mean " text.from_i64 self.fmt m " stddev " text.from_i64 self.fmt float.sqrt var "\n"] ""
+stats valid = let nv len valid if == nv 0 "mean 0 stddev 0\n" self.stats2 map valid float.from_i64 * R.qty it R.price it float.from_i64 nv
+cell row r c cost = if == r 0 if == c 0 cost + at row - c 1 cost if == c 0 + at row 0 cost + min at row c at row - c 1 cost
+step st r c = let s % * St.s st 48271 2147483647 let cost + % s 9 1 let row St.row st St.new s put row c self.cell row r c cost
+path rv n = let n1 max n 1 let fin fold vec.range 0 n1 St.new + % rv 2147483646 1 vec.repeat 0 n1 let r it fold vec.range 0 n1 acc self.step acc r it text.join ["path " text.from_i64 at St.row fin - n1 1 "\n"] ""
+fnv bs = fold bs 2166136261 bit.and * bit.xor acc it 16777619 4294967295
+body args input = let lines keep text.split input "\n" > text.len it 0 let valid keep map lines self.parse it R.ok it let n if > len args 0 self.num at args 0 250 text.join [self.head len lines valid self.tops valid self.dayp valid self.stats valid self.path self.rev valid n] ""
+finish b = text.concat b text.concat "checksum " text.from_i64 self.fnv text.to_bytes b
+main args input = self.finish self.body args input
