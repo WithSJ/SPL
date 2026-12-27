@@ -332,6 +332,7 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     if spl23{
         // Generic functions: give a call that uses a function at a second type
         // its own copy, then check again. On failure report the first error.
+        project.expand_fn_args().map_err(|e|shown(project.diagnostic(e)))?;
         let mut first=None;let mut reordered=false;
         for copies in 1..=MAX_GENERIC_COPIES+1{
             match spl1d_check::check_with_project_dict(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops,&project.dict_ops){

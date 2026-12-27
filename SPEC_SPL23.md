@@ -156,6 +156,21 @@ cell g x y = at at g y x
 
 Export signatures may name them too: `export total [[i64]] -> i64`.
 
+## Function arguments
+
+A parameter written `NAME/N` takes a function of N arguments (N from 1 to 8),
+passed by name: a function of the project, an imported `alias.name`, a built-in
+such as `<` or `max`, or another function parameter passed on. Inside the body
+`NAME` is called like any function. Each distinct set of functions passed makes
+one checked copy, so no function values exist at run time. A function with
+function parameters cannot be exported or be `main`.
+
+```text
+sortby lt/2 xs = fold xs [] insert lt acc it
+desc a b = > a b
+main = [sortby < [3 1 2] sortby desc [3 1 2]]
+```
+
 ## Limits
 
 Defaults stay small. A project may raise three caps, never past the maxima:

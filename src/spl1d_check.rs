@@ -367,6 +367,7 @@ impl Checker{
                 let ty=self.types.add(Shape::Tuple(fields));Ok(self.node(e,TempKind::Tuple(args),ty))
             }
             ExprKind::Float(bits)=>Ok(self.node(e,TempKind::Float(*bits),F64_TID)),
+            ExprKind::FnRef(name)=>Err(err(&e.span,format!("function `{name}` passed where a value is expected"))),
             ExprKind::Let{name,value,body}=>{
                 let v=self.infer(value,env,next,calls)?;
                 let local=*next;*next+=1;
