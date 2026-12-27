@@ -1,0 +1,12 @@
+0 0 0|1.5e0 0 0|0 1 0
+ERR
+solid m
+  facet normal 0 0 0
+    outer loop
+      vertex 0 0 0
+      vertex 1 0 0
+      vertex 0 1 0
+    endloop
+  endfacet
+endsolid m
+

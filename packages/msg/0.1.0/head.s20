@@ -1,0 +1,33 @@
+module head
+#: Header blocks shared by email and HTTP: "Name: value" lines, folded lines joined.
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+#: text with CRLF turned into LF
+export lf text -> text
+#: text before the first blank line
+export top text -> text
+#: text after the first blank line
+export body text -> text
+#: [name value ...] of header lines
+export fields text -> [text]
+#: value of the first header NAME, ignoring case, "" if missing
+export val [text] text -> text
+#: true if every line of a header block is a header or a continuation
+export ok text -> bool
+#: "Name: value" lines with CRLF ends
+export build [text] -> text
+#: parameter of a value such as text/html; charset="utf-8"
+export param text text -> text
+lf s = x.replace s "\r\n" "\n"
+top s = if text.starts self.lf s "\n" "" c.before self.lf s "\n\n"
+body s = if text.starts self.lf s "\n" c.drop self.lf s 1 c.after self.lf s "\n\n"
+unfold s = x.replace x.replace x.replace self.lf s "\n\t" " " "\n " " " "\r" ""
+rows s = keep text.split self.unfold s "\n" text.contains it ":"
+fields s = self.flat self.rows s
+flat v = map vec.range 0 * 2 len v if == % it 2 0 text.trim_ascii c.before at v / it 2 ":" text.trim_ascii c.after at v / it 2 ":"
+hit v i q = and == % i 2 0 text.eq x.lower at v i q
+val v q = opt.match vec.find_index vec.range 0 len v self.hit v it x.lower q at v + it 1 ""
+good l = and text.contains l ":" and not text.eq c.before l ":" "" not text.contains c.before l ":" " "
+ok s = all text.split self.unfold s "\n" self.good it
+build v = text.join map vec.range 0 / len v 2 text.join [at v * 2 it ": " at v + 1 * 2 it "\r\n"] "" ""
+param s q = opt.match vec.find text.split s ";" text.starts x.lower text.trim_ascii it text.concat x.lower q "=" c.unquote text.trim_ascii c.after it "=" ""

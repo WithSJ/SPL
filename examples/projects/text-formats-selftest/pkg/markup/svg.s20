@@ -1,0 +1,32 @@
+module svg
+#: SVG drawings. Numbers are integers; style is [attribute value ...], e.g. ["fill" "red" "stroke-width" "2"].
+import m pkg/markup/xml.s20
+#: file from width, height and shapes
+export doc i64 i64 [text] -> text
+#: rectangle x y width height style
+export rect i64 i64 i64 i64 [text] -> text
+#: circle cx cy r style
+export circle i64 i64 i64 [text] -> text
+#: line x1 y1 x2 y2 style
+export line i64 i64 i64 i64 [text] -> text
+#: open polyline through [x y x y ...]
+export polyline [i64] [text] -> text
+#: closed polygon through [x y x y ...]
+export polygon [i64] [text] -> text
+#: path from path data such as "M0 0L9 9"
+export path text [text] -> text
+#: text at x y
+export label i64 i64 text [text] -> text
+#: group of shapes sharing a style
+export group [text] [text] -> text
+n i = text.from_i64 i
+doc w h shapes = m.el "svg" ["xmlns" "http://www.w3.org/2000/svg" "width" self.n w "height" self.n h "viewBox" text.join ["0 0" self.n w self.n h] " "] text.join shapes ""
+rect x y w h st = m.el "rect" vec.concat ["x" self.n x "y" self.n y "width" self.n w "height" self.n h] st ""
+circle x y r st = m.el "circle" vec.concat ["cx" self.n x "cy" self.n y "r" self.n r] st ""
+line x1 y1 x2 y2 st = m.el "line" vec.concat ["x1" self.n x1 "y1" self.n y1 "x2" self.n x2 "y2" self.n y2] st ""
+pts v = text.join map vec.range 0 / len v 2 text.join [self.n at v * 2 it self.n at v + 1 * 2 it] "," " "
+polyline v st = m.el "polyline" vec.concat ["points" self.pts v] st ""
+polygon v st = m.el "polygon" vec.concat ["points" self.pts v] st ""
+path d st = m.el "path" vec.concat ["d" d] st ""
+label x y t st = m.el "text" vec.concat ["x" self.n x "y" self.n y] st m.esc t
+group shapes st = m.el "g" st text.join shapes ""

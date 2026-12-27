@@ -1,0 +1,27 @@
+module marks
+import x pkg/markup/xml.s20
+import h pkg/markup/html.s20
+import d pkg/markup/md.s20
+import v pkg/markup/svg.s20
+import f pkg/markup/feed.s20
+import k pkg/kv/kv.s20
+export xmls text -> text
+export xmlbad -> text
+export htmls text -> text
+export htmlw -> text
+export mds text -> text
+export svgs -> text
+export feeds text -> text
+export feedw -> text
+q n = text.join [k.lines n " = " x.val n "/r/i[3]" x.deep n "/r/i[3]" x.attr n "/r" "a" x.attr n "/r" "zz" text.join x.all_ n "i" " " text.join x.kids n "/r" " " x.name "/r/i[3]"] "\n"
+xmls s = res.match x.read s self.q it "ERR"
+bads = ["" "<a>" "<a></b>" "<a/><b/>" "x<a/>" "<a/>x" "<a><b></a></b>" "<1/>" "<a" "< a/>"]
+r t = res.match x.read t "ok" "ERR"
+xmlbad = text.join vec.concat map self.bads self.r it [x.unesc "&amp;lt; &#65;&#x20b9; &bogus; & &#xZZ;" x.doc x.el "a" ["k" "<\">&"] x.leaf "b" "1<2"] "\n"
+htmls s = text.join [h.title s h.text_of s text.join h.values s "a" "href" " " text.join h.values s "img" "src" " " text.join h.texts s "h2" "|" text.join h.texts s "td" "|"] "\n--\n"
+htmlw = text.join [h.page "T <1>" h.link "/a?x=1&y=2" "go >" h.list ["a" h.el "br" [] ""] h.table ["n" "v"] ["a" "1" "b" "<2>"] h.el "img" ["src" "x.png"] "" h.el "p" [] ""] "\n"
+mds s = text.concat d.to_html s text.join d.headings s "\n"
+svgs = v.doc 100 50 [v.rect 0 0 100 50 ["fill" "white"] v.group [v.circle 20 20 10 [] v.line 0 0 9 9 []] ["stroke" "red"] v.polyline [0 0 5 5 10 0] [] v.polygon [0 0 5 5 10 0] ["fill" "none"] v.path "M0 0L9 9" [] v.label 5 45 "a<b" ["font-size" "8"]]
+feeds s = res.match f.read s text.join it "\n" "ERR"
+items = ["One & two" "https://x.org/1" "Fri, 02 Jan 2026 03:04:05 GMT" "<b>hi</b>" "Three" "https://x.org/3" "" ""]
+feedw = text.join [f.rss "My feed" "https://x.org/" "News" self.items text.join res.match f.read f.rss "a" "b" "c" self.items it [] "|" f.sitemap ["https://x.org/?a=1&b=2" "https://x.org/b"] text.join res.match f.read_sitemap f.sitemap ["https://x.org/?a=1&b=2" "https://x.org/b"] it ["ERR"] " "] "\n"

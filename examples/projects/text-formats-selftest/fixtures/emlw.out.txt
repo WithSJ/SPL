@@ -1,0 +1,10 @@
+From: a@example.org
+Subject: =?utf-8?B?4KSo4KSu4KS44KWN4KSk4KWHIOCkpuClgeCkqOCkv+Ckr+Ckvg==?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+SGksCuCkr+CkuSDgpI/gpJUg4KSy4KSC4KSs4KWAIOCkquCkguCkleCljeCkpOCkvyDgpLngpYgg
+4KSc4KWLIGJhc2U2NCDgpK7gpYfgpIIg4KSP4KSVIOCkuOClhyDgpJzgpLzgpY3gpK/gpL7gpKbg
+pL4g4KSq4KSC4KSV4KWN4KSk4KS/IOCksuClh+Ckl+ClgOClpA==
+

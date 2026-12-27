@@ -1,0 +1,10 @@
+spl-package 1
+name subs
+version 0.1.0
+dialect spl20
+summary Subtitles and playlists: SRT, WebVTT, M3U.
+file srt.s20
+file vtt.s20
+file m3u.s20
+require strx 0.1.0
+require cut 0.1.0

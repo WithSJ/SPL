@@ -1,0 +1,27 @@
+module dot
+#: Graphviz DOT graphs. Attributes are [key value ...].
+import x pkg/strx/strx.s20
+#: quoted id
+export id text -> text
+#: node with attributes
+export node text [text] -> text
+#: directed edge a -> b with attributes
+export edge text text [text] -> text
+#: undirected edge a -- b
+export link text text [text] -> text
+#: directed graph from a name and statements
+export digraph text [text] -> text
+#: undirected graph
+export graph text [text] -> text
+#: cluster box from a name, label and statements
+export cluster text text [text] -> text
+id s = text.join ["\"" x.replace x.replace x.replace s "\\" "\\\\" "\"" "\\\"" "\n" "\\n" "\""] ""
+attr v i = text.join [at v * 2 i self.id at v + 1 * 2 i] "="
+attrs v = if == len v 0 ";" text.join [" [" text.join map vec.range 0 / len v 2 self.attr v it " " "];"] ""
+node q v = text.concat self.id q self.attrs v
+edge a b v = text.join [self.id a " -> " self.id b self.attrs v] ""
+link a b v = text.join [self.id a " -- " self.id b self.attrs v] ""
+box kind q v = text.join [kind " " self.id q " {\n" text.join map v text.join ["  " it "\n"] "" "" "}"] ""
+digraph q v = text.concat self.box "digraph" q v "\n"
+graph q v = text.concat self.box "graph" q v "\n"
+cluster q label v = self.box "subgraph" text.concat "cluster_" q vec.concat [text.concat "label=" text.concat self.id label ";"] v

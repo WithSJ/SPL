@@ -1,0 +1,28 @@
+module others
+import s pkg/subs/srt.s20
+import v pkg/subs/vtt.s20
+import m pkg/subs/m3u.s20
+import q pkg/out/sql.s20
+import d pkg/out/dot.s20
+import l pkg/out/latex.s20
+import o pkg/mesh/obj.s20
+import t pkg/mesh/stl.s20
+export srts text -> text
+export vtts text -> text
+export m3us text -> text
+export sqls -> text
+export dots -> text
+export latexs -> text
+export objs text -> text
+export stls text -> text
+sbad x = res.match s.read x "ok" "ERR"
+srtq c = text.join [s.build c s.build s.shift c -2000 s.shown c 5000 v.build c text.join map ["01:02:03,004" "02:03.5" "1:2:3.004" "x" "1:00.250"] text.from_i64 s.ms it " " self.sbad "1\nnope\nhi" self.sbad ""] "\n--\n"
+srts x = res.match s.read x self.srtq it "ERR"
+vtts x = text.concat res.match v.read x s.build it "ERR" res.match v.read "no" "ok" "ERR"
+m3us x = text.join [text.join m.read x "|" m.build m.read x] "\n"
+sqls = q.script [q.create "t" ["id" "INTEGER" "na\"me" "TEXT"] q.insert "t" ["id" "na\"me"] ["1" q.str "O'Brien" "2" "NULL"]]
+dots = text.concat d.digraph "g" [d.node "a \"x\"" ["shape" "box"] d.edge "a" "b" ["label" "1\n2"] d.edge "b" "c" [] d.cluster "k" "In" [d.node "z" []]] d.graph "u" [d.link "a" "b" []]
+latexs = text.concat l.table "lr" ["Item" "Cost"] ["a_b & c" "$5" "50%" "\\~^{}#"] l.doc "T&C" "Hi"
+ints r = res.match r text.join map it text.from_i64 it " " text.concat "ERR" text.from_i64 error.code it
+objs x = text.join [text.join o.verts x "|" self.ints o.tris x text.join o.names x "|" self.ints o.tris "v 0 0 0\nf 1 2 3\n" o.build ["0 0 0" "1 0 0" "0 1 0"] [1 2 3]] "\n"
+stls x = text.join [res.match t.read x text.join it "|" "ERR" res.match t.read "solid\nvertex 1 2 3\nendsolid" "ok" "ERR" t.build "m" ["0 0 0" "1 0 0" "0 1 0"]] "\n"

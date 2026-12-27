@@ -1,0 +1,35 @@
+From: =?utf-8?q?Zo=C3=AB?= <z@example.org>
+To: b@example.org
+Subject: =?utf-8?b?R3LDvMOfZSDigJMg4KSo4KSu4KS44KWN4KSk4KWH?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_part0"
+
+--=_part0
+Content-Type: multipart/alternative;
+ boundary="=_part1"
+
+--=_part1
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+H=C3=A9llo =3D plain
+line two
+
+--=_part1
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+MIME-Version: 1.0
+
+PHA+SMOpPC9wPgo=
+
+--=_part1--
+
+--=_part0
+Content-Type: application/x-y
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="r e.bin"
+MIME-Version: 1.0
+
+YWJj
+
+--=_part0--

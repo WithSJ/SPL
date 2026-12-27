@@ -1,0 +1,9 @@
+123|Artist - Song|music/a.mp3|-1||http://x/b.mp3|-1|Live|http://x/live
+#EXTM3U
+#EXTINF:123,Artist - Song
+music/a.mp3
+#EXTINF:-1,
+http://x/b.mp3
+#EXTINF:-1,Live
+http://x/live
+
