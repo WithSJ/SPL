@@ -6,11 +6,27 @@ it; the machine executes it. The real goals are concise, expressive, correct
 programs and measurable token efficiency, without equating fewer characters
 with lower costs or compromising checks.
 
-**Release v0.2.5 sample-only prerelease** | Windows x86-64 GNU; Linux x86-64 GNU (Ubuntu 24.04 tested) | MIT for SPL-owned material.
-Prefer canonical SPL20; optional bounded SPL22 and backward-compatible compact SPL21 remain
-experimental. Select the dialect explicitly; the bare CLI identifies historic
-spl0. The unchanged Windows compiler SHA-256 is
-90528A00B30277B6AF4E6E7EAA6E79866EE47AC33F741E05074C9A4030FFEB50.
+**Release v0.3.0 prerelease** | Linux x86-64 GNU (Ubuntu 24.04 tested); Windows x86-64 GNU from source | MIT for SPL-owned material.
+Prefer canonical SPL20; optional SPL23 (let bindings, f64 floats), bounded SPL22 and
+backward-compatible compact SPL21 remain experimental. Select the dialect explicitly;
+the bare CLI identifies historic spl0. v0.3.0 changes the compiler, so the v0.2.5
+Windows compiler hash no longer applies; see Releases for the current checksums.
+
+## What is new in v0.3.0
+
+- SPL23 dialect (`--dialect spl23`, `.s23`): `let NAME VALUE BODY` and plain f64
+  floats (`1.5`, `+.`, `*.`, `sqrt`, `floor`, `pow`, f64 record fields). See SPEC_SPL23.md.
+- Clearer diagnostics for reserved names and infix-style trailing tokens.
+- SPM, an offline package manager built for AI: `spm search|info|add|install|verify|list`
+  plus token-cheap docs `spm guide`, `spm index`, `spm doc NAME[.FN]`. See SPM.md,
+  packages/llms.txt and docs/SPM_AI_DOCS.md.
+- Packages (0.1.0, SPL20): fixed, vec3, ppm, sort, rand, strx, json, stats, kv, csv, ascii, ini.
+- Ray tracer examples: examples/projects/raytracer (SPL20) and raytracer23 (SPL23),
+  with a benchmark against Python and Rust in benchmarks/raytracer.
+- Linux CI on every push and pull request (ci/linux-preflight.sh), and cargo aliases
+  `build-linux`, `test-linux`, `run-linux`. The default Windows build is unchanged.
+
+The v0.2.5 notes below describe the previous release.
 
 ## Quick start (Windows)
 
