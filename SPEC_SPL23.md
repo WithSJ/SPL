@@ -3,6 +3,13 @@
 SPL23 is an explicitly selected dialect (`--dialect spl23`, manifest `dialect
 spl23`, sources `.s23`). It is SPL22 plus `let` and usable floats. SPL20, SPL21 and SPL22 are unchanged.
 
+## Imports
+
+An SPL23 project may import `.s20` and `.s22` modules as well as `.s23`, so SPM
+packages (written in SPL20) work in SPL23 projects. The entry file stays `.s23`.
+An imported older module is read with SPL23 rules; the only difference that can
+matter is that `let` is a reserved word.
+
 ## let
 
 ```text
@@ -61,3 +68,66 @@ record V x f64 y f64 z f64
 dot a b = +. +. *. V.x a V.x b *. V.y a V.y b *. V.z a V.z b
 unit a = let n float.sqrt dot a a if ==. n 0.0 a V.new /. V.x a n /. V.y a n /. V.z a n
 ```
+
+## Bits
+
+Bit operations on `i64`, for binary formats, hashes and checksums. All take and
+return `i64`.
+
+- `bit.and a b`, `bit.or a b`, `bit.xor a b`, `bit.not a` (two's complement).
+- `bit.shl a n`, `bit.shr a n` (arithmetic, keeps the sign), `bit.ushr a n`
+  (logical, fills with zeros). `n` must be 0 to 63, otherwise the program traps
+  `domain`. Bits shifted out are dropped; shifts never trap `overflow`.
+
+```text
+byte w i = bit.and bit.ushr w * 8 i 255
+pack bs = fold bs 0 bit.or bit.shl acc 8 it
+```
+
+## Bytes
+
+Binary files in and out, without changing text programs.
+
+- **Input:** name the root input parameter `bytes`: `main args bytes = ...`.
+  The host then reads `--input PATH` raw, as `[i64]` with one element per byte
+  (0 to 255), and skips the UTF-8 check. Any other name keeps text input.
+- **Output:** a root `main` returning `[i64]` writes raw bytes with
+  `--output PATH`, one byte per element. An element outside 0 to 255 is a host
+  failure (exit 3) and creates nothing. Without `--output` the list prints as
+  before (`[71, 73, 70]`), so tests can still check it on stdout.
+- Limits stay 1 MiB in and out. Project test fixtures may be binary.
+
+```text
+main args bytes = map bytes bit.xor it 255
+## Text
+
+Code points, UTF-8 bytes and ordering. Code points and bytes are `i64`.
+
+- `text.from_code n` and `text.from_codes [n ...]` build text from Unicode
+  code points; a value that is not a Unicode scalar value traps `domain`.
+- `text.codes t` gives the code points, `text.to_bytes t` the UTF-8 bytes.
+- `text.from_bytes xs` returns `res text`: invalid UTF-8 or an element outside
+  0 to 255 is `error.invalid_text` (code 4).
+- `text.cmp a b` returns -1, 0 or 1, comparing by code point (byte) order.
+
+```text
+low a b = if < text.cmp a b 0 a b
+main = text.from_codes [72 105 9731]
+```
+
+## Generic functions
+
+A function can be used at more than one type. Write it once; each call that
+needs another type gets its own checked copy (with copies of the functions it
+calls). There is nothing to declare.
+
+```text
+first xs = at xs 0
+main = text.concat text.from_i64 first [3 4] first ["a" "b"]
+```
+
+`check` lists each copy with its types
+(`app.first: ([i64]) -> i64; app.first: ([text]) -> text; ...`). Exported
+signatures stay exactly as declared. A project may make at most 64 copies. A
+real type error is reported at the place it first appears, and traps in copies
+show the original line and column.
