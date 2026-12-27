@@ -1,0 +1,30 @@
+# SPL23: SPL22 plus let, floats, bits, bytes, text, generics
+
+Use when the project says spl23/.s23 (`spl --dialect spl23`, manifest
+`dialect spl23`). Everything in SPL20 and SPL22 (dict) still works. Choose
+SPL23 when a task needs any feature below.
+
+IMPORTS: entry and own modules .s23; may also import .s20/.s22 modules, so SPM
+packages work: `import s pkg/sort/sort.s20`. `let` is reserved.
+LET: `let NAME VALUE BODY` binds NAME in BODY only; shadows functions/outer.
+`f x = let d * x x + d d`.
+FLOAT: literals `1.5 -0.25 2.0e3` (finite, `1.` `.5` invalid). `+. -. *. /.`
+f64 -> f64, non-finite traps overflow, /. by 0 traps div-by-zero;
+`==. !=. <. <=. >. >=.` -> bool. float.sqrt (neg traps domain) floor ceil round
+(half away from 0) abs min max pow int (trunc to i64, out of range traps).
+Records may have f64 fields: `record V x f64 y f64`. SPL19/20 res ops remain.
+BITS: bit.and bit.or bit.xor a b, bit.not a, bit.shl/shr(arith)/ushr(logical)
+a n, n 0..63 else trap domain; all i64.
+BYTES: `main args bytes = ...` reads --input raw as [i64] 0..255 (no UTF-8
+check). main returning [i64] writes raw bytes with --output (element outside
+0..255 = exit 3, no file); without --output prints the list. Test fixtures may
+be binary.
+TEXT: text.from_code n, text.from_codes [n] (invalid code point traps domain);
+text.codes t -> [i64]; text.to_bytes t -> [i64] UTF-8; text.from_bytes [i64]
+-> res text (invalid = error.invalid_text code 4); text.cmp a b -> -1/0/1.
+GENERIC: one definition works at many types; each call needing another type
+gets a checked copy. `first xs = at xs 0` then `first [3 4]` and
+`first ["a" "b"]`. Exports keep declared types. Max 64 copies per project.
+STILL NOT: recursion, nested vectors, vectors inside records/tuples, user
+error types. Use fold/loop.while, flat [T] plus index math, records of scalars.
+Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).
