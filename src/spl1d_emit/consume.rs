@@ -287,7 +287,8 @@ impl Emit<'_>{
         let slot=self.consumed_param(func).expect("checked consuming function");
         let own=f.params[slot].id;
         let ids=|keep:&dyn Fn(&Type)->bool|f.params.iter().filter(|p|p.id!=own&&keep(&p.ty)).map(|p|p.id).collect::<Vec<_>>();
-        let cx=Self{borrowed_items:Vec::new(),cursors:Vec::new(),borrowed_params:ids(&|t|*t==Type::Text),
+        let mut last_uses=Vec::new();crate::spl8_opt::last_use_keeps(&f.body,&mut last_uses);
+        let cx=Self{borrowed_items:Vec::new(),cursors:Vec::new(),last_uses,borrowed_params:ids(&|t|*t==Type::Text),
             borrowed_record_params:ids(&|t|noncopy_record(self.module,t)),dict_params:ids(&is_dict),..*self};
         let params=f.params.iter().map(|p|format!("{}:{}",local(p.id),
             if p.id==own{rtype(&p.ty,false)}
