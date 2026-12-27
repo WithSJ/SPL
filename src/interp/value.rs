@@ -74,7 +74,7 @@ impl Value {
     pub fn dict(op:DictOp,[a,b,c]:[Value;3],ty:&Type,site:Site)->Value{
         use DictOp::*;
         if op==Empty{
-            let d=SplDict::new(a.int()).unwrap_or_else(||site.trap("limit"));
+            let d=SplDict::new_within(a.int(),site.program.list_limit()).unwrap_or_else(||site.trap("limit"));
             return Self::Dict(Rc::new(d))
         }
         let Self::Dict(mut d)=a else{unreachable!()};

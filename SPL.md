@@ -155,12 +155,12 @@ overwritten. Exit codes: 0 done, 2 usage or path, 3 I/O or size, 101 trap
 | Limit | Default | Can raise to | Set with |
 |---|---|---|---|
 | data (input and output bytes) | 1 MiB | 64 MiB | `limit data N` |
-| list growth | 65,536 | 16,777,216 | `limit list N` |
+| list growth and dictionary size | 65,536 | 16,777,216 | `limit list N` |
 | loop.while fuel | 1,000,000 | 1,000,000,000 | `limit loop N` |
 | recursion depth | 10,000 | 100,000 | `limit depth N` |
 
 On the command line: `--limit data=N` before the command. Other caps: list
-literals 4,096 elements, dictionaries 65,536 entries, 16 parameters, 128
+literals 4,096 elements, 16 parameters, 128
 functions per module, 32 modules.
 
 ## 13. Packages

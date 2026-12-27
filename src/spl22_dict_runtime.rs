@@ -10,6 +10,7 @@
 // general Rust collection or FFI type. As with every public f_ function, Rust
 // code passing f64 must pass only finite values, including dictionary elements.
 
+#[allow(dead_code)]
 const SPL_DICT_LIMIT: usize = 65536;
 
 #[derive(Clone)]
@@ -20,9 +21,15 @@ pub struct SplDict<T> {
 }
 
 impl<T: Clone> SplDict<T> {
-    // None for a capacity outside 0..=65536. Nothing is reserved up front.
+    // None for a capacity outside 0..=SPL_DICT_LIMIT (65536 unless an SPL23
+    // project raises its list limit). Nothing is reserved up front.
+    #[allow(dead_code)]
     fn new(cap: i64) -> Option<Self> {
-        let cap = usize::try_from(cap).ok().filter(|n| *n <= SPL_DICT_LIMIT)?;
+        Self::new_within(cap, SPL_DICT_LIMIT)
+    }
+
+    fn new_within(cap: i64, limit: usize) -> Option<Self> {
+        let cap = usize::try_from(cap).ok().filter(|n| *n <= limit)?;
         Some(Self { cap, entries: Vec::new(), index: std::collections::HashMap::new() })
     }
 
@@ -34,7 +41,7 @@ impl<T: Clone> SplDict<T> {
         self.index.contains_key(key)
     }
 
-    // At most 65536 entries, so the conversion is exact.
+    // At most 16,777,216 entries, so the conversion is exact.
     fn len(&self) -> i64 {
         self.entries.len() as i64
     }
