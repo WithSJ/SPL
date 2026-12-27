@@ -1,0 +1,6 @@
+spl-package 1
+name ascii
+version 0.1.0
+dialect spl20
+summary ASCII codes and classes: ord chr hex2 unhex is_digit is_alpha is_alnum is_space
+file ascii.s20

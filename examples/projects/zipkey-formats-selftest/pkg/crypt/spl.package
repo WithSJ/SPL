@@ -1,0 +1,10 @@
+spl-package 1
+name crypt
+version 0.1.0
+dialect spl23
+summary SHA-1, HMAC, PBKDF2 and AES in counter mode, to read files protected with a password. Not constant time.
+file sha1.s23
+file aes.s23
+require ascii 0.1.0
+require uni 0.2.0
+require bytes 0.2.0
