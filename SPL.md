@@ -108,7 +108,12 @@ Errors: `error.zero` (code 1), `error.overflow` (2), `error.index` (3),
 Literals `1.5 -0.25 2.0e3`. Operators `+. -. *. /.` (non-finite traps
 overflow, `/.` by zero traps div-by-zero), `==. !=. <. <=. >. >=.`. Functions
 `float.sqrt floor ceil round abs min max pow int` (int truncates to i64),
-`float.from_i64`, `float.to_text`, `float.parse` (res), `float.sum xs` (res).
+`float.from_i64`, `float.to_text`, `float.fixed x digits` (text with 0 to 17
+decimals: `float.fixed 3.14159 2` is `3.14`), `float.parse` (res), `float.sum xs` (res).
+
+**Debugging:** `debug.trace MSG X` evaluates both, writes the text MSG as
+one line on stderr and returns X unchanged:
+`step x = debug.trace text.concat "x=" text.from_i64 x * x 2`.
 
 ## 8. Bits and bytes
 

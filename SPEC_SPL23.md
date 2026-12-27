@@ -62,6 +62,13 @@ like integer code.
   `float.ceil`, `float.round` (halves away from zero), `float.abs`,
   `float.min`, `float.max`, `float.pow` (non-finite traps `overflow`),
   `float.int` (truncates to `i64`; out of range traps `overflow`).
+- **Fixed decimals:** `float.fixed x digits` returns text with exactly
+  `digits` decimals, rounding the exact value half to even (Rust `{:.N}`): `float.fixed 2.5 0` is
+  `2`, `float.fixed -0.125 1` is `-0.1`. Digits outside 0 to 17 trap `domain`.
+- **Debug output:** `debug.trace MSG X` (text, any type) evaluates MSG then X,
+  writes MSG and a newline to stderr, and returns X. Write errors are ignored.
+  Removing a trace never changes stdout or the output file. Test fixtures can
+  check stderr.
 - **Records:** fields may be `f64`: `record V x f64 y f64 z f64`. Such records
   stay Copy.
 
