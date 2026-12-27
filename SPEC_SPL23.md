@@ -76,3 +76,20 @@ return `i64`.
 byte w i = bit.and bit.ushr w * 8 i 255
 pack bs = fold bs 0 bit.or bit.shl acc 8 it
 ```
+
+## Bytes
+
+Binary files in and out, without changing text programs.
+
+- **Input:** name the root input parameter `bytes`: `main args bytes = ...`.
+  The host then reads `--input PATH` raw, as `[i64]` with one element per byte
+  (0 to 255), and skips the UTF-8 check. Any other name keeps text input.
+- **Output:** a root `main` returning `[i64]` writes raw bytes with
+  `--output PATH`, one byte per element. An element outside 0 to 255 is a host
+  failure (exit 3) and creates nothing. Without `--output` the list prints as
+  before (`[71, 73, 70]`), so tests can still check it on stdout.
+- Limits stay 1 MiB in and out. Project test fixtures may be binary.
+
+```text
+main args bytes = map bytes bit.xor it 255
+```

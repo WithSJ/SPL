@@ -31,6 +31,8 @@ const SPL_HOST_MAX_DATA_BYTES: usize = 1_048_576;
 pub struct SplHostInput {
     pub args: Vec<String>,
     pub input: Option<String>,
+    // SPL23 raw input: one element per byte, 0 to 255.
+    pub bytes: Option<Vec<i64>>,
     // Validated relative path. `spl_host_finish` validates it again.
     pub output: Option<std::path::PathBuf>,
 }
@@ -50,9 +52,29 @@ struct SplHostPlan {
 }
 
 pub fn spl_host_input(main_arity: usize, output_text: bool) -> SplHostInput {
-    match spl_host_prepare(main_arity, output_text) {
+    spl_host_input_mode(main_arity, usize::from(output_text), false)
+}
+
+// `output_mode`: 0 no --output, 1 text, 2 raw bytes (SPL23 `[i64]` result).
+pub fn spl_host_input_mode(main_arity: usize, output_mode: usize, input_bytes: bool) -> SplHostInput {
+    match spl_host_prepare(main_arity, output_mode != 0, input_bytes) {
         Ok(host) => host,
         Err(error) => spl_host_fail(error),
+    }
+}
+
+// Writes each element as one byte. Any element outside 0..=255 is a host failure
+// and nothing is created.
+pub fn spl_host_finish_bytes(values: &[i64], output: std::path::PathBuf) {
+    let mut bytes = Vec::with_capacity(values.len());
+    for &v in values {
+        match u8::try_from(v) {
+            Ok(b) => bytes.push(b),
+            Err(_) => spl_host_fail(spl_host_failure("output byte outside 0..255")),
+        }
+    }
+    if let Err(error) = spl_host_deliver_bytes(&bytes, &output) {
+        spl_host_fail(error)
     }
 }
 
@@ -83,18 +105,26 @@ fn spl_host_io(action: &str, error: std::io::Error) -> SplHostError {
     spl_host_failure(format!("{action}: {}", error.kind()))
 }
 
-fn spl_host_prepare(main_arity: usize, output_text: bool) -> Result<SplHostInput, SplHostError> {
+fn spl_host_prepare(main_arity: usize, output_text: bool, input_bytes: bool) -> Result<SplHostInput, SplHostError> {
     let plan = spl_host_parse(std::env::args_os().skip(1), main_arity, output_text)?;
     // Report an unusable output before running the program, without creating it.
     if let Some(parts) = &plan.output {
         spl_host_output_target(parts)?;
     }
-    let input = match &plan.input {
+    let raw = match &plan.input {
         Some(parts) => Some(spl_host_read_input(parts)?),
         None => None,
     };
+    let (input, bytes) = match raw {
+        Some(raw) if input_bytes => (None, Some(raw.into_iter().map(i64::from).collect())),
+        Some(raw) => (
+            Some(String::from_utf8(raw).map_err(|_| spl_host_failure("input is not valid UTF-8"))?),
+            None,
+        ),
+        None => (None, None),
+    };
     let output = plan.output.map(|parts| parts.iter().collect::<std::path::PathBuf>());
-    Ok(SplHostInput { args: plan.args, input, output })
+    Ok(SplHostInput { args: plan.args, input, bytes, output })
 }
 
 fn spl_host_parse(
@@ -273,7 +303,7 @@ fn spl_host_split_last(parts: &[String]) -> Result<(&String, &[String]), SplHost
     parts.split_last().ok_or_else(|| spl_host_invalid("path is empty"))
 }
 
-fn spl_host_read_input(parts: &[String]) -> Result<String, SplHostError> {
+fn spl_host_read_input(parts: &[String]) -> Result<Vec<u8>, SplHostError> {
     let (name, directories) = spl_host_split_last(parts)?;
     let root = spl_host_root()?;
     let path = spl_host_directory(&root, directories)?.join(name);
@@ -292,11 +322,16 @@ fn spl_host_read_input(parts: &[String]) -> Result<String, SplHostError> {
     if !opened.is_file() {
         return Err(spl_host_invalid("input is not a regular file"));
     }
-    spl_host_read_text(file)
+    spl_host_read_bytes(file)
+}
+
+#[cfg(test)]
+fn spl_host_read_text(reader: impl std::io::Read) -> Result<String, SplHostError> {
+    String::from_utf8(spl_host_read_bytes(reader)?).map_err(|_| spl_host_failure("input is not valid UTF-8"))
 }
 
 // Reads one byte past the limit so that oversized data is rejected, never cut.
-fn spl_host_read_text(reader: impl std::io::Read) -> Result<String, SplHostError> {
+fn spl_host_read_bytes(reader: impl std::io::Read) -> Result<Vec<u8>, SplHostError> {
     let mut bytes = Vec::new();
     let mut limited = std::io::Read::take(reader, SPL_HOST_MAX_DATA_BYTES as u64 + 1);
     std::io::Read::read_to_end(&mut limited, &mut bytes)
@@ -304,7 +339,7 @@ fn spl_host_read_text(reader: impl std::io::Read) -> Result<String, SplHostError
     if bytes.len() > SPL_HOST_MAX_DATA_BYTES {
         return Err(spl_host_failure("input is too large (limit 1048576 bytes)"));
     }
-    String::from_utf8(bytes).map_err(|_| spl_host_failure("input is not valid UTF-8"))
+    Ok(bytes)
 }
 
 // Checks the parent directory and that nothing, not even a dangling link, has the
@@ -333,6 +368,22 @@ fn spl_host_deliver(value: &str, output: Option<&std::path::Path>) -> Result<(),
         .open(path)
         .map_err(|e| spl_host_io("cannot create output", e))?;
     std::io::Write::write_all(&mut file, value.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|e| spl_host_io("cannot write output", e))
+}
+
+fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), SplHostError> {
+    if value.len() > SPL_HOST_MAX_DATA_BYTES {
+        return Err(spl_host_failure("output is too large (limit 1048576 bytes)"));
+    }
+    let text = output.to_str().ok_or_else(|| spl_host_invalid("path is not valid Unicode"))?;
+    let path = spl_host_output_target(&spl_host_path_parts(text)?)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| spl_host_io("cannot create output", e))?;
+    std::io::Write::write_all(&mut file, value)
         .and_then(|()| file.sync_all())
         .map_err(|e| spl_host_io("cannot write output", e))
 }
