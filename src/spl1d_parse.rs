@@ -114,6 +114,25 @@ fn is_name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
+/// Message for a name that cannot be declared, naming reserved words so an
+/// author (often a model) knows to pick another name.
+fn bad_name(text: &str) -> String {
+    if builtin_arity(text).is_some() || matches!(text, "true" | "false" | "it" | "acc") {
+        format!("invalid declaration name: `{text}` is reserved; choose another name")
+    } else {
+        "invalid declaration name".to_owned()
+    }
+}
+
+/// Message for tokens left after a complete expression. The usual cause is
+/// infix or extra arguments, so the message says how SPL expressions work.
+fn trailing(text: &str) -> String {
+    format!(
+        "unexpected trailing token `{text}`: the expression before it is complete; \
+         operators and calls are prefix with fixed arity (`- a b`, not `a - b`)"
+    )
+}
+
 fn is_declarable(text: &str) -> bool {
     text.bytes().next().is_some_and(is_name_start)
         && !text.contains('.')
@@ -310,7 +329,7 @@ fn definitions(
             return fail(span, "too many parameters");
         }
         if let Some(bad) = head.iter().find(|t| !is_declarable(t.text)) {
-            return fail(bad.span, "invalid declaration name");
+            return fail(bad.span, bad_name(bad.text));
         }
         if defs.iter().any(|d| d.name == name) {
             return fail(span, "duplicate function");
@@ -579,7 +598,7 @@ fn parse_module_scoped(
         };
         let body = parser.expr(0)?;
         if let Some(extra) = def.body.get(parser.next) {
-            return fail(extra.span, "unexpected trailing token");
+            return fail(extra.span, trailing(extra.text));
         }
         funcs.push(Func {
             name: def.name.to_owned(),
@@ -728,9 +747,11 @@ mod tests {
         assert_err("= 1", 1, 1, shape);
         assert_err("f == 1", 1, 1, shape);
         for name in ["it", "acc", "true", "false", "map", "+", "3", "["] {
-            assert_err(&format!("{name} = 1"), 1, 1, "invalid declaration name");
-            assert_err(&format!("f {name} = 1"), 1, 3, "invalid declaration name");
+            assert_err(&format!("{name} = 1"), 1, 1, &bad_name(name));
+            assert_err(&format!("f {name} = 1"), 1, 3, &bad_name(name));
         }
+        assert_err("len = 1", 1, 1, "invalid declaration name: `len` is reserved; choose another name");
+        assert_err("3 = 1", 1, 1, "invalid declaration name");
         assert_err("f = 1\n f = 2", 2, 2, "duplicate function");
         assert_err("f a b a = 1", 1, 1, "duplicate parameter");
         assert_err("f g = 1\ng = 1", 1, 1, "parameter collides with a function");
@@ -741,7 +762,8 @@ mod tests {
     fn rejects_bad_expressions() {
         assert_err("f =", 1, 1, "missing expression");
         assert_err(" f = + 1", 1, 2, "missing expression");
-        assert_err("f = 1 2", 1, 7, "unexpected trailing token");
+        assert_err("f = 1 2", 1, 7, &trailing("2"));
+        assert_err("f = 0 - 1", 1, 7, "unexpected trailing token `-`: the expression before it is complete; operators and calls are prefix with fixed arity (`- a b`, not `a - b`)");
         assert_err("f = nope 1", 1, 5, "unknown expression: nope");
         assert_err("f = = 1", 1, 5, "unknown expression: =");
         assert_err("f = ]", 1, 5, "unknown expression: ]");
@@ -832,7 +854,7 @@ mod tests {
         assert_import_err("f = + 1 x.add 1 2", 1, 9, "unknown expression: x.add");
         assert_import_err("f = bare 1", 1, 5, "unknown expression: bare");
         assert_import_err("f = m.add 1", 1, 1, "missing expression");
-        assert_import_err("f = m.one 1", 1, 11, "unexpected trailing token");
+        assert_import_err("f = m.one 1", 1, 11, &trailing("1"));
         assert_import_err("f = m.wide 1", 1, 5, "too many parameters");
         for name in ["it.f", "m.map"] {
             let error = import(&format!("f = {name} 1"), &[(name, 1)]).unwrap_err();
@@ -991,7 +1013,7 @@ mod spl5_text_tests {
         assert_err(r#""f" = 1"#, 1, 1, "invalid declaration name");
         assert_err(r#"f "a" = 1"#, 1, 3, "invalid declaration name");
         assert_err(r#""=" 1"#, 1, 1, "expected name parameters = expression");
-        assert_err(r#"f = "a" "b""#, 1, 9, "unexpected trailing token");
+        assert_err(r#"f = "a" "b""#, 1, 9, &trailing(r#""b""#));
         let message = "tuple projection requires integer literal";
         assert_err(r#"f p = get p "0""#, 1, 13, message);
     }
@@ -1082,7 +1104,7 @@ mod spl9_scope_tests {
     #[test]
     fn shadowed_bare_names_take_no_arguments() {
         assert_bodies("f g = + g 1\ng x = x\nh = g 1", &["(+ $g 1)", "$x", "(g 1)"]);
-        assert_err("f g = g 1\ng x = x", 1, 9, "unexpected trailing token");
+        assert_err("f g = g 1\ng x = x", 1, 9, &trailing("1"));
     }
 
     #[test]
@@ -1094,7 +1116,7 @@ mod spl9_scope_tests {
         // A function or parameter named `self` does not affect `self.name`.
         assert_bodies("self self = self.self self", &["(self.self $self)"]);
         assert_err("f = self.g 1\ng a b = 1", 1, 1, "missing expression");
-        assert_err("f = self.one 1\none = 1", 1, 14, "unexpected trailing token");
+        assert_err("f = self.one 1\none = 1", 1, 14, &trailing("1"));
     }
 
     #[test]
@@ -1127,8 +1149,8 @@ mod spl9_scope_tests {
         assert_err("f = 1\nf = 2", 2, 1, "duplicate function");
         assert_err("f g g = 1\ng = 1", 1, 1, "duplicate parameter");
         for name in ["it", "acc", "map", "self.g"] {
-            assert_err(&format!("{name} = 1"), 1, 1, "invalid declaration name");
-            assert_err(&format!("f {name} = 1"), 1, 3, "invalid declaration name");
+            assert_err(&format!("{name} = 1"), 1, 1, &bad_name(name));
+            assert_err(&format!("f {name} = 1"), 1, 3, &bad_name(name));
         }
         for (body, col) in [("self.", 9), ("self.1", 9), ("self..f", 9), ("self.f.f", 11)] {
             assert_err(&format!("f = {body}"), 1, col, "invalid character");
