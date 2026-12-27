@@ -66,7 +66,7 @@ size q = float.sqrt +. *. P.x q P.x q *. P.y q P.y q
 
 `i64` (overflow and division by zero trap), `bool`, `f64` (finite only),
 `text` (UTF-8), `[T]` (list, nests to `[[[T]]]`; also `[{i64 i64}]`),
-`{i64 bool ...}` (tuple of 2 to 8 i64 or bool), records `P` (1 to 8 fields of
+`{i64 bool ...}` (tuple of 2 to 8 i64 or bool), records `P` (1 to 16 fields of
 i64, bool, text, f64, a flat list or `dict T`, as in `record W n i64 seen dict
 i64`), `opt T`, `res T`, `dict T` (text keys, insertion order). Types are
 inferred; one function can serve several types.

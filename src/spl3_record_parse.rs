@@ -9,6 +9,8 @@ const MAX_NAME_LEN: usize = 48;
 /// The R2 lexer's token limit, which `NAME.with_FIELD` must also satisfy.
 const MAX_TOKEN_LEN: usize = 64;
 const MAX_FIELDS: usize = 8;
+/// SPL23 records may have up to 16 fields, the most parameters of `NAME.new`.
+const MAX_FIELDS_V23: usize = 16;
 
 #[derive(Clone, Copy)]
 struct Token<'a> {
@@ -68,7 +70,7 @@ fn check_name(token: Token<'_>, what: &str) -> Result<(), Diagnostic> {
 /// Parse one complete record declaration. `span` is the source position of the
 /// first character of `line`, including any leading whitespace.
 pub fn parse_record(line: &str, span: Span) -> Result<(String, Vec<(String, Scalar)>), Diagnostic> {
-    parse_fields(line, span, "i64 or bool", |ty| match ty {
+    parse_fields(MAX_FIELDS, line, span, "i64 or bool", |ty| match ty {
         "i64" => Some(Scalar::I64),
         "bool" => Some(Scalar::Bool),
         _ => None,
@@ -81,7 +83,7 @@ pub fn parse_record_with_text(
     line: &str,
     span: Span,
 ) -> Result<(String, Vec<(String, FieldType)>), Diagnostic> {
-    parse_fields(line, span, "i64, bool or text", |ty| match ty {
+    parse_fields(MAX_FIELDS, line, span, "i64, bool or text", |ty| match ty {
         "i64" => Some(FieldType::I64),
         "bool" => Some(FieldType::Bool),
         "text" => Some(FieldType::Text),
@@ -100,7 +102,7 @@ pub fn parse_record_with_float(
     let line = ["i64", "bool", "text", "f64"].iter().fold(line.to_owned(), |l, t| l.replace(&format!("[{t}]"), &format!("__list_{t}")));
     // A dictionary field `dict i64` becomes one word too.
     let line = ["i64", "bool", "text", "f64"].iter().fold(line, |l, t| l.replace(&format!("dict {t}"), &format!("__dict_{t}")));
-    parse_fields(&line, span, "i64, bool, text, f64, a list of them like [i64] or a dictionary like dict i64", |ty| match ty {
+    parse_fields(MAX_FIELDS_V23, &line, span, "i64, bool, text, f64, a list of them like [i64] or a dictionary like dict i64", |ty| match ty {
         "i64" => Some(FieldType::I64),
         "bool" => Some(FieldType::Bool),
         "text" => Some(FieldType::Text),
@@ -120,6 +122,7 @@ pub fn parse_record_with_float(
 /// `field_type` decides which type words the dialect has; `expected` lists
 /// them for diagnostics.
 fn parse_fields<T>(
+    max_fields: usize,
     line: &str,
     span: Span,
     expected: &str,
@@ -138,8 +141,8 @@ fn parse_fields<T>(
 
     let mut fields: Vec<(String, T)> = Vec::new();
     while let Some(field) = tokens.next() {
-        if fields.len() == MAX_FIELDS {
-            return fail(field.at, format!("record has more than {MAX_FIELDS} fields"));
+        if fields.len() == max_fields {
+            return fail(field.at, format!("record has more than {max_fields} fields"));
         }
         check_name(field, "field")?;
         // `NAME.new` and `NAME.with_FIELD` are generated operations.
