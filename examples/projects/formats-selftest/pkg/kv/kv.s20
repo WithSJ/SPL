@@ -1,0 +1,19 @@
+module kv
+# Flat key/value lists [k1 v1 k2 v2 ...]: the shape every config parser
+# in the registry returns.
+export val [text] text -> opt text
+export has [text] text -> bool
+export keys [text] -> [text]
+export values [text] -> [text]
+export set [text] text text -> [text]
+export count [text] -> i64
+export lines [text] text -> text
+idx kv k = vec.find_index self.keys kv text.eq it k
+val kv k = opt.match self.idx kv k opt.some at kv + 1 * 2 it opt.none
+has kv k = opt.match self.idx kv k true false
+keys kv = map vec.range 0 / len kv 2 at kv * 2 it
+values kv = map vec.range 0 / len kv 2 at kv + 1 * 2 it
+set kv k v = opt.match self.idx kv k put kv + 1 * 2 it v vec.push vec.push kv k v
+count kv = / len kv 2
+pair kv i sep = text.concat at kv * 2 i text.concat sep at kv + 1 * 2 i
+lines kv sep = text.join map vec.range 0 / len kv 2 self.pair kv it sep "\n"

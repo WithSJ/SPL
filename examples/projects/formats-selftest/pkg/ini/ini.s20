@@ -1,0 +1,17 @@
+module ini
+# INI files: [section], key = value or key: value, ; and # comments.
+# parse returns [key value ...] with keys "section.key" (bare before any section).
+import x pkg/strx/strx.s20
+export parse text -> [text]
+export section text [text] -> text
+cut t i = vec.push vec.push [] text.trim_ascii res.match text.slice t 0 i it "" text.trim_ascii res.match text.slice t + i 1 - - text.len t i 1 it ""
+sep t = if < x.find t "=" 0 x.find t ":" if < x.find t ":" 0 x.find t "=" min x.find t "=" x.find t ":"
+pair t = self.cut t self.sep t
+skip t = or or text.eq t "" text.starts t ";" text.starts t "#"
+head t = and text.starts t "[" text.ends t "]"
+name t = text.trim_ascii res.match text.slice t 1 - text.len t 2 it ""
+keyed st p = vec.push vec.push st text.concat at st 0 at p 0 at p 1
+line st t = if self.skip t st if self.head t put st 0 text.concat self.name t "." if < self.sep t 0 st self.keyed st self.pair t
+parse s = res.match vec.slice fold x.lines s [""] self.line acc text.trim_ascii it 1 - len fold x.lines s [""] self.line acc text.trim_ascii it 1 it []
+entry kv i = text.concat at kv * 2 i text.concat " = " at kv + 1 * 2 i
+section n kv = text.concat text.concat "[" text.concat n "]\n" text.join map vec.range 0 / len kv 2 self.entry kv it "\n"

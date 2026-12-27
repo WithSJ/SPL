@@ -1,0 +1,15 @@
+module app
+# Checks the file-format packages against hand-checked output.
+import c pkg/csv/csv.s20
+import k pkg/kv/kv.s20
+import a pkg/ascii/ascii.s20
+import i pkg/ini/ini.s20
+o t = opt.match t text.concat "=" it "none"
+data = "name,note\r\nAsha,\"says \"\"hi\"\"\"\nRavi,\"a, b\"\n\"multi\nline\",x\n"
+conf = "; top comment\nname = demo\n[server]\nhost = example.org\nport: 8080\n# another\n[db]\nurl=x=y\n bad line\n"
+csvs = text.join [text.join c.records self.data "|" text.join c.fields "a,\"b,c\",,\"d\"\"e\"" "," "|" text.join c.fields "" "," "|" text.join c.fields "x\ty z\t\"q\tq\"" "\t" "|" c.row ["plain" "has,comma" "say \"hi\"" "two\nlines" ""] "," self.o c.cell self.data "," 1 1 self.o c.cell self.data "," 3 0 self.o c.cell self.data "," 9 0 c.table [c.row ["a" "b"] "," c.row ["1" "2"] ","] ","] "\n"
+kvs = text.join [self.o k.val ["a" "1" "b" "2"] "b" self.o k.val ["a" "1"] "z" text.from_bool k.has ["a" "1"] "a" text.join k.keys ["a" "1" "b" "2"] "," text.join k.values ["a" "1" "b" "2"] "," text.from_i64 k.count ["a" "1" "b" "2"] k.lines k.set k.set ["a" "1"] "a" "9" "c" "3" "="] "\n"
+asciis = text.join [text.from_i64 a.ord "A" text.from_i64 a.ord "" a.chr 97 a.chr 126 a.chr 200 a.hex2 255 a.hex2 10 self.oi a.unhex "7f" self.oi a.unhex "FF" self.oi a.unhex "g1" text.from_bool a.is_digit "7" text.from_bool a.is_alpha "z" text.from_bool a.is_alnum "_" text.from_bool a.is_space "\t"] "\n"
+oi t = opt.match t text.from_i64 it "none"
+inis = text.join [k.lines i.parse self.conf "=" i.section "server" ["host" "a" "port" "1"]] "\n"
+main = text.join [self.csvs self.kvs self.asciis self.inis] "\n--\n"

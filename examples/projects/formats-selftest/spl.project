@@ -1,0 +1,8 @@
+spl-project 1
+dialect spl20
+entry src/main.s20
+output build/formats-selftest.exe
+# Hand-checked values for the kv, csv, ascii and ini packages.
+test all
+stdout fixtures/expected.txt
+end
