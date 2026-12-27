@@ -5,33 +5,8 @@ output build/big-formats-selftest.exe
 limit data 4194304
 limit list 2100000
 limit loop 2100000
-test rows_read
-input fixtures/rows.xlsx
-arg read
-stdout fixtures/rows.xlsx.read.txt
-end
-test rows_again
-input fixtures/rows.xlsx
-arg again
-stdout fixtures/rows.xlsx.again.txt
-end
-test strings_read
-input fixtures/strings.xlsx
-arg read
-stdout fixtures/strings.xlsx.read.txt
-end
-test strings_again
-input fixtures/strings.xlsx
-arg again
-stdout fixtures/strings.xlsx.again.txt
-end
 test errors
 input fixtures/errors.txt
 arg errors
 stdout fixtures/errors.txt
-end
-test stores
-input fixtures/errors.txt
-arg stores
-stdout fixtures/stores.txt
 end

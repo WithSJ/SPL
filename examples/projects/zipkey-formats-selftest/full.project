@@ -5,7 +5,7 @@ output build/zipkey-full.exe
 limit data 4194304
 limit list 2100000
 limit loop 2100000
-# Run by tests/zipkey_cli.rs, compiled only: 4,000 hashes a key are slow in the interpreter.
+# Run by tests/formats_cli.rs, compiled only: slow in the interpreter.
 test aes192
 input fixtures/locked.zip
 arg गुप्त 123
@@ -17,4 +17,28 @@ input fixtures/locked.zip
 arg गुप्त 123
 arg aes256
 stdout fixtures/aes256.txt
+end
+test aes128
+input fixtures/locked.zip
+arg गुप्त 123
+arg aes128
+stdout fixtures/aes128.txt
+end
+test empty
+input fixtures/locked.zip
+arg गुप्त 123
+arg empty
+stdout fixtures/empty.txt
+end
+test wrong
+input fixtures/locked.zip
+arg nope
+arg old,stream,open,none,aes128
+stdout fixtures/wrong.txt
+end
+# One changed byte: the HMAC of the entry no longer fits.
+test damaged
+input fixtures/locked.zip
+arg damaged
+stdout fixtures/damaged.txt
 end

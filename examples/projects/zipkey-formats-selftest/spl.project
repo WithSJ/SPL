@@ -5,8 +5,7 @@ output build/zipkey-formats-selftest.exe
 limit data 4194304
 limit list 2100000
 limit loop 2100000
-# Arguments: password, entries. One AES-128 entry a case keeps the
-# interpreter in time; full.project has the longer keys, for the compiled program.
+# Arguments: password, entries. full.project has the slower cases, for the compiled program.
 test vectors
 input fixtures/locked.zip
 arg vectors
@@ -18,32 +17,8 @@ arg गुप्त 123
 arg old,stream,stored,open,none
 stdout fixtures/good.txt
 end
-test aes128
-input fixtures/locked.zip
-arg गुप्त 123
-arg aes128
-stdout fixtures/aes128.txt
-end
-test empty
-input fixtures/locked.zip
-arg गुप्त 123
-arg empty
-stdout fixtures/empty.txt
-end
-test wrong
-input fixtures/locked.zip
-arg nope
-arg old,stream,open,none,aes128
-stdout fixtures/wrong.txt
-end
 test small
 input fixtures/locked.zip
 arg small
 stdout fixtures/small.txt
-end
-# One changed byte: the HMAC of the entry no longer fits.
-test damaged
-input fixtures/locked.zip
-arg damaged
-stdout fixtures/damaged.txt
 end
