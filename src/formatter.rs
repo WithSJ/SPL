@@ -152,8 +152,14 @@ fn format_source(source: &str, version: u8) -> Option<String> {
         }
         let start = out.len();
         let mut space = false;
+        // SPL23: an indented line continues the definition above; keep it
+        // indented by two spaces so that it stays a continuation.
+        let continued = version == 23 && line.starts_with([' ', '\t']) && before[0].0 == Kind::Code;
+        if continued {
+            out.push_str("  ");
+        }
         // Before `=`, SPL23 writes a function parameter as NAME/N.
-        let mut head = version == 23 && before[0].0 == Kind::Code;
+        let mut head = version == 23 && before[0].0 == Kind::Code && !continued;
         for &(_, text) in &before {
             head = head && text != "=";
             let slash = head && text == "/";
