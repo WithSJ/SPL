@@ -660,7 +660,7 @@ impl Checker{
         let operand=match op{F::Parse|F::TextCodes|F::TextToBytes|F::TextCmp=>3,F::TextFromCodes|F::TextFromBytes=>ints,F::FromI64|F::BitAnd|F::BitOr|F::BitXor|F::BitNot|F::Shl|F::Shr|F::Ushr|F::TextFromCode|F::ErrorCustom=>0,F::Sum=>self.types.add(Shape::Seq(F64_TID)),_=>F64_TID};
         // float.pow takes an f64 base and an f64 exponent; all SPL23 ops take f64.
         // float.fixed takes f64 then i64; debug.trace takes text then any value.
-        let operands:Vec<Option<Tid>>=match op{F::GlMap=>vec![Some(3),Some(0),Some(self.types.add(Shape::Seq(F64_TID)))],F::Fixed=>vec![Some(F64_TID),Some(0)],F::Trace=>vec![Some(3),None],F::TextOf=>vec![None],F::TextFmt=>vec![Some(3),None],_=>vec![Some(operand);args.len()]};
+        let operands:Vec<Option<Tid>>=match op{F::GlMap=>vec![Some(3),Some(0),Some(self.types.add(Shape::Seq(F64_TID)))],F::Fixed=>vec![Some(F64_TID),Some(0)],F::Trace=>vec![Some(3),None],F::TextOf=>vec![None],F::TextFmt=>vec![Some(3),None],F::TextByte=>vec![Some(3),Some(0)],F::TextCut=>vec![Some(3),Some(0),Some(0)],F::IsDigit|F::IsAlpha|F::IsSpace=>vec![Some(0)],_=>vec![Some(operand);args.len()]};
         let mut out=Vec::with_capacity(args.len());
         for (arg,want) in args.iter().zip(operands){
             let a=self.infer(arg,env,next,calls)?;if let Some(w)=want{self.types.unify(a.ty,w,s)?;}out.push(a);
@@ -683,7 +683,9 @@ impl Checker{
             F::ToI64=>self.types.add(Shape::Result(0)),
             F::ToText|F::Fixed|F::TextOf|F::TextFmt=>3,
             F::Trace=>out[1].ty,
-            F::Eq|F::Lt|F::Le|F::Gt|F::Ge=>1,
+            F::Eq|F::Lt|F::Le|F::Gt|F::Ge|F::IsDigit|F::IsAlpha|F::IsSpace=>1,
+            F::TextByte=>0,
+            F::TextCut=>3,
         };
         Ok(self.node(e,TempKind::FloatApply{op,args:out},ty))
     }

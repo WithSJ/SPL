@@ -67,6 +67,12 @@ pub enum FloatOp {
     TextFmt,
     // SPL23: a GLSL function for every index, on the graphics card.
     GlMap,
+    // SPL23: byte-level text scanning and ASCII classes of a code.
+    TextByte,
+    TextCut,
+    IsDigit,
+    IsAlpha,
+    IsSpace,
 }
 
 /// Resolved source name to operation.
@@ -95,7 +101,10 @@ impl FloatOp {
             | FloatOp::TextToBytes
             | FloatOp::TextFromBytes
             | FloatOp::ErrorCustom
-            | FloatOp::TextOf => 1,
+            | FloatOp::TextOf
+            | FloatOp::IsDigit
+            | FloatOp::IsAlpha
+            | FloatOp::IsSpace => 1,
             FloatOp::Add
             | FloatOp::Sub
             | FloatOp::Mul
@@ -122,8 +131,9 @@ impl FloatOp {
             | FloatOp::TextCmp
             | FloatOp::Fixed
             | FloatOp::Trace
-            | FloatOp::TextFmt => 2,
-            FloatOp::GlMap => 3,
+            | FloatOp::TextFmt
+            | FloatOp::TextByte => 2,
+            FloatOp::GlMap | FloatOp::TextCut => 3,
         }
     }
 
@@ -178,6 +188,11 @@ impl FloatOp {
             FloatOp::TextOf => "textop23_of",
             FloatOp::TextFmt => "textop23_fmt",
             FloatOp::GlMap => "glop23_map",
+            FloatOp::TextByte => "textop23_byte",
+            FloatOp::TextCut => "textop23_cut",
+            FloatOp::IsDigit => "textop23_is_digit",
+            FloatOp::IsAlpha => "textop23_is_alpha",
+            FloatOp::IsSpace => "textop23_is_space",
         }
     }
 }
@@ -244,6 +259,11 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("debug.trace", FloatOp::Trace),
         ("text.of", FloatOp::TextOf),
         ("text.fmt", FloatOp::TextFmt),
+        ("text.byte", FloatOp::TextByte),
+        ("text.cut", FloatOp::TextCut),
+        ("text.is_digit", FloatOp::IsDigit),
+        ("text.is_alpha", FloatOp::IsAlpha),
+        ("text.is_space", FloatOp::IsSpace),
         ("gl.map", FloatOp::GlMap),
     ]);
     table
