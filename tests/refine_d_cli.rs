@@ -145,3 +145,24 @@ once s = res.match text.at s 0 it 0
     assert!(!function(&rust,"once").contains("SplCursor"));
     let plain=spl(&r,&["--dialect","spl20","expand","app.s20"]);assert!(!plain.stdout.contains("SplCursor"));
 }
+#[test] fn nested_lists_borrow_their_rows(){
+    let r=fresh_dir("refine-d-nested");
+    let src=r#"module app
+cell g x y = at at g y x
+grid w h = map vec.range 0 h map vec.range 0 w * it 10
+total n = let g grid n n sum map vec.range 0 n cell g it it
+width g y = len at g y
+mark g x y = put g y put at g y x 1
+diagonal n = fold vec.range 0 n grid n n self.mark acc it it
+main args = let n res.match text.parse_i64 at args 0 it 0 let g diagonal 3 text.join [text.from_i64 total 4 text.from_i64 width g 1 text.join map g text.join map it text.from_i64 it "," "/" text.from_i64 cell g n at at g 0 9] ";"
+"#;
+    fs::write(r.join("app.s23"),src).unwrap();
+    let rust=expand(&r,"spl23","app.s23");
+    for name in ["cell","width"]{let f=function(&rust,name);assert!(!f.contains(".clone()")&&!f.contains(".to_vec()"),"{f}")}
+    build(&r,&["--dialect","spl23"],"app.s23","app");
+    // The inner index traps first: `at at g 0 9` is the second argument.
+    let trap=call(&r,"app","1");assert_eq!(trap.status,Some(101),"{trap:?}");assert!(trap.stderr.starts_with("trap[index] at app.s23:8:"),"{trap:?}");
+    fs::write(r.join("app.s23"),src.replace("at at g 0 9","1")).unwrap();
+    build(&r,&["--dialect","spl23"],"app.s23","app");
+    let ok=call(&r,"app","1");assert_eq!((ok.status,ok.stdout.trim_end()),(Some(0),"60;3;1,10,20/0,1,20/0,10,1;1"),"{ok:?}");
+}

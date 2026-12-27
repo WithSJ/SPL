@@ -294,12 +294,17 @@ impl Emit<'_>{
         }
     }
 
-    /// `at XS I` over text or records, as a borrowed element of the local XS.
+    /// `at XS I` over texts, records or lists, as a borrowed element of the
+    /// local XS, or of an element of it: `at at grid y x`.
     pub(super) fn element_ref(&self,n:&CheckedExpr)->Option<String>{
         self.moves?;
         let CheckedKind::Apply{op:Op::At,args}=&n.kind else{return None};
-        let CheckedKind::Local(xs)=args[0].kind else{return None};
-        owned_seq(&args[0].ty).then(||format!("usize::try_from({}).ok().and_then(|i|{}.get(i)).unwrap_or_else(||{})",self.expr(&args[1],false),local(xs),self.trap(n,"index")))
+        if !owned_seq(&args[0].ty){return None}
+        let (open,xs,close)=match args[0].kind{
+            CheckedKind::Local(xs)=>(String::new(),local(xs),""),
+            _=>(format!("{{let row={};",self.element_ref(&args[0])?),"row".to_owned(),"}"),
+        };
+        Some(format!("{open}usize::try_from({}).ok().and_then(|i|{xs}.get(i)).unwrap_or_else(||{}){close}",self.expr(&args[1],false),self.trap(n,"index")))
     }
     /// A field of such an element: the element and the field's index.
     pub(super) fn element_field(&self,n:&CheckedExpr)->Option<(String,usize)>{

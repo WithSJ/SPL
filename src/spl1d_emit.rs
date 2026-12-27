@@ -318,7 +318,10 @@ impl Emit<'_>{
             if self.needs_owned_clone(&n.ty){return format!("{v}.clone()")}
             return v
         }
-        if borrow{return format!("&({})[..]",self.expr(n,false))}
+        if borrow{
+            if let Some(element)=self.element_ref(n){return format!("&({element})[..]")}
+            return format!("&({})[..]",self.expr(n,false))
+        }
         if let Some((open,cx))=self.cursor_scope(n){return format!("{{{open}{}}}",cx.expr(n,false))}
         match &n.kind{
             Int(v)=>format!("({v}i64)"),Bool(v)=>v.to_string(),
