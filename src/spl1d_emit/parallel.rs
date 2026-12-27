@@ -24,7 +24,7 @@ pub(super) fn slow_functions(module:&CheckedModule)->Vec<bool>{
 fn is_slow(n:&CheckedExpr,slow:&[bool])->bool{
     use CheckedKind::*;
     match &n.kind{
-        Iterate{..}|VecFind{..}|ControlLoop{..}=>true,
+        Iterate{..}|VecFind{..}|ControlLoop{..}|VecApply{op:VecOp::Split,..}=>true,
         Call{func,..} if slow[*func]=>true,
         _=>operands(n).iter().any(|x|is_slow(x,slow)),
     }
@@ -43,22 +43,36 @@ impl Emit<'_>{
         // Cursors are not shared between threads: every part of the list has its own.
         let mut own=self.clone();own.cursors.clear();
         let (cursors,own)=own.cursor_scope(list).unwrap_or((String::new(),own));
-        let borrowed=self.borrow_item(&args[0]);
-        let cx=own.item_scope(*item,borrowed).unwrap_or(own);
-        let each=if borrowed{""}else if owned_seq(&args[0].ty){".cloned()"}else{".copied()"};
+        // Parts of a split are lent as &str: only the slices are collected.
+        let stream=self.split_stream(&args[0]).filter(|_|split_of_local(&args[0]));
+        let borrowed=stream.is_none()&&self.borrow_item(&args[0]);
+        let cx=if stream.is_some(){own.str_item_scope(*item)}else{own.item_scope(*item,borrowed).unwrap_or(own)};
+        let each=if borrowed{""}else if stream.is_some()||!owned_seq(&args[0].ty){".copied()"}else{".cloned()"};
         let (x,body)=(local(*item),cx.expr(&args[1],false));
         let (made,step)=match op{
             _ if counted&&*op==Op::Keep=>("()".to_owned(),format!("if {body}{{out.push(())}}")),
-            Op::Keep=>(element(&list.ty),format!("if {body}{{out.push({})}}",if owned_seq(&args[0].ty){format!("{x}.clone()")}else{x.clone()})),
+            Op::Keep=>(element(&list.ty),format!("if {body}{{out.push({})}}",if stream.is_some(){format!("{x}.to_owned()")}else if owned_seq(&args[0].ty){format!("{x}.clone()")}else{x.clone()})),
             _=>(element(&list.ty),format!("out.push({body})")),
         };
-        let results=format!("{{static PLACE:SplPlace=SplPlace::new();spl_parallel(&PLACE,{},|items:&[{}],out:&mut Vec<{made}>|{{{cursors}for {x} in items.iter(){each}{{{step}}}}})}}",
-            self.expr(&args[0],true),element(&args[0].ty));
+        let (source,item_type)=match &stream{
+            Some((open,parts))=>(format!("&({{{open}{parts}.collect::<Vec<&str>>()}})[..]"),"&str".to_owned()),
+            None=>(self.expr(&args[0],true),element(&args[0].ty)),
+        };
+        let results=format!("{{static PLACE:SplPlace=SplPlace::new();spl_parallel(&PLACE,{source},|items:&[{item_type}],out:&mut Vec<{made}>|{{{cursors}for {x} in items.iter(){each}{{{step}}}}})}}");
         Some(match consumer{
             Some(Op::Sum)=>format!("({results}).iter().copied().fold(0i64,|s,x|s.checked_add(x).unwrap_or_else(||{}))",self.trap(n,"overflow")),
             Some(_)=>format!("(({results}).len() as i64)"),
             None=>results,
         })
+    }
+}
+/// A split (perhaps under a `keep`) of a local text, whose parts can outlive
+/// the statements that make them.
+fn split_of_local(n:&CheckedExpr)->bool{
+    match &n.kind{
+        CheckedKind::VecApply{op:VecOp::Split,args}=>matches!(args[0].kind,CheckedKind::Local(_)),
+        CheckedKind::Iterate{op:Op::Keep,args,..}=>split_of_local(&args[0]),
+        _=>false,
     }
 }
 /// The Rust type of the items of list type `t`.
