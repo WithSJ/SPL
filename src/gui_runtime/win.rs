@@ -898,7 +898,19 @@ fn act(e: &Event) {
         return with(|ui| ui.queue(e.id.clone(), e.value.clone()));
     }
     match n.kind {
-        Kind::Button | Kind::Check | Kind::Radio => { send(control, BM_CLICK, 0, 0); }
+        Kind::Button | Kind::Check | Kind::Radio => {
+            let before = send(control, BM_GETCHECK, 0, 0);
+            send(control, BM_CLICK, 0, 0);
+            // BM_CLICK can be lost while the window is not the active one, as
+            // on a busy test machine. Then the click is done as the button
+            // itself does it: the check changes, the window is told.
+            if with(|ui| ui.events.is_empty()) {
+                if n.kind != Kind::Button && send(control, BM_GETCHECK, 0, 0) == before {
+                    send(control, BM_SETCHECK, if n.kind == Kind::Radio { 1 } else { usize::from(before == 0) }, 0);
+                }
+                send(window, WM_COMMAND, id, control);
+            }
+        }
         Kind::Input | Kind::Secret => set_text(control, &e.value),
         Kind::Area => {
             send(control, EM_SETSEL, 0, -1);
