@@ -32,9 +32,11 @@ ERROR: error.custom N (N >= 100, else trap domain) for res.err; error.code
 returns N. `res.err error.custom 101`.
 NESTED: lists of lists up to 3 levels ([[i64]], [[[f64]]]); all list ops,
 opt/res/dict payloads; `cell g x y = at at g y x`; exports too: [[i64]] -> i64.
+RECORD LISTS: fields may be [i64]/[bool]/[text]/[f64]: `record Img w i64 px
+[i64]`, `Img.px m`, `Img.with_px m xs`.
 RECURSION: allowed (direct or mutual), depth budget 10000, `limit depth N` up to
 100000: `fact n = if < n 2 1 * n fact - n 1`.
-STILL NOT: vectors inside records/tuples.
+STILL NOT: records inside records, lists inside tuples.
 LIMITS: spl.project `limit data 67108864` (max 64 MiB io), `limit list N`
 (max 16777216), `limit loop N` (max 1e9), `limit depth N` (max 100000); CLI `--limit data=N` before command.
 Example: examples/projects/crc23 (bytes, bits, package), raytracer23 (floats).

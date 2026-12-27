@@ -403,7 +403,7 @@ impl Checker{
         let Some(arity)=op.arity(&self.types.records) else{return Err(err(s,"unknown record operation"))};
         if args.len()!=arity{return Err(err(s,"wrong record operation argument count"))}
         let id=op.record();
-        let fields=self.types.records[id].fields.iter().map(|(_,t)|match t{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID}).collect::<Vec<_>>();
+        let fields=self.types.records[id].fields.clone().into_iter().map(|(_,t)|self.field_tid(t)).collect::<Vec<_>>();
         let rec=self.types.add(Shape::Record(id));
         let expected=match op{
             RecordOp::New{..}=>fields,
@@ -416,7 +416,7 @@ impl Checker{
             self.types.unify(x.ty,t,s)?;checked.push(x);
         }
         let ty=match op{
-            RecordOp::Get{field,..}=>match self.types.records[id].fields[field].1{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID},
+            RecordOp::Get{field,..}=>{let t=self.types.records[id].fields[field].1;self.field_tid(t)},
             _=>rec,
         };
         Ok(self.node(e,TempKind::RecordApply{op,args:checked},ty))
@@ -575,6 +575,12 @@ impl Checker{
                 Ok(self.node(e,TempKind::ControlLoop{op,item,acc,args:out},ty))
             }
         }
+    }
+    /// Type of one record field; an SPL23 list field is a fresh sequence type.
+    fn field_tid(&mut self,t:FieldType)->Tid{
+        use crate::spl3_record::ListElem as L;
+        match t{FieldType::I64=>0,FieldType::Bool=>1,FieldType::Text=>3,FieldType::F64=>F64_TID,
+            FieldType::List(e)=>{let elem=match e{L::I64=>0,L::Bool=>1,L::Text=>3,L::F64=>F64_TID};self.types.add(Shape::Seq(elem))}}
     }
     /// SPL19+ only: float_ops is nonempty only when the f64 arena slot exists.
     fn float_apply(&mut self,e:&Expr,op:FloatOp,args:&[Expr],env:&Env,next:&mut LocalId,calls:&mut BTreeSet<DefId>)->Result<TempExpr,Diagnostic>{

@@ -24,6 +24,9 @@ jobs:
           git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: No generated files committed (large source files only warn)
+        shell: bash
+        run: bash ci/check-file-sizes.sh 5242880
       - name: Native locked build, regressions, examples and link probes
         shell: bash
         run: bash ci/linux-preflight.sh

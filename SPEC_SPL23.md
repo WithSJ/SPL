@@ -171,6 +171,17 @@ desc a b = > a b
 main = [sortby < [3 1 2] sortby desc [3 1 2]]
 ```
 
+## List fields in records
+
+A record field may be a flat list: `[i64]`, `[bool]`, `[text]` or `[f64]`.
+`NAME.new`, `NAME.field` and `NAME.with_field` work as for other fields. A
+record with a list or text field is copied when needed, never shared.
+
+```text
+record Img w i64 h i64 px [i64]
+bright m = Img.with_px m map Img.px m min 255 + it 10
+```
+
 ## Limits
 
 Defaults stay small. A project may raise four caps, never past the maxima:
