@@ -141,3 +141,17 @@ clashes with the built-in codes 1 to 4. `error.code` returns N.
 ```text
 age t = res.match text.parse_i64 t if < it 0 res.err error.custom 101 res.ok it res.err it
 ```
+
+## Nested lists
+
+Lists may hold lists, up to three levels: `[[i64]]`, `[[text]]`, `[[[f64]]]`.
+Every list operation works on them (`at`, `put`, `len`, `map`, `keep`, `fold`,
+`vec.*`), and they can be `opt`/`res` payloads and dictionary values. `it`
+in `map` is the inner list. Equality (`==`) stays scalar only.
+
+```text
+grid w h = map vec.range 0 h map vec.range 0 w * it 10
+cell g x y = at at g y x
+```
+
+Export signatures cannot name nested lists yet; use them inside a module.
