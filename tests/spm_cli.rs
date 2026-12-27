@@ -246,9 +246,11 @@ fn repository_packages_are_documented_and_check() {
         versions.sort();
         let name = package.file_name().unwrap().to_str().unwrap().to_owned();
         for file in fs::read_dir(versions.last().unwrap()).unwrap().map(|e| e.unwrap().path()) {
-            if file.extension().is_none_or(|e| e != "s20") {
-                continue;
-            }
+            let dialect = match file.extension().and_then(|e| e.to_str()) {
+                Some("s20") => "spl20",
+                Some("s23") => "spl23",
+                _ => continue,
+            };
             let text = fs::read_to_string(&file).unwrap();
             let (doc, items) = spl::spm::api(&text);
             assert!(!doc.is_empty(), "{}: no module line", file.display());
@@ -257,13 +259,13 @@ fn repository_packages_are_documented_and_check() {
             }
             let relative = format!("pkg/{name}/{}", file.file_name().unwrap().to_str().unwrap());
             write(&dir.join(&relative), &text);
-            modules.push(relative);
+            modules.push((dialect, relative));
         }
     }
-    for module in modules {
+    for (dialect, module) in modules {
         let ran = run(Command::new(env!("CARGO_BIN_EXE_spl"))
             .current_dir(&dir)
-            .args(["--refine", "--dialect", "spl20", "check", &module]));
+            .args(["--refine", "--dialect", dialect, "check", &module]));
         assert_eq!(ran.status, Some(0), "{module}: {ran:?}");
     }
 }
@@ -277,6 +279,29 @@ fn repository_llms_txt_is_current() {
     let index = run(Command::new(env!("CARGO_BIN_EXE_spm")).arg("--registry").arg(&reg).arg("index")).stdout;
     let file = fs::read_to_string(reg.join("llms.txt")).unwrap().replace("\r\n", "\n");
     assert_eq!(file, format!("{guide}\n{index}"), "regenerate packages/llms.txt");
+}
+
+#[test]
+fn newest_version_fits_the_project_dialect() {
+    let dir = fresh_dir("spm-dialects");
+    let reg = dir.join("reg");
+    registry(&dir);
+    write(
+        &reg.join("base/2.0.0/spl.package"),
+        "spl-package 1\nname base\nversion 2.0.0\ndialect spl23\nsummary basic numbers\nfile base.s23\n",
+    );
+    write(&reg.join("base/2.0.0/base.s23"), "module base\nexport two -> i64\ntwo = let a 1 + a a\n");
+    let search = |dir: &Path| spm(dir, &["--registry", "reg", "search", "basic"]);
+    assert_eq!(search(&dir), Ran::new(0, "base 2.0.0 spl23  basic numbers\n", ""));
+    write(&dir.join("spl.project"), "spl-project 1\ndialect spl20\nentry main.s20\noutput build/app.exe\n");
+    assert_eq!(search(&dir), Ran::new(0, "base 1.1.0 spl20  basic numbers\n", ""));
+    let ran = spm(&dir, &["--registry", "reg", "add", "base"]);
+    assert_eq!(ran, Ran::new(0, "added base 1.1.0; run spm install\n", ""));
+    fs::remove_file(dir.join("spl.project")).unwrap();
+    fs::remove_file(dir.join("spl.deps")).unwrap();
+    write(&dir.join("spl.project"), "spl-project 1\ndialect spl23\nentry main.s23\noutput build/app.exe\n");
+    let ran = spm(&dir, &["--registry", "reg", "add", "base"]);
+    assert_eq!(ran, Ran::new(0, "added base 2.0.0; run spm install\n", ""));
 }
 
 /// An install that stopped half-way leaves some new files beside the old lock.

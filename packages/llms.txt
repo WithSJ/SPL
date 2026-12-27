@@ -31,6 +31,6 @@ sort: Sort and search [i64]; merge sort, for lists up to 65536 items.
 stats: Statistics of [i64]; averages are fixed-point; opt is none for empty input.
 strx: Text helpers the core lacks. Case changes are ASCII only.
 subs: Subtitles and playlists: SRT, WebVTT, M3U.
-uni: Unicode code points, UTF-8 bytes and text. No CJK ideographs or Hangul: SPL has no code-to-text builtin, so chr uses tables.
+uni: Unicode code points, UTF-8 bytes and text, every script. Damaged input gives U+FFFD instead of an error.
 vec3: 3D vectors of fixed-point numbers (see fixed).
 video: Video containers: MP4/MOV/M4A and AVI headers.

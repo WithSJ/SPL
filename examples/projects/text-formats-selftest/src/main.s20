@@ -1,9 +1,0 @@
-module app
-# Text-format packages: the first payload argument picks the case.
-import m src/marks.s20
-import n src/messages.s20
-import o src/others.s20
-run q s = if text.eq q "xml" m.xmls s if text.eq q "xmlbad" m.xmlbad if text.eq q "html" m.htmls s if text.eq q "htmlw" m.htmlw if text.eq q "md" m.mds s if text.eq q "svg" m.svgs if text.eq q "rss" m.feeds s if text.eq q "atom" m.feeds s if text.eq q "feedw" m.feedw self.run2 q s
-run2 q s = if text.eq q "eml" n.emls s if text.eq q "emlw" n.emlw if text.eq q "http" n.https s if text.eq q "httpw" n.httpw if text.eq q "ics" n.icss s if text.eq q "vcf" n.vcfs s self.run3 q s
-run3 q s = if text.eq q "srt" o.srts s if text.eq q "vtt" o.vtts s if text.eq q "m3u" o.m3us s if text.eq q "sql" o.sqls if text.eq q "dot" o.dots if text.eq q "latex" o.latexs if text.eq q "obj" o.objs s if text.eq q "stl" o.stls s "?"
-main args input = self.run at args 0 input

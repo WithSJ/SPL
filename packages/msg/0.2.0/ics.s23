@@ -1,0 +1,21 @@
+module ics
+#: iCalendar events (RFC 5545). Dates stay as text, e.g. 20260131T090000Z; a TZID parameter is dropped. Recurrence rules are not expanded.
+import v pkg/msg/vobj.s23
+import c pkg/cut/cut.s20
+#: events as [uid start end summary location description ...], six texts each
+export read text -> [text]
+#: calendar text from the same six-text events; stamp is the DTSTAMP date
+export build [text] text -> text
+#: raw property NAME (upper case) of every event
+export column text text -> [text]
+#: 20260131T090000Z to 2026-01-31 09:00:00, 20260131 to 2026-01-31
+export pretty text -> text
+names = ["UID" "DTSTART" "DTEND" "SUMMARY" "LOCATION" "DESCRIPTION"]
+flat bs = map vec.range 0 * 6 len bs v.unesc v.prop at bs / it 6 at self.names % it 6
+read s = self.flat v.blocks s "VEVENT"
+column s q = map v.blocks s "VEVENT" v.prop it q
+item e i k = v.line at self.names k if < k 3 at e + * 6 i k v.esc at e + * 6 i k
+event e i stamp = text.join ["BEGIN:VEVENT\r\n" v.line "DTSTAMP" stamp text.join map vec.range 0 6 self.item e i it "" "END:VEVENT\r\n"] ""
+build e stamp = text.join ["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SPL//ics//EN\r\n" text.join map vec.range 0 / len e 6 self.event e it stamp "" "END:VCALENDAR\r\n"] ""
+clock t = if text.eq t "" "" text.join [" " c.sub t 0 2 ":" c.sub t 2 2 ":" c.sub t 4 2] ""
+pretty d = text.join [c.sub d 0 4 "-" c.sub d 4 2 "-" c.sub d 6 2 self.clock c.after d "T"] ""

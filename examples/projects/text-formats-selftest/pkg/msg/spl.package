@@ -1,17 +1,17 @@
 spl-package 1
 name msg
-version 0.1.0
-dialect spl20
+version 0.2.0
+dialect spl23
 summary Messages and cards: email (EML), HTTP/1.1, iCalendar, vCard.
-file head.s20
-file eml.s20
-file http.s20
-file vobj.s20
-file ics.s20
-file vcf.s20
+file head.s23
+file eml.s23
+file http.s23
+file vobj.s23
+file ics.s23
+file vcf.s23
 require strx 0.1.0
 require ascii 0.1.0
 require cut 0.1.0
-require uni 0.1.0
-require bytes 0.1.0
-require enc 0.1.0
+require uni 0.2.0
+require bytes 0.2.0
+require enc 0.2.0

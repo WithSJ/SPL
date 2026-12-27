@@ -1,0 +1,11 @@
+module webp
+#: WebP headers: size and kind. No pixel decoding.
+import b pkg/bytes/bytes.s23
+#: [width height kind alpha animated], kind 0 lossy, 1 lossless, 2 extended
+export info [i64] -> res [i64]
+bad = res.err error.invalid_text
+vp8 d = if and >= len d 30 b.is_at d 23 [157 1 42] res.ok [% b.le d 26 2 16384 % b.le d 28 2 16384 0 0 0] self.bad
+vp8l d = if and >= len d 25 == at d 20 47 res.ok [+ 1 % b.le d 21 4 16384 + 1 % / b.le d 21 4 16384 16384 1 % / b.le d 21 4 268435456 2 0] self.bad
+vp8x d = if >= len d 30 res.ok [+ 1 b.le d 24 3 + 1 b.le d 27 3 2 % / at d 20 16 2 % / at d 20 2 2] self.bad
+kind d = if b.is_at d 12 [86 80 56 32] self.vp8 d if b.is_at d 12 [86 80 56 76] self.vp8l d if b.is_at d 12 [86 80 56 88] self.vp8x d self.bad
+info d = if and b.is_at d 0 [82 73 70 70] b.is_at d 8 [87 69 66 80] self.kind d self.bad

@@ -65,15 +65,14 @@ functions, for example `spm doc yaml`.
 | 53 | XLSX | office/xlsx | basic | - | sheet names, stored values; dates stay serial numbers | done |
 | 54 | PPTX | office/pptx | basic | - | text per slide; no notes | done |
 | 55 | EPUB | office/epub | basic | - | title, author, chapter text | done |
-| 56 | PDF | office/pdf | basic | basic | read: info and page text; no encryption, forms, scans; write: text pages, Windows-1252 letters | done |
+| 56 | PDF | office/pdf | basic | basic | read: info and page text in every script that the file maps to Unicode; no encryption, forms, scans; write: text pages, Windows-1252 letters only | done |
 | 57 | SQLite | office/sqlite | basic | - | schema and rows as JSON; no WITHOUT ROWID tables, no write-ahead log | done |
 
 ## Limits shared by all modules
 
 - An SPL vector holds at most 65,536 items, so byte modules handle data up to
   64 KiB (after decompression too) and text parsers up to 65,536 characters.
-- SPL programs read and write UTF-8 text only. Byte modules therefore work on
-  `[i64]` byte vectors; `bytes.from_hex` and `bytes.to_hex` move them in and out
-  as text (`xxd -p FILE` / `xxd -r -p`) until SPL has byte input and output.
-- `uni.chr` has no CJK ideographs or Hangul. They pass through text formats
-  unchanged, but become U+FFFD when decoded from bytes or `\u` escapes.
+- The newest versions are SPL23: `main args bytes` reads a binary file and a
+  `main` that returns `[i64]` writes one. For SPL20 projects `spm` picks the older
+  versions, which take bytes as hex text (`bytes.from_hex`) and turn Chinese,
+  Japanese kanji and Korean read from bytes into U+FFFD.

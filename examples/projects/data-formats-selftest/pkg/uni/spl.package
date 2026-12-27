@@ -1,7 +1,6 @@
 spl-package 1
 name uni
-version 0.1.0
-dialect spl20
+version 0.2.0
+dialect spl23
 summary Unicode code points, UTF-8 bytes and text.
-file uni.s20
-require ascii 0.1.0
+file uni.s23

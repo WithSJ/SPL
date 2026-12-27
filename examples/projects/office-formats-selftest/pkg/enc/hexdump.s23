@@ -1,0 +1,16 @@
+module hexdump
+#: Hex dumps in the layout of hexdump -C: offset, 16 bytes, |ascii|.
+import b pkg/bytes/bytes.s23
+import c pkg/cut/cut.s20
+#: dump of the bytes, ending with the total length
+export dump [i64] -> text
+#: bytes back from a dump
+export read text -> res [i64]
+hx n k = b.to_hex b.put_be n k
+cell v i = if < i len v text.concat self.hx at v i 1 " " "   "
+half v s = text.join map vec.range s + s 8 self.cell v it ""
+line r off = text.join [self.hx off 4 "  " self.half r 0 " " self.half r 8 " |" b.tag r 0 16 "|"] ""
+rows v = map vec.range 0 / + len v 15 16 self.line b.cut v * it 16 16 * it 16
+dump v = text.join vec.push self.rows v self.hx len v 4 "\n"
+hexpart l = c.before c.after l "  " "|"
+read s = b.from_hex text.join map text.split s "\n" self.hexpart it "\n"

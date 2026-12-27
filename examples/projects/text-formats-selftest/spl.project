@@ -1,6 +1,6 @@
 spl-project 1
-dialect spl20
-entry src/main.s20
+dialect spl23
+entry src/main.s23
 output build/text-formats-selftest.exe
 test xml
 input fixtures/in.xml
