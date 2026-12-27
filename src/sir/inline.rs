@@ -73,7 +73,9 @@ fn rename_reads(inst: &mut Inst, rename: &HashMap<Var, Var>, deep: bool) {
     let sub_block = |b: &mut Block, rename: &HashMap<Var, Var>| if deep { sub_block(b, rename) };
     let r = |v: &mut Var| if let Some(&n) = rename.get(v) { *v = n };
     match inst {
-        Inst::Int { .. } | Inst::Bool { .. } => {}
+        Inst::Int { .. } | Inst::Bool { .. } | Inst::Str { .. } => {}
+        Inst::Text { args, .. } => args.iter_mut().for_each(r),
+        Inst::Split { text: a, sep: b, .. } | Inst::Join { list: a, sep: b, .. } => { r(a); r(b); }
         Inst::Arith { a, b, .. } | Inst::Pure { a, b, .. } | Inst::Range { a, b, .. } => { r(a); r(b); }
         Inst::List { items, .. } | Inst::Call { args: items, .. } => items.iter_mut().for_each(r),
         Inst::Len { list, .. } | Inst::Sum { list, .. } => r(list),
@@ -135,6 +137,7 @@ fn set_dst(inst: &mut Inst, v: Var) {
         Inst::Int { dst, .. } | Inst::Bool { dst, .. } | Inst::Arith { dst, .. } | Inst::Pure { dst, .. }
         | Inst::List { dst, .. } | Inst::Len { dst, .. } | Inst::Sum { dst, .. } | Inst::At { dst, .. }
         | Inst::Range { dst, .. } | Inst::If { dst, .. } | Inst::Call { dst, .. } | Inst::Each { dst, .. }
-        | Inst::Fold { dst, .. } => *dst = v,
+        | Inst::Fold { dst, .. } | Inst::Str { dst, .. } | Inst::Text { dst, .. } | Inst::Split { dst, .. }
+        | Inst::Join { dst, .. } => *dst = v,
     }
 }

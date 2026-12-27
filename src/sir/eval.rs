@@ -10,16 +10,20 @@ use std::rc::Rc;
 
 /// A run-time value.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Value { I64(i64), Bool(bool), ListI64(Rc<Vec<i64>>), ListBool(Rc<Vec<bool>>) }
+pub enum Value { I64(i64), Bool(bool), ListI64(Rc<Vec<i64>>), ListBool(Rc<Vec<bool>>), Text(Rc<str>), ListText(Rc<Vec<Rc<str>>>) }
 
 impl Value {
     fn int(&self) -> i64 { match self { Value::I64(x) => *x, _ => unreachable!("verified i64") } }
     fn bool(&self) -> bool { match self { Value::Bool(x) => *x, _ => unreachable!("verified bool") } }
+    fn text(&self) -> &Rc<str> { match self { Value::Text(x) => x, _ => unreachable!("verified text") } }
     fn len(&self) -> usize {
-        match self { Value::ListI64(x) => x.len(), Value::ListBool(x) => x.len(), _ => unreachable!("verified list") }
+        match self { Value::ListI64(x) => x.len(), Value::ListBool(x) => x.len(), Value::ListText(x) => x.len(), _ => unreachable!("verified list") }
     }
     fn get(&self, i: usize) -> Value {
-        match self { Value::ListI64(x) => Value::I64(x[i]), Value::ListBool(x) => Value::Bool(x[i]), _ => unreachable!("verified list") }
+        match self {
+            Value::ListI64(x) => Value::I64(x[i]), Value::ListBool(x) => Value::Bool(x[i]), Value::ListText(x) => Value::Text(x[i].clone()),
+            _ => unreachable!("verified list"),
+        }
     }
     /// The text SPL prints for a result, the same as the other backends.
     pub fn render(&self) -> String {
@@ -28,6 +32,8 @@ impl Value {
             Value::Bool(x) => x.to_string(),
             Value::ListI64(x) => format!("{x:?}"),
             Value::ListBool(x) => format!("{x:?}"),
+            Value::Text(x) => x.to_string(),
+            Value::ListText(x) => format!("{:?}", x.iter().map(|s| &**s).collect::<Vec<&str>>()),
         }
     }
 }
@@ -37,6 +43,7 @@ fn collect(t: Ty, items: impl Iterator<Item = Value>) -> Value {
     match t {
         Ty::ListI64 => Value::ListI64(Rc::new(items.map(|v| v.int()).collect())),
         Ty::ListBool => Value::ListBool(Rc::new(items.map(|v| v.bool()).collect())),
+        Ty::ListText => Value::ListText(Rc::new(items.map(|v| v.text().clone()).collect())),
         _ => unreachable!("verified list type"),
     }
 }
@@ -165,6 +172,37 @@ impl Frame<'_, '_> {
                     Each::Map | Each::Keep => collect(self.f.vars[*dst as usize], out.into_iter()),
                     Each::All | Each::Any => Value::Bool(found),
                 }
+            }
+            Inst::Str { value, .. } => Value::Text(Rc::from(value.as_str())),
+            Inst::Text { op, args, .. } => {
+                use crate::spl5_text::TextOp as T;
+                let blank = |c: char| matches!(c, ' ' | '\t' | '\n' | '\r');
+                let a = |i: usize| self.v(args[i]);
+                match op {
+                    T::Concat => Value::Text(Rc::from(format!("{}{}", a(0).text(), a(1).text()))),
+                    T::Len => Value::I64(a(0).text().chars().count() as i64),
+                    T::Bytes => Value::I64(a(0).text().len() as i64),
+                    T::Eq => Value::Bool(a(0).text() == a(1).text()),
+                    T::Contains => Value::Bool(a(0).text().contains(&**a(1).text())),
+                    T::Starts => Value::Bool(a(0).text().starts_with(&**a(1).text())),
+                    T::Ends => Value::Bool(a(0).text().ends_with(&**a(1).text())),
+                    T::FromI64 => Value::Text(Rc::from(a(0).int().to_string())),
+                    T::FromBool => Value::Text(Rc::from(a(0).bool().to_string())),
+                    T::IsBlankAscii => Value::Bool(a(0).text().chars().all(blank)),
+                    T::TrimAscii => Value::Text(Rc::from(a(0).text().trim_matches(blank))),
+                    T::At | T::Slice | T::ParseI64 | T::ErrorInvalidText => unreachable!("verified total text operation"),
+                }
+            }
+            Inst::Split { text, sep, site, .. } => {
+                let (s, d) = (self.v(*text).text().clone(), self.v(*sep).text().clone());
+                let parts: Vec<Rc<str>> = if d.is_empty() { s.chars().map(|c| Rc::from(c.to_string())).collect() } else { s.split(&*d).map(Rc::from).collect() };
+                if parts.len() > self.m.limits.list { return trap(Trap::Limit, *site); }
+                Value::ListText(Rc::new(parts))
+            }
+            Inst::Join { list, sep, .. } => {
+                let Value::ListText(xs) = self.v(*list) else { unreachable!("verified list of text") };
+                let parts: Vec<&str> = xs.iter().map(|s| &**s).collect();
+                Value::Text(Rc::from(parts.join(&**self.v(*sep).text())))
             }
             Inst::Fold { list, seed, item, acc, body, .. } => {
                 let xs = self.v(*list).clone();

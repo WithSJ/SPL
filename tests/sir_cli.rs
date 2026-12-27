@@ -86,10 +86,57 @@ fn values_loops_and_traps(){
 #[test]
 fn unsupported_features_are_named(){
     let dir=fresh_dir("sir-unsupported");
-    write(&dir,"main = \"hi\"");
+    write(&dir,"main = res.match text.parse_i64 \"7\" it 0");
     let r=interpret(&dir,true);
     assert_eq!(r.status,Some(1));
-    assert!(r.stderr.contains("SIR does not support values of type text yet"),"{r:?}");
+    assert!(r.stderr.contains("SIR does not support opt and res yet"),"{r:?}");
+}
+
+/// Runs `main.s23` on every backend with `args`, which may name `in.txt`.
+fn agree_with(dir:&Path,source:&str,args:&[&str])->Ran{
+    write(dir,source);
+    // An `--output` file is part of the result: each run starts without it.
+    let with=|c:&mut Command|{
+        let _=fs::remove_file(dir.join("out.bin"));
+        c.current_dir(dir).args(args);
+        let mut r=run(c);
+        if let Ok(b)=fs::read(dir.join("out.bin")){r.stdout+=&format!("<out.bin {b:?}>")}
+        r
+    };
+    let mut i=Command::new(env!("CARGO_BIN_EXE_spl"));i.env("PATH","").args(["run","main.s23"]);
+    let mut si=Command::new(env!("CARGO_BIN_EXE_spl"));si.env("PATH","").args(["run","--sir","main.s23"]);
+    let (interp,sir)=(with(&mut i),with(&mut si));
+    assert_eq!(sir,interp,"interpreter and SIR differ on\n{source}");
+    let built=spl(dir,&["--dialect","spl23","compile","main.s23"]);
+    assert_eq!(built.status,Some(0),"{built:?}");
+    assert_eq!(with(&mut Command::new(dir.join("build/app.exe"))),sir,"Rust backend and SIR differ on\n{source}");
+    if native(dir).is_some(){assert_eq!(with(&mut Command::new(dir.join("build/native.exe"))),sir,"native backend and SIR differ on\n{source}");}
+    sir
+}
+
+#[test]
+fn text_arguments_and_input(){
+    let dir=fresh_dir("sir-text");
+    fs::write(dir.join("in.txt"),"a b\nc\n\nd é f\n").unwrap();
+    let cases:&[(&str,&[&str],&str)]=&[
+        ("main = \"hi\"",&[],"hi\n"),
+        ("main = text.concat \"a\" text.from_i64 -42",&[],"a-42\n"),
+        ("main = [\"x\" text.trim_ascii \"  y \\t\" text.from_bool true \"q\\\"\"]",&[],"[\"x\", \"y\", \"true\", \"q\\\"\"]\n"),
+        ("main = [text.len \"aé💡\" text.bytes \"aé💡\" if text.eq \"a\" \"a\" 1 0 if text.contains \"abc\" \"b\" 1 0 if text.starts \"abc\" \"a\" 1 0 if text.ends \"abc\" \"x\" 1 0]",&[],"[3, 7, 1, 1, 1, 0]\n"),
+        ("main args = text.join args \",\"",&["--","p","q é"],"p,q é\n"),
+        ("main args = len args",&["--bad"],""),
+        ("main args input = text.join map text.split input \"\\n\" text.from_i64 len text.split it \" \" \";\"",&["--input","in.txt"],"2;1;1;3;1\n"),
+        ("main args input = text.join keep text.split input \"\" not text.is_blank_ascii it \"+\"",&["--input","in.txt"],"a+b+c+d+é+f\n"),
+        ("main args bytes = sum bytes",&["--input","in.txt"],"996\n"),
+        ("main args bytes = map vec.range 0 4 + at bytes it 1",&["--input","in.txt","--output","out.bin"],"<out.bin [98, 33, 99, 11]>"),
+        ("main = len text.split text.join map vec.range 0 1048577 \"x\" \",\" \",\"",&[],""),
+        ("count t = len text.split t \",\"\nmain = text.split text.from_i64 count \"a,b,c\" \"\"",&[],"[\"3\"]\n"),
+    ];
+    for (source,args,stdout) in cases{
+        let _=fs::remove_file(dir.join("out.bin"));
+        let ran=agree_with(&dir,source,args);
+        assert_eq!(ran.stdout,*stdout,"{source}");
+    }
 }
 
 /// A small, fixed random generator (xorshift), so every seed gives the same program.
@@ -197,9 +244,9 @@ fn project_backends(){
         assert_eq!(run(Command::new(dir.join("build/app.exe")).current_dir(&dir)),Ran::new(0,"[14, 16, 18]\n",""));
     }
     // A program that SIR cannot express yet: the Rust backend runs, SIR says why not.
-    fs::write(dir.join("src/main.s23"),"module app\nmain = \"[14, 16, 18]\"\n").unwrap();
+    fs::write(dir.join("src/main.s23"),"module app\nmain = res.match text.parse_i64 \"7\" \"[14, 16, 18]\" \"\"\n").unwrap();
     manifest("");
     let r=spl(&dir,&["project","test","--backends"]);
-    let not_yet="not run: SIR does not support values of type text yet\n";
+    let not_yet="not run: SIR does not support opt and res yet\n";
     assert_eq!(r,Ran::new(0,&format!("backend rust:\nPASS one\n1/1 cases passed\nbackend native:\n{not_yet}SIR reference:\n{not_yet}"),""));
 }

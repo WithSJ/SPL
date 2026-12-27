@@ -12,9 +12,11 @@
 //! - variables are defined once and never change, so a proof about a list
 //!   holds for as long as the list exists.
 //!
-//! This first version covers i64, bool and flat lists of them: arithmetic,
+//! It covers i64, bool, text and flat lists of them: arithmetic,
 //! comparisons, `if`, `and`, `or`, `let`, calls (with the depth limit),
-//! `vec.range`, `len`, `sum`, `at`, `map`, `keep`, `fold`, `all` and `any`.
+//! `vec.range`, `len`, `sum`, `at`, `map`, `keep`, `fold`, `all`, `any`, the
+//! text operations that cannot fail, `text.split` and `text.join`, and a
+//! `main` that takes the command line and the input.
 //! [`lower::lower`] names the first feature it does not support yet.
 
 pub mod eval;
@@ -27,16 +29,31 @@ use std::fmt;
 
 /// The type of a SIR variable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ty { I64, Bool, ListI64, ListBool }
+pub enum Ty { I64, Bool, ListI64, ListBool, Text, ListText }
 
 impl Ty {
     /// The element type of a list type.
     pub fn item(self) -> Option<Ty> {
-        match self { Ty::ListI64 => Some(Ty::I64), Ty::ListBool => Some(Ty::Bool), _ => None }
+        match self { Ty::ListI64 => Some(Ty::I64), Ty::ListBool => Some(Ty::Bool), Ty::ListText => Some(Ty::Text), _ => None }
     }
     pub fn list_of(self) -> Option<Ty> {
-        match self { Ty::I64 => Some(Ty::ListI64), Ty::Bool => Some(Ty::ListBool), _ => None }
+        match self { Ty::I64 => Some(Ty::ListI64), Ty::Bool => Some(Ty::ListBool), Ty::Text => Some(Ty::ListText), _ => None }
     }
+}
+
+/// Text operations that cannot fail: the result type and the argument types.
+pub fn text_op(op: crate::spl5_text::TextOp) -> Option<(Ty, &'static [Ty])> {
+    use crate::spl5_text::TextOp as T;
+    Some(match op {
+        T::Concat => (Ty::Text, &[Ty::Text, Ty::Text]),
+        T::Len | T::Bytes => (Ty::I64, &[Ty::Text]),
+        T::Eq | T::Contains | T::Starts | T::Ends => (Ty::Bool, &[Ty::Text, Ty::Text]),
+        T::FromI64 => (Ty::Text, &[Ty::I64]),
+        T::FromBool => (Ty::Text, &[Ty::Bool]),
+        T::IsBlankAscii => (Ty::Bool, &[Ty::Text]),
+        T::TrimAscii => (Ty::Text, &[Ty::Text]),
+        T::At | T::Slice | T::ParseI64 | T::ErrorInvalidText => return None,
+    })
 }
 
 /// A variable of one function. Each is defined exactly once.
@@ -107,6 +124,14 @@ pub enum Inst {
     Each { dst: Var, op: Each, list: Var, item: Var, body: Block },
     /// `fold list seed body`, binding `item` and `acc` in `body`.
     Fold { dst: Var, list: Var, seed: Var, item: Var, acc: Var, body: Block },
+    /// A text literal.
+    Str { dst: Var, value: String },
+    /// A text operation that cannot fail (see [`text_op`]).
+    Text { dst: Var, op: crate::spl5_text::TextOp, args: Vec<Var> },
+    /// `text.split text sep`; traps `limit` with more parts than the list limit.
+    Split { dst: Var, text: Var, sep: Var, site: Site },
+    /// `text.join list sep`.
+    Join { dst: Var, list: Var, sep: Var },
 }
 
 impl Inst {
@@ -115,7 +140,8 @@ impl Inst {
             Inst::Int { dst, .. } | Inst::Bool { dst, .. } | Inst::Arith { dst, .. } | Inst::Pure { dst, .. }
             | Inst::List { dst, .. } | Inst::Len { dst, .. } | Inst::Sum { dst, .. } | Inst::At { dst, .. }
             | Inst::Range { dst, .. } | Inst::If { dst, .. } | Inst::Call { dst, .. } | Inst::Each { dst, .. }
-            | Inst::Fold { dst, .. } => *dst,
+            | Inst::Fold { dst, .. } | Inst::Str { dst, .. } | Inst::Text { dst, .. } | Inst::Split { dst, .. }
+            | Inst::Join { dst, .. } => *dst,
         }
     }
 }
@@ -124,7 +150,10 @@ impl Inst {
     /// The variables this instruction reads directly (not those inside its blocks).
     pub fn reads(&self) -> Vec<Var> {
         match self {
-            Inst::Int { .. } | Inst::Bool { .. } => vec![],
+            Inst::Int { .. } | Inst::Bool { .. } | Inst::Str { .. } => vec![],
+            Inst::Text { args, .. } => args.clone(),
+            Inst::Split { text, sep, .. } => vec![*text, *sep],
+            Inst::Join { list, sep, .. } => vec![*list, *sep],
             Inst::Arith { a, b, .. } | Inst::Range { a, b, .. } => vec![*a, *b],
             Inst::Pure { op: Pure::Not, a, .. } => vec![*a],
             Inst::Pure { a, b, .. } => vec![*a, *b],
@@ -206,10 +235,17 @@ pub fn build(module: &crate::spl1d_check::CheckedModule) -> Result<Module, Strin
 /// output, `--output` handling, trap messages and exit status as `spl run`.
 pub(crate) fn run_main(sir: &Module, files: &[(usize, String)], limits: eval::Limits, args: impl Iterator<Item = std::ffi::OsString>) {
     use crate::interp::host;
+    use std::rc::Rc;
     let main = sir.main().expect("verified main");
-    let raw = sir.funcs[main].ret == Ty::ListI64;
-    let input = host::spl_host_input_args(0, raw, false, args);
-    match eval::Machine::new(sir, limits).call(main, Vec::new()) {
+    let f = &sir.funcs[main];
+    let raw = f.ret == Ty::ListI64;
+    let bytes = f.params.get(1).is_some_and(|&p| f.vars[p as usize] == Ty::ListI64);
+    let input = host::spl_host_input_args(f.params.len(), f.ret == Ty::Text || raw, bytes, args);
+    let mut slots = Vec::new();
+    if !f.params.is_empty() { slots.push(eval::Value::ListText(Rc::new(input.args.into_iter().map(Rc::from).collect()))); }
+    if let Some(s) = input.input { slots.push(eval::Value::Text(Rc::from(s))); }
+    if let Some(b) = input.bytes { slots.push(eval::Value::ListI64(Rc::new(b))); }
+    match eval::Machine::new(sir, limits).call(main, slots) {
         Ok(eval::Value::ListI64(xs)) if raw && input.output.is_some() => host::spl_host_finish_bytes(&xs, input.output.unwrap()),
         Ok(v) => host::spl_host_finish(v.render(), input.output),
         Err(eval::Trapped { trap, site }) => {

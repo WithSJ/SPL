@@ -13,8 +13,11 @@ pub fn verify(module: &Module) -> Result<(), String> {
     for f in &module.funcs {
         Verifier::new(module, f).func().map_err(|e| format!("{}: {e}", f.name))?;
     }
-    if let Some(m) = module.main() && !module.funcs[m].params.is_empty() {
-        return Err("main: SIR runs only a main without parameters yet".into());
+    if let Some(m) = module.main() {
+        let f = &module.funcs[m];
+        let ty = |i: usize| f.vars[f.params[i] as usize];
+        let ok = match f.params.len() { 0 => true, 1 => ty(0) == Ty::ListText, 2 => ty(0) == Ty::ListText && matches!(ty(1), Ty::Text | Ty::ListI64), _ => false };
+        if !ok { return Err("main: takes no parameters, or the arguments [text] and the input text or [i64]".into()); }
     }
     Ok(())
 }
@@ -151,6 +154,15 @@ impl<'a> Verifier<'a> {
                     }
                 }
             }
+            Inst::Str { .. } => Ty::Text,
+            Inst::Text { op, args, .. } => {
+                let (out, want) = text_op(*op).ok_or_else(|| format!("v{dst}: {op:?} is not a total text operation"))?;
+                if args.len() != want.len() { return Err(format!("v{dst}: {op:?} takes {} arguments", want.len())); }
+                for (&a, &t) in args.iter().zip(want) { self.read(a, Some(t))?; }
+                out
+            }
+            Inst::Split { text, sep, .. } => { self.read(*text, Some(Ty::Text))?; self.read(*sep, Some(Ty::Text))?; Ty::ListText }
+            Inst::Join { list, sep, .. } => { self.read(*list, Some(Ty::ListText))?; self.read(*sep, Some(Ty::Text))?; Ty::Text }
             Inst::Fold { list, seed, item, acc, body, .. } => {
                 let it = self.list(*list)?;
                 let t = self.read(*seed, None)?;

@@ -18,6 +18,8 @@ fn ty(t: &Type) -> Result<Ty, Unsupported> {
         Type::Bool => Ty::Bool,
         Type::Seq(Scalar::I64) => Ty::ListI64,
         Type::Seq(Scalar::Bool) => Ty::ListBool,
+        Type::Text => Ty::Text,
+        Type::OwnedSeq(t) if **t == Type::Text => Ty::ListText,
         other => return Err(Unsupported(format!("values of type {}", other.spelling()))),
     })
 }
@@ -142,7 +144,31 @@ impl Lower {
                     other => return Err(Unsupported(format!("`{}` as a loop", other.spelling()))),
                 }
             }
-            K::Text(_) | K::TextApply { .. } => return Err(Unsupported("text".into())),
+            K::Text(value) => { let dst = self.fresh(Ty::Text); out.push(Inst::Str { dst, value: value.clone() }); dst }
+            K::TextApply { op, args } => {
+                if text_op(*op).is_none() {
+                    let name = crate::spl5_text::builtins_v14().into_iter().find(|(_, o)| o == op).map_or("this text operation", |(n, _)| n);
+                    return Err(Unsupported(format!("`{name}`")));
+                }
+                let args = args.iter().map(|x| self.expr(x, out)).collect::<Result<Vec<_>, _>>()?;
+                let dst = self.fresh(t);
+                out.push(Inst::Text { dst, op: *op, args });
+                dst
+            }
+            K::VecApply { op: crate::spl6_vec::VecOp::Split, args } => {
+                let text = self.expr(&args[0], out)?;
+                let sep = self.expr(&args[1], out)?;
+                let dst = self.fresh(Ty::ListText);
+                out.push(Inst::Split { dst, text, sep, site: site(e) });
+                dst
+            }
+            K::VecApply { op: crate::spl6_vec::VecOp::Join, args } => {
+                let list = self.expr(&args[0], out)?;
+                let sep = self.expr(&args[1], out)?;
+                let dst = self.fresh(Ty::Text);
+                out.push(Inst::Join { dst, list, sep });
+                dst
+            }
             K::Float(_) | K::FloatApply { .. } => return Err(Unsupported("f64".into())),
             K::Tuple(_) => return Err(Unsupported("tuples".into())),
             K::RecordApply { .. } => return Err(Unsupported("records".into())),

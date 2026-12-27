@@ -40,18 +40,26 @@ pub fn generate(module: &Module, files: &[(usize, String)], s: Settings) -> Code
         max_frame = max_frame.max(g.func(i, f));
     }
     let main = module.main().expect("verified main");
-    let kind = match module.funcs[main].ret { Ty::I64 => 0, Ty::Bool => 1, Ty::ListI64 => 2, Ty::ListBool => 3 };
+    let kind = match module.funcs[main].ret { Ty::I64 => 0, Ty::Bool => 1, Ty::ListI64 => 2, Ty::ListBool => 3, Ty::Text => 4, Ty::ListText => 5 };
+    let mf = &module.funcs[main];
+    let input = match mf.params.get(1).map(|&p| mf.vars[p as usize]) { None => 0, Some(Ty::Text) => 1, Some(_) => 2 };
     let recursive = module.funcs.iter().any(|f| f.recursive);
     let stack = BASE_STACK + if recursive { s.depth as i64 * (max_frame + 256) } else { 0 };
     let mut exports = Vec::new();
-    // spl_entry: align the stack for the internal convention and call main.
+    // spl_entry(args, input): C arguments become main's stack arguments.
     exports.push(("spl_entry", g.a.pos() as u32));
+    let (c0, c1) = if s.windows { (RCX, RDX) } else { (x64::RDI, x64::RSI) };
     g.a.push_rbp();
     g.a.mov(RBP, RSP);
+    g.a.sub_i(RSP, 16);
+    g.a.store(at(RSP, 0), c0);
+    g.a.store(at(RSP, 8), c1);
     g.a.call(g.funcs[main]);
+    g.a.mov(RSP, RBP);
     g.a.pop_rbp();
     g.a.ret();
-    for (name, v) in [("spl_kind", kind), ("spl_stack_bytes", stack), ("spl_data_limit", s.data as i64)] {
+    for (name, v) in [("spl_kind", kind), ("spl_stack_bytes", stack), ("spl_data_limit", s.data as i64),
+        ("spl_arity", mf.params.len() as i64), ("spl_input", input)] {
         exports.push((name, g.a.pos() as u32));
         g.a.imm(RAX, v);
         g.a.ret();
@@ -148,6 +156,25 @@ impl Gen<'_> {
             self.a.call_extern("spl_rt_trap");
         }
     }
+    /// rax = a runtime function's result; arguments by the platform's C convention.
+    fn call_rt(&mut self, name: &'static str, args: &[Arg]) {
+        let regs: [u8; 3] = if self.s.windows { [RCX, RDX, R8] } else { [x64::RDI, x64::RSI, RDX] };
+        for (a, &r) in args.iter().zip(&regs) {
+            match *a { Arg::Imm(v) => self.a.imm(r, v), Arg::Slot(v) => { let m = self.slot(v); self.a.load(r, m); } }
+        }
+        self.a.sub_i(RSP, 32);
+        self.a.call_extern(name);
+        self.a.add_i(RSP, 32);
+    }
+    /// A text literal in the read-only data: its length, then its bytes.
+    fn text_literal(&mut self, value: &str) -> u32 {
+        while self.rodata.len() % 8 != 0 { self.rodata.push(0); }
+        let off = self.rodata.len() as u32;
+        self.rodata.extend_from_slice(&(value.len() as i64).to_le_bytes());
+        self.rodata.extend_from_slice(value.as_bytes());
+        off
+    }
+
     /// rax = a new list block with room for `len` (in rax) items; uses the C convention.
     fn new_list(&mut self) {
         let arg = if self.s.windows { RCX } else { x64::RDI };
@@ -532,6 +559,28 @@ impl Gen<'_> {
                     self.a.store(at(RCX, 0), RAX);
                 }
             }
+            Inst::Str { value, .. } => {
+                let off = self.text_literal(value);
+                self.a.lea_rip(RAX, Target::Rodata(off));
+                self.a.store(dst, RAX);
+            }
+            Inst::Text { op, args, .. } => {
+                let mut call = vec![Arg::Imm(text_code(*op))];
+                call.extend(args.iter().map(|&v| Arg::Slot(v)));
+                self.call_rt("spl_rt_text", &call);
+                self.a.store(dst, RAX);
+            }
+            Inst::Split { text, sep, site, .. } => {
+                let limit = self.trap(Trap::Limit, *site);
+                self.call_rt("spl_rt_split", &[Arg::Slot(*text), Arg::Slot(*sep), Arg::Imm(self.s.list as i64)]);
+                self.a.test(RAX, RAX);
+                self.a.jcc(Cond::E, limit);
+                self.a.store(dst, RAX);
+            }
+            Inst::Join { list, sep, .. } => {
+                self.call_rt("spl_rt_join", &[Arg::Slot(*list), Arg::Slot(*sep)]);
+                self.a.store(dst, RAX);
+            }
             Inst::Fold { list, seed, item: it, acc, body, .. } => {
                 let i = self.hidden_slot();
                 let sa = self.slot(*acc);
@@ -667,4 +716,18 @@ fn bare_constants(body: &Block, consts: &HashMap<Var, i64>) -> std::collections:
     crate::sir::read_counts(body, &mut all);
     operand_reads(body, &mut ops);
     consts.keys().copied().filter(|v| all.get(v) == ops.get(v)).collect()
+}
+
+/// An argument of a runtime call.
+#[derive(Clone, Copy)]
+enum Arg { Imm(i64), Slot(Var) }
+
+/// The runtime's number for each total text operation (see `spl_rt_text`).
+fn text_code(op: crate::spl5_text::TextOp) -> i64 {
+    use crate::spl5_text::TextOp as T;
+    match op {
+        T::Concat => 0, T::Len => 1, T::Bytes => 2, T::Eq => 3, T::Contains => 4, T::Starts => 5, T::Ends => 6,
+        T::FromI64 => 7, T::FromBool => 8, T::IsBlankAscii => 9, T::TrimAscii => 10,
+        T::At | T::Slice | T::ParseI64 | T::ErrorInvalidText => unreachable!("verified total text operation"),
+    }
 }
