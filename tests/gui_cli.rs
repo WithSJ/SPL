@@ -61,8 +61,19 @@ fn replay(dir: &Path, events: &str, args: &[&str]) -> Ran {
     let mut run = Command::new(env!("CARGO_BIN_EXE_spl"));
     run.env_remove("SPL_GUI").env("PATH", "").current_dir(dir).args(["run", "app.s23"]).args(&args);
     assert_eq!(common::run(&mut run), ran, "interpreted replay of {events:?}");
-    if has_window() { assert_eq!(app(dir, true, &args), ran, "window replay of {events:?}"); }
+    if has_window() {
+        let shown = app(dir, true, &args);
+        if !no_graphics(&shown) { assert_eq!(shown, ran, "window replay of {events:?}"); }
+    }
     ran
+}
+
+/// Windows machines without a graphics driver, such as those of GitHub, have
+/// OpenGL 1.1 only, and a canvas has to say so. Linux draws without a card.
+fn no_graphics(shown: &Ran) -> bool {
+    let without = cfg!(windows) && shown.status == Some(3) && shown.stderr.starts_with("gui: a canvas needs a graphics driver with OpenGL 3.3: ");
+    if without { println!("canvases were not drawn: {}", shown.stderr); }
+    without
 }
 
 const ALL: &str = r##"module app
@@ -236,6 +247,7 @@ fn canvases_draw_and_report() {
     assert_eq!(app(&dir, false, &["--input", "events.txt"]).status, Some(0));
     if has_window() {
         let ran = app(&dir, true, &["--input", "events.txt"]);
+        if no_graphics(&ran) { return; }
         assert_eq!(ran.status, Some(3));
         assert!(ran.stderr.starts_with("gui: canvas `p`: fragment shader: ") && ran.stderr.contains('1'), "{ran:?}");
     }
