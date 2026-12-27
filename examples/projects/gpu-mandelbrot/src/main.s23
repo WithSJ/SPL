@@ -1,0 +1,13 @@
+module main
+import gpu pkg/gpu/gpu.s23
+record Z x f64 y f64 k i64
+code = "// x: width, height, most steps\nfloat f(int i) {\n    vec2 c = vec2(float(i % int(x[0])) / x[0] * 3.0 - 2.0, float(i / int(x[0])) / x[1] * 2.5 - 1.25), z = vec2(0);\n    int k = 0;\n    while (k < int(x[2]) && dot(z, z) < 4.0) { z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c; k++; }\n    return float(k);\n}"
+part i n size from = -. *. /. float.from_i64 i float.from_i64 n size from
+small z = <. +. *. Z.x z Z.x z *. Z.y z Z.y z 4.0
+step cx cy z = Z.new +. -. *. Z.x z Z.x z *. Z.y z Z.y z cx +. *. 2.0 *. Z.x z Z.y z cy + Z.k z 1
+steps cx cy m = Z.k loop.while m Z.new 0.0 0.0 0 if < Z.k acc m small acc false step cx cy acc
+pixel i w h m = float.from_i64 steps part % i w w 3.0 2.0 part / i w h 2.5 1.25 m
+counts w h m = res.match gpu.calc code * w h [float.from_i64 w float.from_i64 h float.from_i64 m] it map vec.range 0 * w h pixel it w h m
+shade k m = if >= k m "#" at [" " "." ":" "-" "=" "+"] % k 6
+row xs w y m = text.join map vec.range * y w * + y 1 w shade float.int at xs it m ""
+main = let xs counts 64 24 60 text.join map vec.range 0 24 row xs 64 it 60 "\n"

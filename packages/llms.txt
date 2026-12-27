@@ -16,7 +16,7 @@ cut: Slice text without traps: missing parts give "".
 deflate: DEFLATE and zlib data: decompress anything, write stored (uncompressed) blocks.
 enc: Text encodings of data: Base64, percent encoding, URLs and query strings, hex dumps.
 fixed: Fixed-point decimals: raw i64 = value*10000 (4 places). Checked: overflow traps.
-gpu: Canvases drawn by the graphics card (OpenGL 3.3), as widgets for the views of package gui. A canvas sends events with id ID; see what.
+gpu: The graphics card, with OpenGL: calc computes lists; draw, paint and mesh are canvases for the views of package gui, which send events with id ID (see what).
 gui: Native windows (Windows, GTK 3 on Linux) for an SPL23 root module without main: init = STATE; view STATE = gui.window ...; update STATE id value = STATE per event. "" is no widget.
 image: Images: PNG, BMP, TGA, PPM/PGM/PBM pixels in and out; ICO; GIF, JPEG, WebP headers.
 ini: INI files: [section], key = value or key: value, ; and # comments.

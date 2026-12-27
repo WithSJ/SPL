@@ -1,14 +1,13 @@
 name: Release
-# Builds the Linux, Windows and source archives for a tag and publishes them
-# as a GitHub pre-release, with RELEASE_NOTES.md as the text. Runs on a pushed
-# v* tag, or from the Actions tab (Release > Run workflow) with the tag name.
+# A pushed tag or manual run on main selects one exact revision. All five
+# platforms must build/test/package successfully before any public release.
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release, for example v0.3.0'
+        description: 'Tag to release, for example v0.4.0'
         required: true
 permissions:
   contents: read
@@ -17,78 +16,195 @@ concurrency:
   cancel-in-progress: false
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
-  linux:
+  revision:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    permissions:
-      contents: write
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
     steps:
-      - name: Fetch the tagged revision (no credentials)
+      - name: Resolve and confirm exact revision from main
+        id: resolve
         shell: bash
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          export GIT_TERMINAL_PROMPT=0
-          git init
-          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
-          git checkout --detach "refs/tags/$TAG"
-      - name: Build and test
-        shell: bash
-        run: bash ci/linux-preflight.sh
-      - name: Package Linux and source archives
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 ci/package.py linux "$TAG" release-output
-          python3 ci/package.py source "$TAG" release-output
-          python3 ci/package.py sums release-output
-      - name: Publish the pre-release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
           else
-            gh release create "$TAG" release-output/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-              --title "SPL (Spell) $TAG" --notes-file RELEASE_NOTES.md
+            [[ "$GITHUB_REF" == "refs/tags/$TAG" ]]
           fi
-  windows:
-    needs: linux
-    runs-on: windows-2025
+          export GIT_TERMINAL_PROMPT=0
+          repo="https://github.com/$GITHUB_REPOSITORY.git"
+          git init
+          git -c credential.helper= fetch "$repo" refs/heads/main:refs/remotes/origin/main
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git -c credential.helper= fetch "$repo" "refs/tags/$TAG:refs/tags/$TAG"
+          fi
+          git cat-file -e "$GITHUB_SHA^{commit}"
+          sha="$(git rev-parse "$GITHUB_SHA^{commit}")"
+          git merge-base --is-ancestor "$sha" refs/remotes/origin/main
+          # A preexisting tag must point at the same exact commit, including annotated tags.
+          status=0
+          refs="$(git ls-remote --exit-code "$repo" "refs/tags/$TAG" "refs/tags/$TAG^{}")" || status=$?
+          if [[ "$status" == 0 ]]; then
+            tag_sha="$(printf '%s\n' "$refs" | awk -v tag="refs/tags/$TAG" '$2==tag {sha=$1} $2==tag"^{}" {peeled=$1} END {print (peeled ? peeled : sha)}')"
+            [[ "$tag_sha" == "$sha" ]]
+          else
+            [[ "$status" == 2 && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          fi
+          git checkout --detach "$sha"
+          grep -Eq "^# SPL $TAG([^0-9.]|$)" RELEASE_NOTES.md
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+  build:
+    needs: revision
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: Linux-x86_64, host: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04-arm, platform: Linux-arm64, host: aarch64-unknown-linux-gnu }
+          - { runner: macos-15, platform: macOS-arm64, host: aarch64-apple-darwin }
+          - { runner: macos-15-intel, platform: macOS-x86_64, host: x86_64-apple-darwin }
+          - { runner: windows-2025, platform: Windows, host: x86_64-pc-windows-gnu }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
-    permissions:
-      contents: write
+    env:
+      SHA: ${{ needs.revision.outputs.sha }}
+      PLATFORM: ${{ matrix.platform }}
+      HOST: ${{ matrix.host }}
     steps:
-      - name: Fetch the tagged revision (no credentials)
+      - name: Fetch exact revision (no credentials)
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
           export GIT_TERMINAL_PROMPT=0
           git init
           git config core.autocrlf false
-          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
-          git checkout --detach "refs/tags/$TAG"
-      - name: Build, test and package the Windows archive
+          git -c credential.helper= fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$SHA"
+          git checkout --detach FETCH_HEAD
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]]
+      - name: Check source size, native builds, tests and packages
         shell: bash
         run: |
           set -euo pipefail
-          for dir in /c/mingw64/bin /c/msys64/mingw64/bin /c/msys64/ucrt64/bin; do
-            if [[ -x "$dir/gcc.exe" ]]; then export PATH="$dir:$PATH"; break; fi
-          done
-          rustup target add x86_64-pc-windows-gnu
-          cargo test --offline --locked
-          cargo build --release --offline --locked
-          python ci/package.py windows "$TAG" release-output
-      - name: Add the Windows archive and refresh SHA256SUMS.txt
+          bash ci/check-file-sizes.sh 5242880
+          if [[ "$PLATFORM" == Windows ]]; then
+            for dir in /c/mingw64/bin /c/msys64/mingw64/bin /c/msys64/ucrt64/bin; do
+              if [[ -x "$dir/gcc.exe" ]]; then export PATH="$dir:$PATH"; break; fi
+            done
+            rustup target add "$HOST"
+            cargo test --offline --locked --no-fail-fast --target "$HOST"
+            cargo build --release --offline --locked --target "$HOST"
+            python ci/package.py windows "$TAG" release-output
+          else
+            [[ "$(rustc -vV | sed -n 's/^host: //p')" == "$HOST" ]]
+            bash ci/linux-preflight.sh
+            python3 ci/package.py unix "$TAG" release-output
+            if [[ "$PLATFORM" == Linux-x86_64 ]]; then
+              python3 ci/package.py source "$TAG" release-output
+            fi
+          fi
+      - name: Stage built archives in this Actions run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: release-output/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    # The default successful dependency condition includes every matrix job.
+    needs: [revision, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ needs.revision.outputs.sha }}
+    steps:
+      - name: Fetch exact source for verification (no credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$SHA"
+          git checkout --detach FETCH_HEAD
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]]
+      - name: Download all five artifacts from this attempt only
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*-${{ github.run_attempt }}
+          path: staged
+      - name: Verify all archives independently, then compute release checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B ci/test_verify_release.py
+          python3 -B ci/verify_release.py "$TAG" "$SHA" staged release-output
+      - name: Refuse any existing release and upload a new private draft
+        id: draft
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-output --pattern '*.zip' --pattern '*.tar.gz' --skip-existing
-          python ci/package.py sums release-output
-          gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
+          repo="https://github.com/$GITHUB_REPOSITORY.git"
+          # An existing release (even an incomplete draft) needs explicit human review.
+          # Creating a draft is itself atomic with respect to a conflicting release.
+          releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | .tag_name')"
+          if grep -Fxq "$TAG" <<<"$releases"; then
+            echo 'A release already exists; refusing to replace or edit it' >&2
+            exit 1
+          fi
+          status=0
+          refs="$(git ls-remote --exit-code "$repo" "refs/tags/$TAG" "refs/tags/$TAG^{}")" || status=$?
+          if [[ "$status" == 2 && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            # Create a new tag only after all tests and artifact checks. No update/force.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$SHA" >/dev/null
+            refs="$(git ls-remote --exit-code "$repo" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          else
+            [[ "$status" == 0 ]]
+          fi
+          tag_sha="$(printf '%s\n' "$refs" | awk -v tag="refs/tags/$TAG" '$2==tag {sha=$1} $2==tag"^{}" {peeled=$1} END {print (peeled ? peeled : sha)}')"
+          [[ "$tag_sha" == "$SHA" ]]
+          # Upload all assets into a private draft. Never use --clobber.
+          gh release create "$TAG" release-output/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "SPL (Spell) $TAG" --notes-file RELEASE_NOTES.md
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name==\"$TAG\" and .draft==true) | .id")"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          echo "id=$id" >>"$GITHUB_OUTPUT"
+      - name: Verify GitHub's own uploaded asset digests and publish only the new draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+          remote="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID")"
+          # No publish if any upload was absent, renamed, incomplete, or corrupted.
+          [[ "$(jq -r .tag_name <<<"$remote")" == "$TAG" ]]
+          [[ "$(jq -r .draft <<<"$remote")" == true ]]
+          [[ "$(jq -r .prerelease <<<"$remote")" == true ]]
+          [[ "$(jq -r '.assets | length' <<<"$remote")" == 7 ]]
+          for file in release-output/*; do
+            name="$(basename "$file")"
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            size="$(wc -c <"$file" | tr -d '[:space:]')"
+            jq -e --arg n "$name" --arg d "$digest" --argjson s "$size" \
+              '[.assets[] | select(.name==$n and .digest==$d and .size==$s and .state=="uploaded")] | length==1' \
+              <<<"$remote" >/dev/null
+          done
+          refs="$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          tag_sha="$(printf '%s\n' "$refs" | awk -v tag="refs/tags/$TAG" '$2==tag {sha=$1} $2==tag"^{}" {peeled=$1} END {print (peeled ? peeled : sha)}')"
+          [[ "$tag_sha" == "$SHA" ]]
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -F prerelease=true >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '.html_url'
