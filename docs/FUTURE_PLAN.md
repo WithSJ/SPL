@@ -1,0 +1,63 @@
+# SPL future plan
+
+Written on 2026-12-27, when new development stopped. Everything below is still
+to do, ranked by how much it would help an AI write correct, fast SPL with few
+tokens. The numbers in brackets are the problem numbers in
+[BENCHMARK_V3.md](BENCHMARK_V3.md), section 5.
+
+## Done before this plan
+
+Round 3 fixes in main: hidden copies in helpers and nested loops, with a
+`spl check` warning [1]; the output newline in SPL.md [2]; character literals,
+lists of tuples and dictionaries in records [3]; a default list limit of
+1,048,576, so a 1 MiB input needs no `limit` line [4]; clearer messages for a
+missing `fold` seed and an untyped `[]` [5]; line continuation [8]; a build
+cache for unchanged programs [9]; and `text.split` bodies on all cores [10,
+part]. The next step for these is benchmark round 4, run from scratch.
+
+## 1. Language and compiler (next)
+
+1. **Faster text scanning [6].** `text.byte t i`, `text.cut t start count`
+   (byte offsets), `text.is_digit`, `text.is_alpha` and `text.is_space` on a
+   code. They work in the compiler and in `spl run` on branch `r3/text`, but
+   still need tests, SPL.md lines, and a check that the calc program gets
+   closer to Rust (6.4x on one core in round 3).
+2. **Big `map` on all cores [10].** A `map` whose body has no loop is never
+   spread over threads, however large the list (life, 262,144 cells). Decide
+   by the list size too, not only by the shape of the body.
+3. **Memory [7].** 2.5x to 14x Rust. Let `map` and `keep` consume a list that is
+   not used again (the same last-use analysis as [1]), and keep token text as
+   slices of the input instead of owned copies.
+4. **Named constants or a small enum [3, rest].** For example
+   `enum Tok int name sym`, so loop states stop using magic numbers.
+   Tuples or dictionaries inside tuples are also still missing.
+5. **Smaller generated code [9].** 1.9 to 5 KB of SPL become 41 to 61 KB of
+   Rust; emit only the runtime parts a program uses. The first build is still
+   about 1.2 s, mostly rustc.
+6. **`text.split` parts bound by `let`.** Loops over a split read the parts in
+   place, but parts bound by `let` and read with `at` are still owned copies.
+7. **Outer `it` in an inner loop.** Today the way is to name it first
+   (`map rows let r it map r + it len r`, in SPL.md). A direct spelling would
+   save tokens.
+8. **Records with more than 8 fields.** The 8-field limit forces programs to
+   split one record into two.
+
+## 2. Libraries in SPM (general, for any program)
+
+Each library follows the SPM rule: built for AI, with short, layered docs.
+
+1. **HTTPS without curl:** requests from SPL itself, so a program does not
+   depend on a curl binary.
+2. **SQLite writes:** inserts and updates, not only reads.
+3. **Regular expressions:** a bounded, safe `regex` package.
+4. **Live progress in the GUI:** a window that shows a running job's progress
+   while it works.
+5. **Browser control:** opening pages and filling forms from a program, with
+   clear limits on what it may do.
+
+## 3. Releases and housekeeping
+
+1. **v0.4.0 release: on hold.** PR 48 (release workflow change) stays open
+   until the release is wanted.
+2. **Benchmark round 4:** rerun round 3 from scratch on current main.
+3. **Google Drive backup of the repository: later.**
