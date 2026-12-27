@@ -1,0 +1,42 @@
+name: Weekly AI eval
+# docs/EVAL_PLAN.md. Runs the tasks with a model when the owner has added the
+# ANTHROPIC_API_KEY secret and the EVAL_MODEL variable; otherwise it scores
+# the stored programs again (replay). The table goes to the job summary.
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Fetch exact revision (no credentials or external actions)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init
+          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Build spl
+        shell: bash
+        run: cargo build --release --locked --offline --target x86_64-unknown-linux-gnu --bin spl
+      - name: Run the eval
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet tiktoken || true
+          if [ -n "${ANTHROPIC_API_KEY:-}" ] && [ -n "${EVAL_MODEL:-}" ]; then
+            out=$(python3 bench/eval/run.py --model "$EVAL_MODEL" --out eval-results)
+          elif [ -d bench/eval/results/latest ]; then
+            out=$(python3 bench/eval/run.py --replay bench/eval/results/latest)
+          else
+            echo "No API key and no stored programs: nothing to score." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          python3 bench/eval/report.py "$out" >> "$GITHUB_STEP_SUMMARY"
