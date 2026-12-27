@@ -1,0 +1,43 @@
+module sha1
+#: SHA-1 (FIPS 180-4), HMAC-SHA1 (RFC 2104) and PBKDF2 (RFC 8018), for old formats that need them. Do not use SHA-1 for new signatures.
+import b pkg/bytes/bytes.s23
+record S a i64 b i64 c i64 d i64 e i64
+#: 20-byte SHA-1 of v
+export hash [i64] -> [i64]
+#: 20-byte HMAC-SHA1 of KEY and v
+export hmac [i64] [i64] -> [i64]
+#: n key bytes from PASSWORD, SALT, ROUNDS
+export pbkdf2 [i64] [i64] i64 i64 -> [i64]
+low x = bit.and x 4294967295
+rol x n = self.low bit.or bit.shl x n bit.ushr x - 32 n
+start = S.new 1732584193 4023233417 2562383102 271733878 3285377520
+grow w i = self.rol bit.xor bit.xor at w - i 3 at w - i 8 bit.xor at w - i 14 at w - i 16 1
+wide w = fold vec.range 16 80 w vec.push acc self.grow acc it
+pick i x y z = if < i 20 bit.xor z bit.and x bit.xor y z if and >= i 40 < i 60 bit.or bit.and x y bit.and z bit.or x y bit.xor x bit.xor y z
+const i = if < i 20 1518500249 if < i 40 1859775393 if < i 60 2400959708 3395469782
+turn s w i = S.new self.low + + + + self.rol S.a s 5 self.pick i S.b s S.c s S.d s S.e s self.const i w S.a s self.rol S.b s 30 S.c s S.d s
+add s t = S.new self.low + S.a s S.a t self.low + S.b s S.b t self.low + S.c s S.c t self.low + S.d s S.d t self.low + S.e s S.e t
+# one block of 16 words
+mix s w16 = let w self.wide w16 self.add s fold vec.range 0 80 s self.turn acc at w it it
+words v i = map vec.range 0 16 b.be v + i * 4 it 4
+run s v = fold vec.range 0 / len v 64 s self.mix acc self.words v * 64 it
+# total counts the bytes hashed before v too
+pad v total = vec.concat vec.concat v vec.concat [128] b.zeros % - 119 % total 64 64 b.put_be * 8 total 8
+list s = [S.a s S.b s S.c s S.d s S.e s]
+out ws = fold ws [] vec.concat acc b.put_be it 4
+end s v total = self.run s self.pad v total
+hash v = self.out self.list self.end self.start v len v
+key64 k = let q if > len k 64 self.hash k k vec.concat q b.zeros - 64 len q
+half k x = self.run self.start map self.key64 k bit.xor it x
+mac i o v = self.end o self.out self.list self.end i v + 64 len v 84
+hmac k v = self.out self.list self.mac self.half k 54 self.half k 92 v
+# HMAC of five words
+tail5 = [2147483648 0 0 0 0 0 0 0 0 0 672]
+mac5 i o ws = self.list self.mix o vec.concat self.list self.mix i vec.concat ws self.tail5 self.tail5
+xors p q = map vec.range 0 5 bit.xor at p it at q it
+pair u t = vec.concat u self.xors u t
+five v i = map vec.range 0 5 at v + i it
+again i o st = self.pair self.mac5 i o self.five st 0 self.five st 5
+part i o salt n k = let u self.list self.mac i o vec.concat salt b.put_be k 4 self.out self.five fold vec.range 1 n vec.concat u u self.again i o acc 5
+parts i o salt n count = fold vec.range 0 count [] vec.concat acc self.part i o salt n + it 1
+pbkdf2 p salt n size = b.cut self.parts self.half p 54 self.half p 92 salt n / + size 19 20 0 size

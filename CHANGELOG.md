@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Job programs: an SPL23 root module with `init`, `ask` and `reply` can read and write
+  files, run programs and send HTTP requests, each only where `--allow` on the command
+  line permits it. The functions stay pure, and `--input replies.txt` tests a program
+  without side effects. See docs/JOBS.md.
+- Export signatures accept dictionaries of lists, such as `dict [i64]`, which already
+  worked inside a module.
+- Package archive 0.3.0 reads ZIP entries with a password (`zipkey.read`): WinZip AES
+  and ZipCrypto. New package crypt 0.1.0 below it: SHA-1, HMAC, PBKDF2, AES.
+- Packages deflate, archive, markup and office 0.3.0: ZIP entries and XLSX sheets
+  over 64 KiB with `inflate_max`, `zip.read_max`, `zip.add_max`, `xlsx.cells_max` and
+  `xlsx.rows_max`, which take the largest size as an argument (at most 16 million
+  bytes, with project limits to match), and `xlsx.build` writes a one-sheet workbook.
+  `xlsx.rows` and `cells` now return `error.overflow` when the shared strings are over
+  the size; 0.2.0 returned empty cells instead.
 - Window programs: an SPL23 root module with `init`, `view` and `update` instead of
   `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
   builds the view, `--input events.txt` replays events without a window for project

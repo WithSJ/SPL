@@ -1,0 +1,26 @@
+module main
+# Office and archive data over 64 KiB. Results are sizes and CRC-32 values,
+# which Python (openpyxl, zipfile, zlib) confirms: see fixtures/make.py.
+import b pkg/bytes/bytes.s23
+import c pkg/bytes/bits.s23
+import z pkg/archive/zip.s23
+import g pkg/archive/gzip.s23
+import f pkg/deflate/deflate.s23
+import x pkg/office/xlsx.s23
+cap = 2000000
+err e = text.concat "ERR" text.from_i64 error.code e
+sum_ v = text.join [text.from_i64 len v " " text.from_i64 c.crc32 v] ""
+bytes_ q = res.match q self.sum_ it self.err it
+rows q = res.match q self.sum_ text.to_bytes text.join it "\n" self.err it
+size d n = res.match z.read_max d n self.cap len it 0
+sheet1 = "xl/worksheets/sheet1.xml"
+caps d n = text.join [self.bytes_ z.read_max d n self.size d n self.bytes_ z.read_max d n - self.size d n 1 self.bytes_ z.read d n] "\n"
+read_ d = text.join [self.rows x.rows_max d "Sheet1" self.cap self.rows x.rows d "Sheet1" self.caps d self.sheet1] "\n"
+back v = res.match x.build "A & B" v self.cap self.rows x.rows_max it "A & B" self.cap self.err it
+again d = res.match x.rows_max d "Sheet1" self.cap self.back it self.err it
+bad n v cap = self.bytes_ x.build n v cap
+errors = text.join [self.bad "a/b" ["x"] self.cap self.bad "" ["x"] self.cap self.bad "ok" [text.from_code 1] self.cap self.bad "ok" [text.join vec.repeat "x" 32768 ""] self.cap self.bad "ok" ["x"] 500] "\n"
+long n = map vec.range 0 n % it 251
+trip v = self.bytes_ f.inflate_max f.store v 0 len v
+stores = text.join map [0 1 65535 65536 131071] self.trip self.long it "\n"
+main args bytes = if text.eq at args 0 "read" self.read_ bytes if text.eq at args 0 "again" self.again bytes if text.eq at args 0 "errors" self.errors self.stores

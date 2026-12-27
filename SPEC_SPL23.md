@@ -165,7 +165,8 @@ grid w h = map vec.range 0 h map vec.range 0 w * it 10
 cell g x y = at at g y x
 ```
 
-Export signatures may name them too: `export total [[i64]] -> i64`.
+Export signatures may name them too: `export total [[i64]] -> i64`,
+`export index [text] -> dict [i64]`.
 
 ## Function arguments
 
@@ -192,6 +193,11 @@ record with a list or text field is copied when needed, never shared.
 record Img w i64 h i64 px [i64]
 bright m = Img.with_px m map Img.px m min 255 + it 10
 ```
+
+## Job programs
+
+A root module without `main` that defines `init`, `ask` and `reply` works with files,
+programs and HTTP through commands that the operator allows. See `docs/JOBS.md`.
 
 ## Limits
 

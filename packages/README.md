@@ -20,17 +20,18 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | bytes | 0.2.0 | `bytes` (integers, search, hex on `[i64]` bytes), `bits` (bit fields, CRC-32, Adler-32). |
 | config | 0.2.0 | `env properties logfmt toml yaml`. |
 | enc | 0.2.0 | `base64 url hexdump`. |
-| markup | 0.2.0 | `xml html md svg feed` (RSS, Atom, sitemap). |
+| markup | 0.3.0 | `xml html md svg feed` (RSS, Atom, sitemap). |
 | msg | 0.2.0 | `eml http ics vcf`, plus shared `head vobj`. |
 | subs | 0.1.0 | `srt vtt m3u`. |
 | out | 0.1.0 | Write only: `sql dot latex`. |
 | mesh | 0.1.0 | `obj stl`. |
-| deflate | 0.2.0 | `deflate zlib`: decompress; compress by storing. |
+| deflate | 0.3.0 | `deflate zlib`: decompress, `inflate_max` past 64 KiB; compress by storing. |
 | image | 0.2.0 | Pixels in and out: `png bmp tga pnm`; `ico`; headers of `gif jpeg webp`; colours in `pix`. |
 | audio | 0.2.0 | `wav midi`; headers and tags of `mp3 flac ogg`. |
 | video | 0.2.0 | Headers: `mp4` (MP4, MOV, M4A), `avi`. |
-| archive | 0.2.0 | `zip gzip tar`: read, write uncompressed. |
-| office | 0.2.0 | Read `docx xlsx pptx epub pdf sqlite`; write simple `pdf`. |
+| crypt | 0.1.0 | `sha1` (hash, HMAC, PBKDF2) and `aes` (block, counter mode), for reading protected files. |
+| archive | 0.3.0 | `zip gzip tar`: read, write uncompressed; `zipkey` reads ZIP entries with a password (AES, ZipCrypto); `zip.read_max` and `zip.add_max` past 64 KiB. |
+| office | 0.3.0 | Read `docx xlsx pptx epub pdf sqlite`; write simple `pdf` and one-sheet `xlsx`; `xlsx.rows_max` for sheets past 64 KiB. |
 
 The packages on SPL23 are `json 0.3.0` and the 12 at 0.2.0 from `uni` to `office`;
 their earlier versions stay for SPL20 projects, and `spm add` picks the version

@@ -1,0 +1,84 @@
+module pdf
+#: PDF: page count, document info, page text; write pages of plain text. No encryption, forms, images or scanned text.
+import b pkg/bytes/bytes.s23
+import u pkg/uni/uni.s23
+import a pkg/ascii/ascii.s20
+import x pkg/strx/strx.s20
+import c pkg/cut/cut.s20
+import r pkg/office/pdfraw.s23
+import t pkg/office/pdftext.s23
+#: number of pages
+export count [i64] -> res i64
+#: [key value ...] of Title, Author, Subject, Keywords, Creator, Producer, CreationDate, those present
+export info [i64] -> res [text]
+#: text of page n, from 0, one line per printed line; spacing is approximate
+export read [i64] i64 -> res text
+#: A4 PDF from a title and the text of each page; the result is ASCII, letters outside Windows-1252 become ?
+export build text [text] -> text
+#: split text into pages of 58 lines of at most 82 characters, broken at spaces
+export paginate text -> [text]
+is_pdf d = b.is_at d 0 [37 80 68 70]
+locked s = text.contains s "/Encrypt"
+open_ d s = if or not self.is_pdf d self.locked s res.err error.invalid_text self.some r.objects s
+some v = if == len r.pages v 0 res.err error.invalid_text res.ok v
+objs d = self.open_ d r.chars d
+count d = res.match self.objs d res.ok len r.pages it res.err it
+keys = ["Title" "Author" "Subject" "Keywords" "Creator" "Producer" "CreationDate"]
+pair v s i = if == % i 2 0 at self.keys / i 2 r.string r.deref v r.val s at self.keys / i 2
+filled p = map keep vec.range 0 len p not text.eq at p + 1 * 2 / it 2 "" at p it
+infos v n = self.filled map vec.range 0 * 2 len self.keys self.pair v r.body v n it
+info_ref s = if text.contains s "/Info" r.ref text.trim_ascii c.after_last s "/Info" -1
+info d = res.match self.objs d res.ok self.infos it self.info_ref r.chars d res.err it
+# fonts of a page as "name 5 0 R"
+fonts v n = self.entries r.deref v r.val r.deref v r.inherit v n "Resources" "Font"
+entries s = keep map text.split x.replace c.before c.after s "<<" ">>" "\n" " " "/" text.trim_ascii x.replace it "\r" " " not text.eq it ""
+fname s = c.before s " "
+fbody v s = r.body v r.ref text.trim_ascii c.after s " "
+fmap v s k = res.match r.stream v r.ref r.val self.fbody v s "ToUnicode" t.cmap it k []
+join_ a c_ = if > + len a len c_ 65536 a vec.concat a c_
+wsimple s v k = if text.eq r.val s "Widths" "" [] t.widths max 0 r.first_int r.val s "FirstChar" r.deref v r.val s "Widths" k
+wwide s v k = t.wide_widths text.trim_ascii r.deref v r.val s "W" if text.eq r.val s "DW" "" 1000 r.first_int r.val s "DW" k
+under v s = self.under_ v r.refs text.trim_ascii r.deref v r.val s "DescendantFonts"
+under_ v n = if == len n 0 "" r.body v at n 0
+wfont v s k = if >= t.kind s 2 self.wwide self.under v s v k self.wsimple s v k
+wmaps v fs = fold vec.range 0 len fs [] self.join_ acc self.wfont v self.fbody v at fs it it
+maps v fs = fold vec.range 0 len fs [] self.join_ acc self.fmap v at fs it it
+# content streams joined by a newline; -1 marks one that cannot be decoded, -2 too much data
+parts v n = self.arr v r.val r.body v n "Contents"
+arr v s = if and >= r.ref s 0 text.starts text.trim_ascii r.deref v s "[" r.refs text.trim_ascii r.deref v s r.refs s
+add_ a c_ = if > + len a len c_ 65535 [-2] vec.concat vec.concat a [10] c_
+data v n = fold self.parts v n [] self.add_ acc res.match r.stream v it it [-1]
+draw c_ v fs = if any c_ == it -2 res.err error.overflow if any c_ == it -1 res.err error.invalid_text res.ok t.show c_ map fs self.fname it map fs t.kind self.fbody v it self.maps v fs self.wmaps v fs
+page v n = self.draw self.data v n v self.fonts v n
+nth v p i = if and >= i 0 < i len p self.page v at p i res.err error.index
+read d n = res.match self.objs d self.nth it r.pages it n res.err it
+# writing: objects 1 catalog, 2 pages, 3 font, 4 info, then two for every page
+octal n = text.concat "\\" text.join map [/ n 64 % / n 8 8 % n 8] text.from_i64 it ""
+code s = opt.match vec.find vec.range 128 256 text.eq r.win it s it 63
+esc1 s = if text.contains "()\\" s text.concat "\\" s if and >= a.ord s 32 <= a.ord s 126 s if text.eq s "\t" "    " self.octal if and >= res.match text.at s 0 it -1 0 < res.match text.at s 0 it -1 128 63 self.code s
+esc s = text.join map text.split s "" self.esc1 it ""
+line s = text.join ["(" self.esc s ") Tj T*"] ""
+content s = text.join ["BT /F1 10 Tf 13 TL 51 780 Td\n" text.join map x.lines s self.line it "\n" "\nET"] ""
+stream_ s = text.join ["<< /Length " text.from_i64 text.len s " >>\nstream\n" s "\nendstream"] ""
+kid i = text.concat text.from_i64 + 5 * 2 i " 0 R"
+page_ i = text.join ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents " text.from_i64 + 6 * 2 i " 0 R >>"] ""
+list v = text.join ["<< /Type /Pages /Kids [" text.join map vec.range 0 len v self.kid it " " "] /Count " text.from_i64 len v " >>"] ""
+fixed_ q v = ["<< /Type /Catalog /Pages 2 0 R >>" self.list v "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>" text.join ["<< /Title (" self.esc q ") /Producer (SPL office/pdf) >>"] ""]
+body_ v i = if == % i 2 0 self.page_ / i 2 self.stream_ self.content at v / i 2
+obj s n = text.join [text.from_i64 n " 0 obj\n" s "\nendobj\n"] ""
+bodies q v = vec.concat self.fixed_ q v map vec.range 0 * 2 len v self.body_ v it
+objs_ v = map vec.range 0 len v self.obj at v it + it 1
+offs v = fold v [9] vec.push acc + at acc - len acc 1 text.len it
+xref o n = text.join ["xref\n0 " text.from_i64 + n 1 "\n0000000000 65535 f \n" text.join map vec.range 0 n text.concat x.pad_left text.from_i64 at o it 10 "0" " 00000 n \n" "" "trailer\n<< /Size " text.from_i64 + n 1 " /Root 1 0 R /Info 4 0 R >>\nstartxref\n" text.from_i64 at o n "\n%%EOF\n"] ""
+file v = text.join ["%PDF-1.4\n" text.join v "" self.xref self.offs v len v] ""
+build q v = self.file self.objs_ self.bodies q if == len v 0 [""] v
+# wrapping: a space becomes a line break when the next word does not fit
+fit n w = if <= + + n 1 w 82 + + n 1 w w
+cols v = fold v [-1] vec.push acc self.fit at acc - len acc 1 text.len it
+glue v o i = if == i 0 at v 0 text.concat if > + + at o i 1 text.len at v i 82 "\n" " " at v i
+wrap s = if <= text.len s 82 s self.wrap2 self.chop text.split s " "
+chop v = text.split text.join map v self.cut it " " " "
+cut w = if <= text.len w 82 w text.join map vec.range 0 / + text.len w 81 82 c.sub w * it 82 82 " "
+wrap2 v = text.join map vec.range 0 len v self.glue v self.cols v it ""
+paginate s = self.split_ text.split text.join map x.lines x.replace s "\t" "    " self.wrap it "\n" "\n"
+split_ v = map vec.range 0 / + len v 57 58 text.join res.match vec.slice v * it 58 min 58 - len v * it 58 it [] "\n"

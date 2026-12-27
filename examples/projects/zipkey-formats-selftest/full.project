@@ -1,0 +1,20 @@
+spl-project 1
+dialect spl23
+entry src/main.s23
+output build/zipkey-full.exe
+limit data 4194304
+limit list 2100000
+limit loop 2100000
+# Run by tests/zipkey_cli.rs, compiled only: 4,000 hashes a key are slow in the interpreter.
+test aes192
+input fixtures/locked.zip
+arg गुप्त 123
+arg aes192
+stdout fixtures/aes192.txt
+end
+test aes256
+input fixtures/locked.zip
+arg गुप्त 123
+arg aes256
+stdout fixtures/aes256.txt
+end

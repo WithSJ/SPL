@@ -20,6 +20,8 @@ mod value;
 mod ops;
 mod loops;
 mod window;
+mod job;
+pub(crate) use job::run_job;
 pub(crate) use window::run_window;
 use value::{List,Record,SplError,Value};
 

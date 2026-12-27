@@ -1,0 +1,76 @@
+module xlsx
+#: XLSX: sheet names and stored cell values as text; writes one sheet of text cells. Formulas show their last result; dates stay serial numbers.
+import x pkg/markup/xml.s23
+import a pkg/ascii/ascii.s20
+import c pkg/cut/cut.s20
+import r pkg/strx/strx.s20
+import u pkg/uni/uni.s23
+import z pkg/archive/zip.s23
+import p pkg/office/part.s23
+#: sheet names in order
+export sheets [i64] -> res [text]
+#: [ref value ...] of the filled cells of a sheet, e.g. ["A1" "Total" "B1" "42"]
+export cells [i64] text -> res [text]
+#: one text per filled row of a sheet, cells split by tabs, gaps kept, empty rows left out
+export rows [i64] text -> res [text]
+#: cells for sheets of up to cap bytes unpacked, at most 16 million; the project limits `list` and `loop` must be over cap + 100
+export cells_max [i64] text i64 -> res [text]
+#: rows for parts of up to cap bytes unpacked
+export rows_max [i64] text i64 -> res [text]
+#: workbook of up to cap bytes with one sheet NAME; a text per row, cells split by tabs, every cell stored as text, so 007 stays 007
+export build text [text] i64 -> res [i64]
+#: zero-based column of a reference: 0 for "A7", 27 for "AB2"
+export col text -> i64
+book = "xl/workbook.xml"
+tags s q = keep x.pieces s text.eq p.name it q
+sheets d = res.match p.load d self.book res.ok map self.tags it "sheet" p.attr it "name" res.err it
+find_ d v n = opt.match vec.find v text.eq p.attr it "name" n p.target d self.book p.attr it "r:id" res.err error.index
+path d n = res.match p.load d self.book self.find_ d self.tags it "sheet" n res.err it
+sheet d n cap = res.match self.path d n p.load_max d it cap res.err it
+# shared strings: 0 end of string, 1 and 2 around phonetic hints
+smark q s = if text.eq q "t" if p.shut s "" p.body s if text.eq q "/si" "﷐" if text.eq q "si" if p.shut s "﷐" "" if text.eq q "rPh" "﷑" if text.eq q "/rPh" "﷒" ""
+strings s = text.split p.without text.join map x.pieces s self.smark p.name it it "" "﷑" "﷒" "﷐"
+shared d cap = res.match p.load_max d "xl/sharedStrings.xml" cap res.ok self.strings it if == error.code it 3 res.ok [] res.err it
+# cells: 0 starts a cell, 1 ends its reference and its type
+cmark q s = if text.eq q "c" text.join ["﷐" p.attr s "r" "﷑" p.attr s "t" "﷑"] "" if and or text.eq q "v" text.eq q "t" not p.shut s p.body s ""
+number s = res.match text.parse_i64 s it -1
+pick v i = if and >= i 0 < i len v at v i ""
+value v t s = if text.eq t "s" self.pick v self.number s if text.eq t "b" if text.eq s "1" "TRUE" "FALSE" s
+full s = not text.ends s "﷑"
+cell v f = [at f 0 self.value v at f 1 at f 2]
+raw s = keep text.split text.join map x.pieces s self.cmark p.name it it "" "﷐" and not text.eq it "" self.full it
+good f = and == len f 3 and > self.row at f 0 0 < self.col at f 0 16384
+list v ss = if any v not self.good text.split it "﷑" res.err error.invalid_text if == len v 0 res.ok [] res.ok text.split text.join map v text.join self.cell ss text.split it "﷑" "﷗" "﷗" "﷗"
+filled s d cap = res.match self.shared d cap self.list self.raw s it res.err it
+cells_max d n cap = res.match self.sheet d n cap self.filled it d cap res.err it
+cells d n = self.cells_max d n 65535
+upper_ s = keep map text.split s "" a.ord it and >= it 65 <= it 90
+col s = if > text.len s 11 -1 - fold self.upper_ s 0 + * acc 26 - it 64 1
+row s = res.match text.parse_i64 text.join keep text.split s "" a.is_digit it "" it 0
+clean s = r.replace r.replace s "\t" " " "\n" " "
+gap v i = if or == i 0 != self.row at v * 2 i self.row at v * 2 - i 1 text.concat "﷐" r.repeat "\t" self.col at v * 2 i r.repeat "\t" - self.col at v * 2 i self.col at v * 2 - i 1
+grid v = text.join map vec.range 0 / len v 2 text.concat self.gap v it self.clean at v + 1 * 2 it ""
+rest v = res.match vec.slice v 1 - len v 1 it []
+rows_max d n cap = res.match self.cells_max d n cap res.ok self.rest text.split self.grid it "﷐" res.err it
+rows d n = self.rows_max d n 65535
+# writing
+letters i = if < i 26 a.chr + 65 i text.concat self.letters - / i 26 1 a.chr + 65 % i 26
+names n = map vec.range 0 n self.letters it
+wcell t c_ row_ = if text.eq t "" "" text.join ["<c r=\"" c_ row_ "\" t=\"inlineStr\"><is><t" if text.eq t text.trim_ascii t ">" " xml:space=\"preserve\">" x.esc t "</t></is></c>"] ""
+wrow v cs n = text.join ["<row r=\"" n "\">" text.join map vec.range 0 len v self.wcell at v it at cs it n "" "</row>"] ""
+wrows rs cs = text.join map vec.range 0 len rs self.wrow text.split at rs it "\t" cs text.from_i64 + it 1 ""
+wide rs = fold rs 1 max acc len text.split it "\t"
+control c_ = or and < c_ 32 != c_ 9 or == c_ 65534 == c_ 65535
+bad_row s = or any text.codes s self.control it any text.split s "\t" > text.len it 32767
+banned c_ = or self.control c_ text.contains "*/:?[\\]" a.chr c_
+bad_name n = or or text.eq n "" > text.len n 31 any text.codes n self.banned it
+ns = "http://schemas.openxmlformats.org/"
+kind_ = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+rel t f = x.doc text.join ["<Relationships xmlns=\"" self.ns "package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" self.ns "officeDocument/2006/relationships/" t "\" Target=\"" f "\"/></Relationships>"] ""
+types = x.doc text.join ["<Types xmlns=\"" self.ns "package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"" self.kind_ "sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"" self.kind_ "worksheet+xml\"/></Types>"] ""
+main_ns = text.join ["xmlns=\"" self.ns "spreadsheetml/2006/main\""] ""
+wbook n = x.doc text.join ["<workbook " self.main_ns " xmlns:r=\"" self.ns "officeDocument/2006/relationships\"><sheets><sheet name=\"" x.esc n "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"] ""
+wsheet rs = x.doc text.join ["<worksheet " self.main_ns "><sheetData>" self.wrows rs self.names self.wide rs "</sheetData></worksheet>"] ""
+put_ d n s cap = res.match d z.add_max it n u.enc s cap res.err it
+small n cap = self.put_ self.put_ self.put_ self.put_ res.ok [] "[Content_Types].xml" self.types cap "_rels/.rels" self.rel "officeDocument" "xl/workbook.xml" cap self.book self.wbook n cap "xl/_rels/workbook.xml.rels" self.rel "worksheet" "worksheets/sheet1.xml" cap
+build n rs cap = if or or self.bad_name n > len rs 1048576 any rs self.bad_row it res.err error.invalid_text if > self.wide rs 16384 res.err error.overflow self.put_ self.small n cap "xl/worksheets/sheet1.xml" self.wsheet rs cap

@@ -1,0 +1,6 @@
+spl-package 1
+name uni
+version 0.2.0
+dialect spl23
+summary Unicode code points, UTF-8 bytes and text.
+file uni.s23

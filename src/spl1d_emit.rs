@@ -13,6 +13,7 @@ use std::fmt::Write;
 mod consume;
 mod cursor;
 mod gui;
+mod job;
 mod parallel;
 mod stream;
 use consume::Moves;
@@ -198,6 +199,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         output.push_str(if module.recursive.is_empty(){parallel::FLAT}else{parallel::DEEP});
     }
     if let Some(functions)=window{gui::entry(&mut output,module,functions);}
+    if host&&let Some(functions)=module.job(){job::entry(&mut output,module,functions);}
     if let Some(f)=module.funcs.iter().find(|f|f.name=="main"){
         let fmt=if matches!(f.ret,Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)|Type::Record{..}|Type::Option(_)|Type::Result(_)|Type::Error|Type::Dict(_)){"{:?}"}else{"{}"};
         if host{
