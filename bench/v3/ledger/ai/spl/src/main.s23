@@ -1,0 +1,28 @@
+module main
+record Rec ok bool day i64 user text item text qty i64 val i64
+record Kv name text val i64
+record G s i64 row [i64]
+
+digit c = and >= c 48 <= c 57
+strict t = let cs text.codes t let n len cs let d len keep cs digit it if == n 0 false if == d n true and and > n 1 == at cs 0 45 == d - n 1
+num t = res.match text.parse_i64 t it -1
+inr x lo hi = and >= x lo <= x hi
+mk f = let d num at f 0 let q num at f 3 let p num at f 4 let ok and and and and and and and strict at f 0 strict at f 3 strict at f 4 inr d 1 90 inr q 1 50 inr p 1 100000 > text.bytes at f 1 0 > text.bytes at f 2 0 Rec.new ok d at f 1 at f 2 q if ok * q p 0
+rec line = let f text.split line "," if != len f 5 Rec.new false 0 "" "" 0 0 mk f
+
+users vs = fold vs dict.empty + len vs 1 let u Rec.user it let w Rec.val it dict.set acc u + w opt.match dict.get acc u it 0
+items vs = fold vs dict.empty + len vs 1 let u Rec.item it let w Rec.qty it dict.set acc u + w opt.match dict.get acc u it 0
+top d = let ks dict.keys d let xs dict.values d let kv map vec.range 0 len ks Kv.new at ks it at xs it let s vec.sort_by vec.sort_by kv Kv.name it - 0 Kv.val it map vec.range 0 min 5 len s at s it
+lines5 kv = fold kv "" text.concat acc text.fmt "{} {}\n" [Kv.name it text.of Kv.val it]
+
+cell g i j = let s % * G.s g 48271 2147483647 let row G.row g let up if > i 0 at row j 9000000000000000000 let lf if > j 0 at row - j 1 9000000000000000000 let b if and == i 0 == j 0 0 min up lf G.new s put row j + b + % s 9 1
+rowstep g n i = fold vec.range 0 n g cell acc i it
+path n r = let g fold vec.range 0 n G.new + % r 2147483646 1 vec.repeat 0 n rowstep acc n it at G.row g - n 1
+
+fnv t = fold text.to_bytes t 2166136261 % * bit.xor acc it 16777619 4294967296
+toc x = float.int float.floor +. *. x 100.0 0.5
+
+report nl vs n = let v len vs let r fold vs 0 + acc Rec.val it let ud users vs let id items vs let days fold vs vec.repeat 0 91 put acc Rec.day it + at acc Rec.day it Rec.val it let bd fold vec.range 1 91 1 if > at days it at days acc it acc let st fold vec.range 2 91 {1 1} let c if > at days it at days - it 1 + get acc 0 1 1 {c max get acc 1 c} let fv float.from_i64 max v 1 let mean /. fold vs 0.0 +. acc float.from_i64 Rec.val it fv let var /. fold vs 0.0 let e -. float.from_i64 Rec.val it mean +. acc *. e e fv let body text.concat text.concat text.concat text.concat text.fmt "lines {} valid {} invalid {}\nrevenue {}\nusers {} items {}\ntop users\n" [nl v - nl v r dict.len ud dict.len id] lines5 top ud "top items\n" lines5 top id text.fmt "best day {} {}\nstreak {}\nmean {} stddev {}\npath {}\n" [bd at days bd get st 1 toc mean toc float.sqrt var path n r] text.concat body text.fmt "checksum {}" [fnv body]
+
+argn args = if == len args 0 250 res.match text.parse_i64 at args 0 it 250
+main args input = let ls keep text.split input "\n" > text.bytes it 0 let vs keep map ls rec it Rec.ok it report len ls vs argn args

@@ -1,0 +1,81 @@
+-3
+-1
+47
+9
+error 7 divzero
+error 8 undefined
+error 9 overflow
+error 10 overflow
+-9223372036854775808
+error 12 overflow
+error 13 syntax
+error 14 syntax
+error 15 syntax
+error 16 syntax
+7
+error 20 undefined
+7
+7
+10
+8
+error 26 syntax
+error 27 divzero
+error 28 syntax
+-9223372036854775806
+error 30 overflow
+2
+-8
+4
+16
+-156
+-724
+-340266
+-6
+15
+2
+2
+-2
+9
+3
+87980
+-17370
+68
+-1
+22560
+2
+11791
+69
+90236
+8
+-1
+error 74 undefined
+error 76 divzero
+-42235
+11220
+49
+7
+11
+30
+-90538
+error 90 undefined
+90143
+136778
+-90343
+error 95 undefined
+60873
+181363
+19784
+-68
+16
+780
+16
+-875
+error 109 syntax
+16637368972
+-2
+-26277613
+0
+-7
+11
+lines 116 errors 19 vars 31
+checksum 616336118

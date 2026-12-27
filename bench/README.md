@@ -1,7 +1,8 @@
 # bench: SPL vs Python vs Rust (repeatable rounds)
 
 Papers: round 1 [docs/BENCHMARK_V1.md](../docs/BENCHMARK_V1.md), round 2
-(after the round 1 fixes) [docs/BENCHMARK_V2.md](../docs/BENCHMARK_V2.md).
+(after the round 1 fixes) [docs/BENCHMARK_V2.md](../docs/BENCHMARK_V2.md),
+round 3 (SPL vs Rust on four AI-written programs) [docs/BENCHMARK_V3.md](../docs/BENCHMARK_V3.md).
 Each round runs the same programs, the same generated input and the same
 scripts, so a later round can be compared with this one line by line.
 
@@ -47,3 +48,22 @@ check/build/run in `attempts.md` and every doc it opens in `context.md`, and to
 stop when the sample matches. Then check its program on the full generated
 input (`python3 bench/ledger/gen_input.py 24000 42`) for N = 250 and 2000, and
 fill a row of `authoring.csv`.
+
+## Round 3 and later: SPL vs Rust on four tasks
+
+`v3/{calc,graph,life}/` each hold `TASK.md`, `sample.txt`, `sample.expected`,
+`gen.py` (fixed-seed hidden input), `input.sha256` and `oracle.py` (Python,
+only to check answers); the ledger task reuses `ledger/`. The programs measured
+are the AI-written ones in `v3/TASK/ai/{spl,rust}/`, with their attempt logs.
+
+```sh
+python3 bench/run_bench_v3.py --round round4 --runs 7      # after replacing v3/*/ai with the new authors' programs
+TOKENIZER_DIR=/tmp/tok node bench/tokens_v3.mjs bench/results/round4
+python3 bench/charts_v3.py round4                         # needs results/round4/authoring.csv
+```
+
+To redo the authoring, give each fresh session only one task folder (plus, for
+SPL, `skills/spl-authoring/SKILL.md`, `SPL.md`, `SPEC_SPL23.md`, `SPM.md`), the
+same rules as round 3 (`docs/BENCHMARK_V3.md` section 1), and record attempts,
+failures, wall time and session size in `authoring.csv`. Keep each round's
+programs in git history (or copy `v3/*/ai` to `v3/*/ai_roundN`) before replacing them.

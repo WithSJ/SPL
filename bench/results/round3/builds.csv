@@ -1,0 +1,13 @@
+task,lang,step,ms
+ledger,SPL,check,5.6
+ledger,SPL,build,1188.8
+ledger,Rust,rustc -O,335.5
+calc,SPL,check,3.8
+calc,SPL,build,1152.5
+calc,Rust,rustc -O,298.7
+graph,SPL,check,3.3
+graph,SPL,build,1340.9
+graph,Rust,rustc -O,328.2
+life,SPL,check,3.2
+life,SPL,build,847.0
+life,Rust,rustc -O,238.1

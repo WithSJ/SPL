@@ -1,0 +1,9 @@
+task,lang,author,tool_calls,session_tokens,wall_s,attempts,failures,failure_kinds,docs_files_read,passes_sample,passes_hidden_input
+ledger,SPL,fresh Claude subagent,10,145381,135,7,1,wrong output (host adds a final newline),3,yes,yes
+ledger,Rust,fresh Claude subagent,4,128132,44,2,0,none,0,yes,yes
+calc,SPL,fresh Claude subagent,30,177037,537,23,6,3 check (untyped [] and list of tuples); 1 wrong output (final newline); 2 too slow (hidden dict and record copies),3,yes,yes
+calc,Rust,fresh Claude subagent,5,132032,74,5,0,none,0,yes,yes
+graph,SPL,fresh Claude subagent,28,166150,354,15,4,2 check (fold missing seed); 1 wrong output (final newline); 1 usage (expand path),3,yes,yes
+graph,Rust,fresh Claude subagent,4,124735,35,2,0,none,0,yes,yes
+life,SPL,fresh Claude subagent,19,144208,184,11,2,1 wrong output (final newline); 1 too slow first version (5.5 s),3,yes,yes
+life,Rust,fresh Claude subagent,5,125104,45,4,0,none,0,yes,yes

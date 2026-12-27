@@ -1,0 +1,16 @@
+workload,lang,median_ms,min_ms,max_ms,median_cpu_ms,maxrss_kb,correct
+ledger N=250,SPL,15.08,14.37,15.18,21.78,10320,True
+ledger N=250,SPL 1 core,19.91,18.92,20.24,18.11,7900,True
+ledger N=250,Rust,7.46,7.32,8.05,5.86,3012,True
+ledger N=2000,SPL,37.7,36.12,38.79,43.87,10320,True
+ledger N=2000,SPL 1 core,40.97,39.14,42.0,39.03,7912,True
+ledger N=2000,Rust,26.95,25.3,28.28,24.91,3012,True
+calc,SPL,74.02,73.05,77.24,122.72,42796,True
+calc,SPL 1 core,125.81,123.99,128.72,123.42,41444,True
+calc,Rust,19.83,19.51,21.38,17.88,3012,True
+graph,SPL,100.55,97.21,107.16,241.36,24748,True
+graph,SPL 1 core,221.75,216.48,222.99,219.72,21312,True
+graph,Rust,168.86,160.52,174.1,166.73,9740,True
+life 512x512x200,SPL,334.73,320.49,339.37,332.54,23248,True
+life 512x512x200,SPL 1 core,340.88,335.54,365.66,338.66,23252,True
+life 512x512x200,Rust,286.9,272.55,372.51,284.81,3152,True

@@ -1,0 +1,122 @@
+# comment line
+let x = 7
+print -7 / 2
+print -7 % 2
+print x*(3+4)-max(1,2)
+print(1+2)*3
+let y = x / 0
+print y
+print 9223372036854775807 + 1
+print 9223372036854775808
+print -9223372036854775807 - 1
+print abs(-9223372036854775807 - 1)
+let let = 3
+print min(1,2,3)
+print 1 +
+print 2 $ 3
+print 007
+let z_1 = abs(-5) % 3
+   
+print z_1 + undefinedvar
+print (((x)))
+print -(-x)
+print 10 / 3 * 3 + 10 % 3
+let x = x + 1
+print x
+print1
+let q = 1/0 + undefined_name
+let w = = 3
+print -9223372036854775807 - 1 / -1
+print (-9223372036854775807 - 1) / -1
+print 5 % -3
+print min(-4,abs(-3))*max(2 ,-2)
+# note 70
+let gi0yhz = min(2,  783)
+print gi0yhz + gi0yhz
+print -gi0yhz * 5 %  gi0yhz + gi0yhz *4 * gi0yhz  -  abs(2 + gi0yhz  - max(gi0yhz,gi0yhz) - gi0yhz)* ( - gi0yhz )
+print min(( gi0yhz )  - gi0yhz * 81 + abs(gi0yhz  +gi0yhz), max(gi0yhz,(  829 ))  + - ( gi0yhz ))
+print gi0yhz + - 726 +  gi0yhz% gi0yhz
+print gi0yhz *  gi0yhz *- 85066 - abs(gi0yhz) % abs(5)
+print  (gi0yhz * (  -2 )+  min(- gi0yhz,  max(gi0yhz,  gi0yhz  -gi0yhz)) )
+print 31 / gi0yhz
+print gi0yhz
+print  (  gi0yhz)
+
+print gi0yhz - gi0yhz- gi0yhz
+let ke= gi0yhz
+let t =  - 26207% ke
+let c0b5_ay =  t*ke
+let ke  = max(5, gi0yhz)  + gi0yhz
+print 8 -t
+print gi0yhz  * 5 - ke
+print 87980
+let o5l9m26  = c0b5_ay
+print  ( 416 - 579  )  * (-329  )+ c0b5_ay+ - 69 - 70462- gi0yhz - 465 + 3
+print 68
+let ybtf4=  173* 4  %  ke + min(gi0yhz,o5l9m26)- - ke
+print  ( t )
+print 87613  - -  gi0yhz /  -  c0b5_ay *74  + o5l9m26  - 65125- ( 2+ (  c0b5_ay))
+let m = ke
+print gi0yhz
+let h9er = max((o5l9m26 ) / (  max(ke, ybtf4) ), c0b5_ay  * - 2)* 39614  - min(t, (  ybtf4 - 139 ))
+# note 3
+print 11782+ o5l9m26 / 44  -0 - h9er + ybtf4  % - 81371  + h9er + o5l9m26
+
+print 69
+let e2 = 106 - 90342
+print abs(e2)
+print h9er% ybtf4
+let v = - ( 16  )
+let d = - - ( ( 0 ) )*  ( ( 73  ) ) * o5l9m26 - v
+print t
+let jf = c0b5_ay
+let c02= - jf/ 367*  min(o5l9m26, 92440 -  m) /  ( 42 )- ybtf4 / ke +  v/  88763 + jf
+let ybtf4 =abs(53 -  e2) + -ayb8c  + gi0yhz
+let ko6sbe_=max(45714, ke+  ( 815 -36  )) -max(25829, d) *  t  * ybtf4
+let eyljtop  =52  /max(ko6sbe_, m  - o5l9m26  - 1  % ko6sbe_)  +min(jf,  60 +  51791) -  d +  1 /  15687 % 0
+let bqpzq = o5l9m26
+let y =  19 -  6 * -  ke
+let n5s7lei = - 12735
+print ( -42296 )+ y
+print bqpzq/  m +  - c0b5_ay+ - v% 81  +  10939 + -c0b5_ay + 12- ( bqpzq ) - max(206, c02) +  (  501 ) -  48
+let n = (4 )  - max(m +  m,  111)  + e2
+print 49
+let s =  - m  - n5s7lei+  c0b5_ay - 18  %  y *  min(( 138 ) - 702 *c0b5_ay- y  +c02, ( h9er ))
+let k  = bqpzq + 9
+print ke -  t / ( 4 )
+print  (ybtf4 )
+print 30
+print(n+ y -v  * v )
+print min(eyljtop,  (-55583  ))
+print 90143
+print bqpzq +  71 * 703 +  86867
+print min(- n5s7lei, n)
+let z4lg2 =  max((-  min(85, 7)*  t *e2 -  53420%  h9er - 3 ),  ( - c0b5_ay ))
+print - qs+955 - -- 53
+print max(t % n5s7lei -  0 + 60926 - abs(52), t)
+print 94501 + 86861 - ( t )
+print  (  217 %  jf + v - k -max(gi0yhz, y)* k + 6318 +  708 % y-  ( s ) + 0 )
+let ti4_=452  +  s + 22465 +  h9er
+let ivy3 =  bqpzq  *  683+ v +e2 /m -  59 -- 48167 - n *ko6sbe_
+print k- 75
+print d
+print 780
+let jf = h9er
+print d
+let jeba = 900 * (z4lg2)
+let xk =min((  (  -49 )  ),abs(( ke ) / max(44, k))) + s+  c0b5_ay
+print c02+ -  872
+print  - 402+  n  + 52913  -42313 + (- abs(8)))
+print  ( ivy3 +  m -  689+ e2 *  max(gi0yhz  + t,  jf +  n5s7lei) ) - min(( abs(jf)  ), 89846 % t - jeba) + ( o5l9m26+ybtf4  )% k + 61657 + 632/ 143
+let c =  - min(min(7, 78370), 662) / e2 * 4 %  91682 - 214 / ivy3
+print o5l9m26
+let bp = ybtf4
+let gi0yhz =  - z4lg2- 9 *n %  - t
+let c02 = (  c0b5_ay  + bqpzq)
+print gi0yhz + 5 - 9  - 964/- 48- 193 *c0b5_ay %-  77 +38331 *d + 298 *min(- v -46,( e2  - 2  ))
+let ah =  max(e2, 29442 -( ybtf4-  7 + (  gi0yhz  ) ))
+print c* bp %  131
+let nhipgad  = 3 * bqpzq+  ko6sbe_ -ivy3 - abs(31) * 22 *ke  +min(min(9, 27482) -t+  s,  (- y )) * -  ( jeba  ) - c  +  s
+print  (- bp  + c0b5_ay  + 96182 % 8 )
+print bp
+let gi0yhz  = ( max(s, h9er)* ah * gi0yhz -  20452- 2 +h9er  )
