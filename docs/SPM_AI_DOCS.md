@@ -24,14 +24,15 @@ the next level, full detail only on request.
 
 ## Design
 
-Three levels, each one command, plain text, no markup to parse:
+Index > library > module > function, each one command, plain text, no markup to parse:
 
 | Level | Command | Shows |
 | --- | --- | --- |
-| 0 | `spm guide` | the protocol itself (5 lines) |
+| 0 | `spm guide` | the protocol itself (6 lines) |
 | 1 | `spm index` | one line per package: `name: description` |
 | 2 | `spm doc NAME` | version, import path, dependencies, then `fn params -> result: description` per export |
-| 3 | `spm doc NAME.FN` | that function's signature, description and its one-line source |
+| 2b | `spm doc NAME/MODULE` | for a library with several modules, level 2 lists the modules in one line each and this shows one module's functions |
+| 3 | `spm doc NAME.FN`, `spm doc NAME/MODULE.FN` | that function's signature, description and its one-line source |
 
 Sources carry the docs, so they cannot drift from the code:
 
@@ -72,5 +73,4 @@ sources: roughly 90% less context, and the index grows by only one line
 ## Next
 
 - `spm doc` for installed packages without a registry (read `pkg/`).
-- Group packages by area in the index once there are more than about 40.
 - Keep shrinking the core: one current spec (SPL23) instead of 20 dialects.
