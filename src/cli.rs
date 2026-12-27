@@ -83,6 +83,9 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
         crate::ai_view::enable();
         return run(rest.iter().map(OsString::from).collect());
     }
+    if let ["mem",rest @ ..] = args.as_slice() {
+        return run_mem(rest);
+    }
     if let ["--refine","project",rest @ ..] = args.as_slice() {
         return run_project_tool(rest,true);
     }
@@ -321,7 +324,7 @@ const SPL20_USAGE:&str="usage: spl --dialect spl20 check|deps|expand|compile ENT
 
 const SPL21_USAGE:&str="usage: spl --dialect spl21 check|deps|expand|compile ENTRY.s21 [-o OUT.exe|OUT.rs]\n       spl --dialect spl21 --version | --help\n";
 
-const SPL23_USAGE:&str="usage: spl [--ai-view] [--refine] --dialect spl23 check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl [--refine] --dialect spl23 map ENTRY.s23\n       spl --dialect spl23 --version | --help\n";
+const SPL23_USAGE:&str="usage: spl [--ai-view] [--refine] --dialect spl23 [--limit data|list|loop=N]... check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl [--refine] --dialect spl23 map ENTRY.s23\n       spl --dialect spl23 --version | --help\n";
 
 const SPL22_USAGE:&str="usage: spl [--refine] --dialect spl22 check|deps|expand|compile ENTRY.s22 [-o OUT.exe|OUT.rs]\n       spl --dialect spl22 --version | --help\n";
 
@@ -329,6 +332,14 @@ fn run_spl2(args: &[&str]) -> Result<String, Failure> {run_project(args,false,fa
 fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:bool,vec_enabled:bool,control_enabled:bool,optimized_enabled:bool,scoped_enabled:bool,borrowed_enabled:bool,host_enabled:bool,native_text_enabled:bool,vector_payload_enabled:bool,text_fields_enabled:bool,fused_count_enabled:bool,borrowed_calls_enabled:bool,float_enabled:bool,float_vec_enabled:bool,compact_enabled:bool,refined:bool,dict_enabled:bool,spl23:bool)->Result<String,Failure>{
     use crate::{spl1d_check, spl1d_emit, spl2_project};
     let (usage,dialect,version)=if spl23{(SPL23_USAGE,"spl23","spl23 let bindings")}else if dict_enabled{(SPL22_USAGE,"spl22","spl22 bounded ordered dictionaries")}else if compact_enabled{(SPL21_USAGE,"spl21","spl21 compact structural prototype")}else if float_vec_enabled{(SPL20_USAGE,"spl20","spl20 finite f64 vectors")}else if float_enabled{(SPL19_USAGE,"spl19","spl19 finite checked f64")}else if borrowed_calls_enabled{(SPL18_USAGE,"spl18","spl18 borrowed text calls")}else if fused_count_enabled{(SPL17_USAGE,"spl17","spl17 fused split count")}else if text_fields_enabled{(SPL16_USAGE,"spl16","spl16 text record fields")}else if vector_payload_enabled{(SPL15_USAGE,"spl15","spl15 recoverable vectors")}else if native_text_enabled{(SPL14_USAGE,"spl14","spl14 native text")}else if host_enabled{(SPL11_USAGE,"spl11","spl11 explicit host transform")}else if borrowed_enabled{(SPL10_USAGE,"spl10","spl10 borrowed iteration")}else if scoped_enabled{(SPL9_USAGE,"spl9","spl9 lexical scopes")}else if optimized_enabled{(SPL8_USAGE,"spl8","spl8 state ownership optimization")}else if control_enabled{(SPL7_USAGE,"spl7","spl7 bounded control")}else if vec_enabled{(SPL6_USAGE,"spl6","spl6 flat vectors")}else if text_enabled{(SPL5_USAGE,"spl5","spl5 UTF-8 text")}else if adt_enabled{(SPL4_USAGE,"spl4","spl4 structured errors")}else if records_enabled{(SPL3_USAGE,"spl3","spl3 records")}else{(SPL2_USAGE,"spl2","spl2 modules")};
+    // SPL23: `--limit NAME=VALUE` before the command raises a cap (src/spl23_limits.rs).
+    let mut limits=crate::spl23_limits::Limits::default();
+    let mut args=args;
+    while let ["--limit",setting,rest @ ..]=args{
+        if !spl23{return Err(Failure::Refused(format!("--limit requires --dialect spl23\n{usage}")))}
+        limits.set(setting).map_err(Failure::Refused)?;
+        args=rest;
+    }
     let (command, file, out)=match args {
         ["--help"]=>return Ok(usage.to_owned()),
         ["--version"]=>return Ok(if refined{format!("spl {} ({version}; refinement A+C+B)\n",env!("CARGO_PKG_VERSION"))}else{format!("spl {} ({version})\n",env!("CARGO_PKG_VERSION"))}),
@@ -352,6 +363,7 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     }
     let rust=if dict_enabled||refined{spl1d_emit::emit_project_moves(&checked,&project.source_map)}else if borrowed_calls_enabled{spl1d_emit::emit_project_borrowed_calls(&checked,&project.source_map)}else if fused_count_enabled{spl1d_emit::emit_project_fused_count(&checked,&project.source_map)}else if host_enabled{spl1d_emit::emit_project_host(&checked,&project.source_map)}else if borrowed_enabled{spl1d_emit::emit_project_borrowed(&checked,&project.source_map)}else if optimized_enabled{spl1d_emit::emit_project_optimized(&checked,&project.source_map)}else{spl1d_emit::emit_project(&checked,&project.source_map)};
     let rust=if crate::ai_view::enabled()&&(dict_enabled||refined){crate::ai_view::instrument(&rust,&checked,&project.display_names,&project.param_names)}else{rust};
+    let rust=limits.apply(rust);
     let extension=if command=="expand"{"rs"}else{"exe"};
     let output=|out:&str|root.output(out,extension).map_err(Failure::Refused);
     let chosen=out.map(output).transpose()?;
@@ -480,10 +492,17 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
             }
         }
     }
-    let invoke=|words:Vec<&str>|{let mut args=Vec::new();if refined{args.push(OsString::from("--refine"));}args.extend(words.into_iter().map(OsString::from));run(args)};
+    let invoke=|words:Vec<&str>|{let mut args=Vec::new();if refined{args.push(OsString::from("--refine"));}
+        // `--limit` goes right after `--dialect spl23`, before the command.
+        let mut words=words.into_iter();
+        for w in words.by_ref().take(2){args.push(OsString::from(w));}
+        for l in &manifest.limits{args.push(OsString::from("--limit"));args.push(OsString::from(l));}
+        args.extend(words.map(OsString::from));run(args)};
+    let mut data_limit=crate::spl23_limits::Limits::default();
+    for l in &manifest.limits{data_limit.set(l).map_err(Failure::Refused)?;}
     // Validate confined fixture paths and sizes before any build. Check/deps also
     // validate manifest declarations rather than merely the source entry.
-    let prepared=spl12_runner::prepare_cases(&root,&manifest.cases).map_err(Failure::Refused)?;
+    let prepared=spl12_runner::prepare_cases_limited(&root,&manifest.cases,data_limit.data as usize).map_err(Failure::Refused)?;
     let output_path=root.output(&manifest.output,"exe").map_err(Failure::Refused)?;
     drop(output_path);
     match command{
@@ -529,3 +548,40 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
 
 struct ProjectTestExe(String);
 impl Drop for ProjectTestExe {fn drop(&mut self){let _=fs::remove_file(&self.0);}}
+
+const MEM_USAGE:&str="usage: spl mem ask PROGRAM.exe --fn MODULE.NAME [--limit N] [-- PROGRAM ARGUMENTS...]\n       (PROGRAM.exe must be built with spl --ai-view)\n";
+/// `spl mem ask`: runs a program built with `--ai-view` and shows the first
+/// calls of one function with their arguments and results, then how the run
+/// ended. SPL runs are deterministic, so asking again gives the same answer.
+fn run_mem(args:&[&str])->Result<String,Failure>{
+    let (exe,rest)=match args{
+        ["--help"]=>return Ok(MEM_USAGE.into()),
+        ["ask",exe,rest @ ..]=>(*exe,rest),
+        _=>return Err(Failure::Refused(MEM_USAGE.into())),
+    };
+    let (mut watch,mut limit,mut program)=(None,5usize,Vec::new());
+    let mut i=0;
+    while i<rest.len(){
+        match rest[i]{
+            "--fn" if i+1<rest.len()=>{watch=Some(rest[i+1]);i+=2}
+            "--limit" if i+1<rest.len()=>{limit=rest[i+1].parse().ok().filter(|n|(1..=1000).contains(n)).ok_or_else(||Failure::Refused("--limit must be 1 to 1000".into()))?;i+=2}
+            "--"=>{program=rest[i+1..].to_vec();break}
+            _=>return Err(Failure::Refused(MEM_USAGE.into())),
+        }
+    }
+    let watch=watch.ok_or_else(||Failure::Refused(MEM_USAGE.into()))?;
+    let root=Root::current().map_err(Failure::Failed)?;
+    let path=root.fixture(exe).map_err(Failure::Refused)?;
+    let ran=std::process::Command::new(&path).args(&program).env("SPL_VIEW_WATCH",watch).env("SPL_VIEW_LIMIT",limit.to_string())
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).output()
+        .map_err(|e|Failure::Failed(format!("cannot run {exe}: {e}")))?;
+    let stderr=String::from_utf8_lossy(&ran.stderr);
+    let mut out=String::new();let mut found=false;
+    for line in stderr.lines(){
+        if let Some(view)=line.strip_prefix("spl-view "){out.push_str(view);out.push('\n');found=true}
+        else{out.push_str(line);out.push('\n')}
+    }
+    if !found{return Err(Failure::Rejected(format!("spl mem: {exe} printed no views; build it with spl --ai-view")))}
+    out.push_str(&match ran.status.code(){Some(c)=>format!("exit {c}\n"),None=>"exit (stopped by a signal)\n".into()});
+    Ok(out)
+}

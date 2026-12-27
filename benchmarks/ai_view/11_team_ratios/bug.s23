@@ -1,0 +1,18 @@
+module app
+record T name text won i64 lost i64 drawn i64 goals i64
+# Input file: one team per line, name won lost drawn goals.
+# Prints, per team: name, win percent of games, goals per game, and the
+# win/loss ratio in percent (a team with no losses shows its wins times 100).
+# A team that has played no games shows 0 for win percent and goals per game.
+# Example line "ajax 3 1 0 8" prints "ajax 75 2 300".
+num t = res.match text.parse_i64 t it 0
+team l = let p text.split l " " T.new at p 0 num at p 1 num at p 2 num at p 3 num at p 4
+games t = + + T.won t T.lost t T.drawn t
+ratio a b = / * a 100 b
+winpct t = ratio T.won t games t
+pergame t = / ratio T.goals t games t 100
+wl t = if == T.lost t 0 * T.won t 100 ratio T.won t T.lost t
+form t = if == T.drawn t 0 ratio T.won t T.lost t ratio T.won t T.drawn t
+line t = text.join [T.name t text.from_i64 winpct t text.from_i64 pergame t text.from_i64 wl t] " "
+lines s = keep text.split s "\n" not text.is_blank_ascii it
+main args input = text.join map lines input line team it "\n"

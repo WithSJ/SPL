@@ -1,0 +1,10 @@
+module app
+record I name text qty i64
+# Arguments: name=qty pairs, then the name to look up last. Prints its qty.
+# Example: -- apple=3 pear=5 pear prints 5
+num t = res.match text.parse_i64 t it 0
+item t = let p text.split t "=" I.new at p 0 num at p 1
+items args = map keep args text.contains it "=" item it
+find xs q = opt.match vec.find_index xs text.eq I.name it q it -1
+qty xs q = I.qty at xs find xs q
+main args = let q at args - len args 1 text.from_i64 qty items args q

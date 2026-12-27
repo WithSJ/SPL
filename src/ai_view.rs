@@ -42,17 +42,24 @@ pub const FRAME_CHARS: usize = 300;
 /// formats bounded views of exactly those calls' arguments and prints the card.
 /// The normal path stays cheap; the cost of formatting is paid once, on a trap.
 const RUNTIME: &str = r#"
-struct SplState{seq:u64,stack:Vec<u64>,want:Option<Vec<u64>>,frames:Vec<(u64,String)>}
-thread_local!{static SPL_STATE:std::cell::RefCell<SplState>=std::cell::RefCell::new(SplState{seq:0,stack:Vec::new(),want:std::env::var("SPL_VIEW_REPLAY").ok().map(|w|w.split(',').filter_map(|x|x.parse().ok()).collect()),frames:Vec::new()});}
-struct SplFrame;
+struct SplState{seq:u64,stack:Vec<u64>,want:Option<Vec<u64>>,frames:Vec<(u64,String)>,watch:Option<String>,limit:usize,seen:usize,shown:usize}
+thread_local!{static SPL_STATE:std::cell::RefCell<SplState>=std::cell::RefCell::new(SplState{seq:0,stack:Vec::new(),want:std::env::var("SPL_VIEW_REPLAY").ok().map(|w|w.split(',').filter_map(|x|x.parse().ok()).collect()),frames:Vec::new(),watch:std::env::var("SPL_VIEW_WATCH").ok(),limit:std::env::var("SPL_VIEW_LIMIT").ok().and_then(|n|n.parse().ok()).unwrap_or(5),seen:0,shown:0});}
+struct SplFrame{view:Option<(u64,String)>}
 impl Drop for SplFrame{fn drop(&mut self){SPL_STATE.with(|s|{let mut s=s.borrow_mut();let q=s.stack.pop();if q.is_some()&&s.frames.last().map(|f|f.0)==q{s.frames.pop();}})}}
-fn spl_enter<F:FnOnce()->String>(view:F)->SplFrame{SPL_STATE.with(|s|{let mut s=s.borrow_mut();s.seq+=1;let q=s.seq;s.stack.push(q);if s.want.as_ref().is_some_and(|w|w.contains(&q)){let text=view();s.frames.push((q,text));}});SplFrame}
+fn spl_enter<F:Fn()->String>(name:&str,view:F)->SplFrame{SPL_STATE.with(|s|{let mut s=s.borrow_mut();s.seq+=1;let q=s.seq;s.stack.push(q);if s.want.as_ref().is_some_and(|w|w.contains(&q)){let text=view();s.frames.push((q,text));}
+    // `spl mem ask --fn NAME`: the first calls of NAME are shown with their result.
+    if s.watch.as_deref()==Some(name){s.seen+=1;if s.shown<s.limit{s.shown+=1;let n=s.seen;return SplFrame{view:Some((n as u64,view()))}}}SplFrame{view:None}})}
+fn spl_ret<T:std::fmt::Debug>(frame:&SplFrame,value:&T){if let Some((n,v))=&frame.view{eprintln!("spl-view call {n} {v} -> {}",spl_v(value,200))}}
+struct SplEnd;
+impl Drop for SplEnd{fn drop(&mut self){spl_watch_end()}}
+fn spl_watch_end(){SPL_STATE.with(|s|{let s=s.borrow();if let Some(w)=&s.watch{eprintln!("spl-view {w}: {} calls, {} shown",s.seen,s.shown)}})}
 struct SplCap{s:String,max:usize,cut:bool}
 impl std::fmt::Write for SplCap{fn write_str(&mut self,x:&str)->std::fmt::Result{let room=self.max.saturating_sub(self.s.len());if x.len()<=room{self.s.push_str(x);return Ok(())}let mut end=room;while !x.is_char_boundary(end){end-=1}self.s.push_str(&x[..end]);self.cut=true;Err(std::fmt::Error)}}
 fn spl_v<T:std::fmt::Debug+?Sized>(v:&T,max:usize)->String{use std::fmt::Write;let mut c=SplCap{s:String::new(),max,cut:false};let _=write!(c,"{:?}",v);if c.cut{c.s.push_str("..")}c.s}
 fn spl_vs<T:std::fmt::Debug>(v:&[T])->String{let n=v.len();let e=|x:&T|spl_v(x,32);let items:Vec<String>=if n<=6{v.iter().map(e).collect()}else{let mut a:Vec<String>=v[..3].iter().map(e).collect();a.push("..".into());a.extend(v[n-2..].iter().map(e));a};if n==0{"[n=0]".into()}else{format!("[n={n}: {}]",items.join(" "))}}
 fn spl_fr(name:&str,args:&[(&str,String)])->String{let mut s=String::from(name);for (k,v) in args{s.push(' ');s.push_str(k);s.push('=');s.push_str(v);}if s.len()>SPL_FRAME_CHARS{let mut end=SPL_FRAME_CHARS;while !s.is_char_boundary(end){end-=1}s.truncate(end);s.push_str("..");}s}
 fn spl_card(){
+    spl_watch_end();
     let (stack,replay,frames)=SPL_STATE.with(|s|{let s=s.borrow();(s.stack.clone(),s.want.is_some(),s.frames.iter().map(|f|f.1.clone()).collect::<Vec<_>>())});
     if replay{
         // The replay prints the card; its first line marks where it starts.
@@ -85,11 +92,21 @@ pub fn instrument(rust: &str, module: &CheckedModule, names: &BTreeMap<String, S
             traps += 1;
             continue;
         }
+        if let Some(rest) = line.strip_prefix("fn main(){") {
+            // Reports what `spl mem ask` watched when the program ends normally.
+            out.push_str("fn main(){let _spl_end=SplEnd;");
+            out.push_str(rest);
+            continue;
+        }
         match frame_insert(line, &funcs, names, params) {
-            Some((at, frame)) => {
-                out.push_str(&line[..at]);
+            Some((open, close, frame)) => {
+                // `{BODY}` becomes `{frame; let r={BODY}; report r; r}`.
+                out.push_str(&line[..open]);
                 out.push_str(&frame);
-                out.push_str(&line[at..]);
+                out.push_str("let _spl_r={");
+                out.push_str(&line[open..close]);
+                out.push_str("};spl_ret(&_spl_frame,&_spl_r);_spl_r");
+                out.push_str(&line[close..]);
             }
             None => out.push_str(line),
         }
@@ -100,9 +117,9 @@ pub fn instrument(rust: &str, module: &CheckedModule, names: &BTreeMap<String, S
     out
 }
 
-/// For a function line, the byte offset just inside its body and the frame
-/// statement to insert there. Wrappers that only forward to `b_f_` get none.
-fn frame_insert(line: &str, funcs: &BTreeMap<&str, &CheckedFunc>, names: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>) -> Option<(usize, String)> {
+/// For a function line, the byte offsets just inside its body braces and the
+/// frame statement to insert. Wrappers that only forward to `b_f_` get none.
+fn frame_insert(line: &str, funcs: &BTreeMap<&str, &CheckedFunc>, names: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>) -> Option<(usize, usize, String)> {
     let start = ["pub fn f_", "fn b_f_", "fn c_f_"].iter().find_map(|p| line.starts_with(p).then_some(p.len()))?;
     let open = start + line[start..].find('(')?;
     let name = &line[start..open];
@@ -114,6 +131,10 @@ fn frame_insert(line: &str, funcs: &BTreeMap<&str, &CheckedFunc>, names: &BTreeM
     }
     let body = close + line[close..].find('{')? + 1;
     if line[body..].starts_with(&format!("b_f_{name}(")) {
+        return None;
+    }
+    let close_body = line.trim_end_matches(['\n', '\r']).len().checked_sub(1)?;
+    if line.as_bytes().get(close_body) != Some(&b'}') || close_body < body {
         return None;
     }
     let args = func
@@ -132,7 +153,7 @@ fn frame_insert(line: &str, funcs: &BTreeMap<&str, &CheckedFunc>, names: &BTreeM
         })
         .collect::<Option<Vec<_>>>()?;
     let shown = display_name(name, names);
-    Some((body, format!("let _spl_frame=spl_enter(||spl_fr({shown:?},&[{}]));", args.join(","))))
+    Some((body, close_body, format!("let _spl_frame=spl_enter({shown:?},||spl_fr({shown:?},&[{}]));", args.join(","))))
 }
 
 /// Source name of a checked parameter: `p1` of `m0_dot` is `b` when the

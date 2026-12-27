@@ -104,6 +104,8 @@ pub struct Manifest {
     pub dialect: String,
     pub entry: String,
     pub output: String,
+    /// SPL23 only: `limit NAME VALUE` lines as `NAME=VALUE`, in order.
+    pub limits: Vec<String>,
     pub cases: Vec<Case>,
 }
 
@@ -236,6 +238,7 @@ struct Metadata {
     /// Path and its source line, so a later `dialect` can report a mismatch.
     entry: Option<(String, usize)>,
     output: Option<String>,
+    limits: Vec<(String, usize)>,
 }
 
 impl Metadata {
@@ -246,6 +249,22 @@ impl Metadata {
         after_tests: bool,
         line: usize,
     ) -> Result<(), ManifestError> {
+        if key == "limit" {
+            if after_tests {
+                return fail(line, "'limit' must appear before all tests");
+            }
+            let mut words = rest.split_whitespace();
+            let (Some(name), Some(value), None) = (words.next(), words.next(), words.next()) else {
+                return fail(line, "'limit' expects a name and a value, e.g. limit data 67108864");
+            };
+            let setting = format!("{name}={value}");
+            crate::spl23_limits::Limits::default().set(&setting).map_err(|m| ManifestError { line, message: m })?;
+            if self.limits.iter().any(|(s, _)| s.split('=').next() == Some(name)) {
+                return fail(line, format!("duplicate 'limit {name}'"));
+            }
+            self.limits.push((setting, line));
+            return Ok(());
+        }
         let duplicate = match key {
             "dialect" => self.dialect.is_some(),
             "entry" => self.entry.is_some(),
@@ -321,11 +340,18 @@ impl Metadata {
 
     fn finish(self, cases: Vec<Case>, line: usize) -> Result<Manifest, ManifestError> {
         self.require_complete(line)?;
+        if let (Some(dialect), Some((_, limit_line))) = (self.dialect, self.limits.first()) {
+            if dialect.name != "spl23" {
+                return fail(*limit_line, "'limit' requires dialect spl23");
+            }
+        }
+        let limits = self.limits.into_iter().map(|(s, _)| s).collect();
         match (self.dialect, self.entry, self.output) {
             (Some(dialect), Some((entry, _)), Some(output)) => Ok(Manifest {
                 dialect: dialect.name.to_owned(),
                 entry,
                 output,
+                limits,
                 cases,
             }),
             _ => fail(line, "incomplete project metadata"),

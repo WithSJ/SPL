@@ -1,0 +1,8 @@
+module app
+# Arguments: numbers. Prints their population standard deviation, rounded down.
+# Example: -- 2 4 4 4 5 5 7 9 prints 2
+num t = res.match text.parse_i64 t it 0
+mean xs = /. float.from_i64 sum xs float.from_i64 len xs
+msq xs = /. float.from_i64 fold xs 0 + acc * it it float.from_i64 len xs
+sd v = float.sqrt v
+main args = let xs map args num it let m mean xs text.from_i64 float.int float.floor sd -. msq xs *. m m
