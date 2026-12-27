@@ -31,6 +31,32 @@ impl ProjectError {
     }
 }
 fn at(line: usize) -> Span { Span { line, col: 1 } }
+
+/// Writes each enum member such as `Tok.name` as its number, padded with
+/// spaces to the same width so that columns in messages stay right. Text
+/// literals and comments are left alone.
+fn enum_values(line:&str,enums:&BTreeMap<String,usize>)->String{
+    let mut out=String::with_capacity(line.len());
+    let mut rest=line;
+    while let Some(c)=rest.chars().next(){
+        if c=='#'{out.push_str(rest);break}
+        if c=='"'{
+            let mut end=1;let bytes=rest.as_bytes();
+            while end<bytes.len()&&bytes[end]!=b'"'{if bytes[end]==b'\\'{end+=1}end+=1}
+            let end=(end+1).min(rest.len());
+            out.push_str(&rest[..end]);rest=&rest[end..];continue
+        }
+        let word=rest.find(|c:char|c.is_whitespace()||matches!(c,'['|']'|'{'|'}'|'"'|'#')).unwrap_or(rest.len());
+        let word=word.max(c.len_utf8());
+        let (w,tail)=rest.split_at(word);
+        match enums.get(w){
+            Some(v)=>{let v=v.to_string();out.push_str(&v);out.extend(std::iter::repeat_n(' ',w.chars().count().saturating_sub(v.len())))}
+            None=>out.push_str(w),
+        }
+        rest=tail;
+    }
+    out
+}
 fn error(file: &str, span: Span, message: impl Into<String>) -> ProjectError {
     ProjectError { file: file.to_owned(), span, message: message.into() }
 }
@@ -89,7 +115,7 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
     }
     let mut name=None; let mut imports=Vec::new(); let mut aliases=BTreeSet::new();
     let mut exports=BTreeMap::new(); let mut raw_exports=Vec::new(); let mut records=Vec::new(); let mut public_records=BTreeSet::new(); let mut body=String::new(); let mut started=false;
-    let mut lines=0usize;
+    let mut lines=0usize;let mut enums:BTreeMap<String,usize>=BTreeMap::new();
     for (i,line) in source.lines().enumerate() {
         lines=i+1; let span=at(lines);
         let content=line.split('#').next().unwrap_or("").trim();
@@ -98,7 +124,7 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
         let pub_record=compact_enabled&&raw_first==Some("pub")&&words.clone().next()==Some("record")&&!content.contains('=');
         let inline_pub=compact_enabled&&raw_first==Some("pub")&&content.split('=').next().unwrap_or("").contains("->");
         let first=if pub_record{words.next();Some("record")}else{raw_first};
-        let header=matches!(first,Some("module"|"import"|"export")) || records_enabled && first==Some("record");
+        let header=matches!(first,Some("module"|"import"|"export")) || records_enabled && first==Some("record") || spl23 && first==Some("enum");
         if first.is_none(){body.push('\n');continue}
         if name.is_none() && first!=Some("module") { return Err(error(&shown,span,"first declaration must be `module NAME`")); }
         if header && started { return Err(error(&shown,span,if records_enabled{"module metadata declarations must precede functions"}else{"module, import and export declarations must precede functions"})); }
@@ -127,6 +153,18 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
                 if pub_record&&!public_records.insert(record_name.clone()){return Err(error(&shown,span,"duplicate record export"))}
                 records.push((RecordSchema{name:record_name,fields},span));body.push('\n');
             }
+            // SPL23: `enum Tok int name sym` makes `Tok.int` 0, `Tok.name` 1 and `Tok.sym` 2.
+            Some("enum") if spl23=>{
+                let n=words.next().filter(|n|plain_ident(n)).ok_or_else(||error(&shown,span,"expected enum NAME MEMBER..."))?;
+                let members:Vec<&str>=words.collect();
+                if members.is_empty(){return Err(error(&shown,span,"an enum needs at least one member"))}
+                if records.iter().any(|(r,_):&(RecordSchema,Span)|r.name==n)||enums.keys().any(|k:&String|k.split('.').next()==Some(n)){return Err(error(&shown,span,format!("`{n}` is already a record or enum")))}
+                for (i,m) in members.iter().enumerate(){
+                    if !plain_ident(m){return Err(error(&shown,span,format!("invalid enum member `{m}`")))}
+                    if enums.insert(format!("{n}.{m}"),i).is_some(){return Err(error(&shown,span,format!("duplicate enum member `{m}`")))}
+                }
+                body.push('\n');
+            }
             Some("export") if records_enabled=>{
                 if words.next()==Some("record") {
                     let n=words.next().filter(|n|plain_ident(n)).ok_or_else(||error(&shown,span,"expected export record NAME"))?;
@@ -144,7 +182,7 @@ fn read_source(root: &Root, path: &str, imported: bool, version: u8) -> Result<(
                 let inline=crate::spl21_compact::inline_function(line,span).map_err(|e|error(&shown,e.span,e.message))?;
                 raw_exports.push((inline.export_line,span,Some(inline.export_columns)));started=true;body.push_str(&inline.body_line);body.push('\n');
             }
-            _=>{started=true;body.push_str(line);body.push('\n');}
+            _=>{started=true;if enums.is_empty(){body.push_str(line)}else{body.push_str(&enum_values(line,&enums))}body.push('\n');}
         }
     }
     let name=name.ok_or_else(||error(&shown,at(1),"missing module declaration"))?;
