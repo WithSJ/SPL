@@ -843,7 +843,7 @@ fn check_project_impl(module:&Module,declared:&BTreeMap<String,ExportSignature>,
     c.types.allow_float_vec=allow_float_vec;
     c.types.allow_dict=allow_dict;
     if module.funcs.is_empty(){return Err(Diagnostic{span:Span{line:1,col:1},message:"empty module".into()})}
-    if module.funcs.len()>128{return Err(err(&module.funcs[128].span,"too many functions"))}
+    if module.funcs.len()>4096{return Err(err(&module.funcs[4096].span,"too many functions"))}
     for f in &module.funcs{
         let id=c.sigs.len();
         if c.record_ops.contains_key(&f.name){return Err(err(&f.span,"record operation collides with function"))}

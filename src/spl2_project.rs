@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 const MAX_MODULES: usize = 32;
 const MAX_MODULE_BYTES: usize = 128 * 1024;
 const MAX_PROJECT_BYTES: usize = 1024 * 1024;
-const MAX_FUNCS: usize = 128;
+/// Functions in a linked project: 32 modules of at most 128 (the parser's per-module limit).
+const MAX_FUNCS: usize = MAX_MODULES * 128;
 
 #[derive(Debug)]
 pub struct ProjectError { pub file: String, pub span: Span, pub message: String }
