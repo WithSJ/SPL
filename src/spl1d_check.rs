@@ -204,7 +204,8 @@ impl Types {
             Type::Seq(s)=>self.add(Shape::Seq(scalar(*s))),
             Type::OwnedSeq(x)=>{
                 let float_vec=self.allow_float_vec&&matches!(x.as_ref(),Type::F64);
-                if !self.allow_owned_seq||!(float_vec||matches!(x.as_ref(),Type::Text|Type::Record{..})){return Err(err(at,"text/record sequence requires SPL6 and flat element type"))}
+                let nested=self.allow_nested&&matches!(x.as_ref(),Type::Seq(_)|Type::OwnedSeq(_));
+                if !self.allow_owned_seq||!(float_vec||nested||matches!(x.as_ref(),Type::Text|Type::Record{..})){return Err(err(at,"text/record sequence requires SPL6 and flat element type"))}
                 let elem=self.declared_type(x,at)?;self.add(Shape::Seq(elem))
             }
             Type::Tuple(fields)=>{
