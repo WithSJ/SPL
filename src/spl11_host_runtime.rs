@@ -337,7 +337,7 @@ fn spl_host_read_bytes(reader: impl std::io::Read) -> Result<Vec<u8>, SplHostErr
     std::io::Read::read_to_end(&mut limited, &mut bytes)
         .map_err(|e| spl_host_io("cannot read input", e))?;
     if bytes.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure("input is too large (limit 1048576 bytes)"));
+        return Err(spl_host_failure(format!("input is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
     }
     Ok(bytes)
 }
@@ -374,7 +374,7 @@ fn spl_host_deliver(value: &str, output: Option<&std::path::Path>) -> Result<(),
 
 fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), SplHostError> {
     if value.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure("output is too large (limit 1048576 bytes)"));
+        return Err(spl_host_failure(format!("output is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
     }
     let text = output.to_str().ok_or_else(|| spl_host_invalid("path is not valid Unicode"))?;
     let path = spl_host_output_target(&spl_host_path_parts(text)?)?;
@@ -390,7 +390,7 @@ fn spl_host_deliver_bytes(value: &[u8], output: &std::path::Path) -> Result<(), 
 
 fn spl_host_check_output_size(value: &str) -> Result<(), SplHostError> {
     if value.len() > SPL_HOST_MAX_DATA_BYTES {
-        return Err(spl_host_failure("output is too large (limit 1048576 bytes)"));
+        return Err(spl_host_failure(format!("output is too large (limit {SPL_HOST_MAX_DATA_BYTES} bytes)")));
     }
     Ok(())
 }

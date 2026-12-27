@@ -33,7 +33,9 @@ pub struct PreparedCase {
 /// Validate every path, input and byte expectation before any build or run.
 /// Only expected bytes are retained, bounded across the entire manifest. The
 /// host also independently revalidates and caps any input when executing.
-pub fn prepare_cases(root:&Root,cases:&[Case])->Result<Vec<PreparedCase>,String>{
+pub fn prepare_cases(root:&Root,cases:&[Case])->Result<Vec<PreparedCase>,String>{prepare_cases_limited(root,cases,INPUT_LIMIT)}
+/// Like [`prepare_cases`], with the project's data limit (SPL23 `limit data`).
+pub fn prepare_cases_limited(root:&Root,cases:&[Case],data:usize)->Result<Vec<PreparedCase>,String>{
     if cases.len()>CASE_LIMIT{return Err("too many test cases (limit 32)".into())}
     let mut prepared=Vec::with_capacity(cases.len());
     let mut expected_total=0usize;
@@ -43,15 +45,15 @@ pub fn prepare_cases(root:&Root,cases:&[Case])->Result<Vec<PreparedCase>,String>
         if let Some(input)=&c.input{
             // Any bytes: SPL23 `main args bytes` reads raw input. Text programs
             // still reject invalid UTF-8 in the host when the case runs.
-            fixture_bytes(root,input,INPUT_LIMIT,"input").map_err(error)?;
+            fixture_bytes(root,input,data,"input").map_err(error)?;
         }
-        let stdout=fixture_bytes(root,&c.stdout,STDOUT_LIMIT,"stdout").map_err(error)?;
+        let stdout=fixture_bytes(root,&c.stdout,data+1,"stdout").map_err(error)?;
         let stderr=match &c.stderr{
-            Some(path)=>fixture_bytes(root,path,STDERR_LIMIT,"stderr").map_err(error)?,
+            Some(path)=>fixture_bytes(root,path,STDERR_LIMIT.max(data),"stderr").map_err(error)?,
             None=>Vec::new(),
         };
         expected_total=expected_total.checked_add(stdout.len()).and_then(|n|n.checked_add(stderr.len()))
-            .filter(|n|*n<=EXPECTED_TOTAL_LIMIT)
+            .filter(|n|*n<=EXPECTED_TOTAL_LIMIT.max(16*data))
             .ok_or_else(||error("aggregate expected output exceeds 16 MiB".into()))?;
         prepared.push(PreparedCase{name:c.name.clone(),input:c.input.clone(),args:c.args.clone(),stdout,stderr,exit:c.exit});
     }
@@ -167,7 +169,7 @@ fn run_case(c:&PreparedCase,executable:&Path,cwd:&Path)->Result<Vec<String>,Stri
     command.current_dir(cwd);
     if let Some(input)=&c.input{command.arg("--input").arg(input);}
     command.arg("--").args(&c.args);
-    let captured=run_command(command,TEST_TIMEOUT,STDOUT_LIMIT,STDERR_LIMIT)?;
+    let captured=run_command(command,TEST_TIMEOUT,STDOUT_LIMIT.max(c.stdout.len()+1),STDERR_LIMIT.max(c.stderr.len()+1))?;
     let mut diffs=Vec::new();
     if captured.status.code()!=Some(i32::from(c.exit)){
         let actual=captured.status.code().map(|n|n.to_string()).unwrap_or_else(||"no exit code".into());
