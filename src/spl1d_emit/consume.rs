@@ -55,14 +55,14 @@ fn rest(update:&CheckedExpr)->&[CheckedExpr]{&operands(update)[1..]}
 fn pieces<'a>(n:&'a CheckedExpr,out:&mut Vec<&'a CheckedExpr>){
     if let CheckedKind::TextApply{op:TextOp::Concat,args}=&n.kind{pieces(&args[0],out);pieces(&args[1],out)}else{out.push(n)}
 }
-/// Is `n` the field `field` of the record local `acc`?
-fn is_field(n:&CheckedExpr,acc:LocalId,field:usize)->bool{
-    matches!(&n.kind,CheckedKind::RecordApply{op:RecordOp::Get{field:f,..},args} if *f==field&&is_local(&args[0],acc))
+/// Is `n` the field `field` of the local `acc`, a record of type `record`?
+fn is_field(n:&CheckedExpr,acc:LocalId,field:usize,record:&Type)->bool{
+    matches!(&n.kind,CheckedKind::RecordApply{op:RecordOp::Get{field:f,..},args} if *f==field&&is_local(&args[0],acc)&&args[0].ty==*record)
 }
 /// The texts appended when `value` is `text.concat FIELD ...` of the accumulator's own field.
-fn appended(value:&CheckedExpr,acc:LocalId,field:usize)->Option<Vec<&CheckedExpr>>{
+fn appended<'a>(value:&'a CheckedExpr,acc:LocalId,field:usize,record:&Type)->Option<Vec<&'a CheckedExpr>>{
     let mut all=Vec::new();pieces(value,&mut all);
-    (all.len()>1&&is_field(all[0],acc,field)).then(||all.split_off(1))
+    (all.len()>1&&is_field(all[0],acc,field,record)).then(||all.split_off(1))
 }
 
 impl Emit<'_>{
@@ -76,8 +76,8 @@ impl Emit<'_>{
             Apply{op:Op::If,args}|AdtMatch{args,..}=>self.consumes(&args[1],acc)||self.consumes(&args[2],acc),
             Let{args,..}=>self.consumes(&args[1],acc),
             Call{func,args}=>self.consumed_argument(*func,args,acc).is_some(),
-            RecordApply{op:RecordOp::New{..},args}=>n.ty!=Type::Text&&args.iter().enumerate().any(|(i,x)|
-                x.ty==Type::Text&&(is_field(x,acc,i)||appended(x,acc,i).is_some())),
+            RecordApply{op:RecordOp::New{..},args}=>args.iter().enumerate().any(|(i,x)|
+                x.ty==Type::Text&&(is_field(x,acc,i,&n.ty)||appended(x,acc,i,&n.ty).is_some())),
             _ if receiver(n).is_some()=>{
                 let (root,updates)=chain(n);
                 let later=|from:usize|updates[from..].iter().any(|u|rest(u).iter().any(|x|reads(x,acc)));
@@ -115,7 +115,7 @@ impl Emit<'_>{
             Let{local:id,args}=>format!("{{let {}={};{}}}",local(*id),self.expr(&args[0],false),self.consumed(&args[1],acc)),
             AdtMatch{op,item,error,args}=>self.matched(*op,*item,*error,args,Some(acc)),
             Call{func,args}=>self.consuming_call(*func,args,acc),
-            RecordApply{op:RecordOp::New{..},args}=>self.record_state(&local(acc),args.iter().enumerate().filter(|(i,x)|!is_field(x,acc,*i)).collect(),Some(acc)),
+            RecordApply{op:RecordOp::New{..},args}=>self.record_state(&n.ty,&local(acc),args.iter().enumerate().filter(|(i,x)|!is_field(x,acc,*i,&n.ty)).collect(),Some(acc)),
             _=>{
                 let (root,updates)=chain(n);
                 let direct=is_local(root,acc);
@@ -123,7 +123,7 @@ impl Emit<'_>{
                 match &n.ty{
                     Type::Text=>self.text_state(&start,&updates,direct.then_some(acc)),
                     Type::Dict(_)=>self.dict_state(&start,&updates,direct),
-                    Type::Record{..}=>self.record_state(&start,updates.iter().map(|u|{
+                    Type::Record{..}=>self.record_state(&n.ty,&start,updates.iter().map(|u|{
                         let RecordApply{op:RecordOp::With{field,..},args}=&u.kind else{unreachable!("record update")};
                         (*field,&args[1])
                     }).collect(),direct.then_some(acc)),
@@ -163,13 +163,13 @@ impl Emit<'_>{
     }
     /// Replace fields of `start`. With `acc`, `start` is that local, the values
     /// may read it, and text appended to its own field reuses that text.
-    fn record_state(&self,start:&str,fields:Vec<(usize,&CheckedExpr)>,acc:Option<LocalId>)->String{
+    fn record_state(&self,record:&Type,start:&str,fields:Vec<(usize,&CheckedExpr)>,acc:Option<LocalId>)->String{
         let mut before="{".to_owned();let mut after=String::new();
         let source=format!("let mut out={start};");
         if acc.is_none(){before.push_str(&source)}
         for (k,(field,value)) in fields.iter().enumerate(){
             let once=fields.iter().filter(|(f,_)|f==field).count()==1;
-            if let Some(texts)=acc.filter(|_|once).and_then(|acc|appended(value,acc,*field)){
+            if let Some(texts)=acc.filter(|_|once).and_then(|acc|appended(value,acc,*field,record)){
                 for (j,p) in texts.iter().enumerate(){
                     write!(before,"let s{k}_{j}={};",self.expr(p,false)).expect("string formatting");
                     write!(after,"out.f{field}.push_str(&s{k}_{j});").expect("string formatting");
@@ -196,7 +196,8 @@ impl Emit<'_>{
                 CheckedKind::VecApply{op:VecOp::Concat,args}=>{
                     let (value,add)=match &args[1].kind{
                         // Unlike a vector literal, an array needs no allocation.
-                        CheckedKind::Seq(xs) if !xs.is_empty()=>(format!("[{}]",xs.iter().map(|x|self.expr(x,false)).collect::<Vec<_>>().join(",")),"extend"),
+                        // Long literals stay off the stack.
+                        CheckedKind::Seq(xs) if (1..=16).contains(&xs.len())=>(format!("[{}]",xs.iter().map(|x|self.expr(x,false)).collect::<Vec<_>>().join(",")),"extend"),
                         CheckedKind::Local(id) if !direct||!is_local(chain(u).0,*id)=>(self.expr(&args[1],true),"extend_from_slice"),
                         _=>(self.expr(&args[1],false),"extend"),
                     };

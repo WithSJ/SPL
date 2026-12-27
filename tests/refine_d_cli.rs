@@ -28,6 +28,7 @@ fn program(defs:&str,cases:&[&str])->String{
 }
 
 const DEFS:&str=r#"record Row id i64 label text ok bool
+record Tag id i64 label text
 nums xs = text.join map xs text.from_i64 it ","
 show r = text.concat text.concat text.from_i64 Row.id r Row.label r text.from_bool Row.ok r
 rows rs = text.join map rs show it "|"
@@ -35,6 +36,8 @@ grow xs x = vec.push vec.push xs x + x len xs
 place xs i x = if < i len xs put xs i x vec.push xs x
 tag r s = Row.with_label r text.concat Row.label r s
 twice xs x = grow grow xs x x
+as_tag r = Tag.new Row.id r text.concat Row.label r "t"
+as_row t = Row.new Tag.id t Tag.label t true
 "#;
 const CASES:&[&str]=&[
     // Chains, helper calls and branches over one vector state.
@@ -55,6 +58,10 @@ const CASES:&[&str]=&[
     r#"show fold vec.range 0 3 Row.new 0 "r" true Row.new + Row.id acc 1 text.concat Row.label acc Row.label acc not Row.ok acc"#,
     r#"rows fold vec.range 0 3 [] vec.concat acc [Row.new it "k" true tag Row.new len acc "m" false "!"]"#,
     r#"nums map vec.range 0 3 Row.id at [Row.new 4 "a" true Row.new 5 "b" true Row.new 6 "c" true] it"#,
+    // Another record type with the same field positions is not the same state.
+    r#"show fold vec.range 0 3 Row.new 7 "r" false as_row as_tag acc"#,
+    // Long literals.
+    r#"nums fold vec.range 0 2 [] vec.concat acc [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 it]"#,
     // Borrowed matches: the payload is used twice and escapes once.
     r#"nums fold vec.range 0 3 [] vec.concat acc res.match vec.slice [7 8 9] it 1 it [0]"#,
     // Text positions forwards, backwards, outside and with wide scalars.
@@ -70,7 +77,7 @@ const CASES:&[&str]=&[
     r#"nums fold vec.range 0 2 vec.repeat 0 65535 vec.push vec.push acc 1 / 1 0"#,
 ];
 /// Some results by hand, so that the reference itself is checked.
-const KNOWN:&[(usize,&str)]=&[(1,"19,6,0,1,2,3,4"),(9,"x1ax4éx1ax10cx1ax4éx1ax"),(16,"-3,97,233,9731,119070,122,-3,-3,122,119070,9731,233,97,-3,122,233,-3,9731"),(18,"3")];
+const KNOWN:&[(usize,&str)]=&[(1,"19,6,0,1,2,3,4"),(9,"x1ax4éx1ax10cx1ax4éx1ax"),(18,"-3,97,233,9731,119070,122,-3,-3,122,119070,9731,233,97,-3,122,233,-3,9731"),(20,"3"),(15,"7rttttrue")];
 const TEXT_DEFS:&str=r#"walk s = map vec.concat vec.range -1 7 vec.concat [4 3 2 1 0] [9 4 1 5 2] res.match text.at s it it - 0 error.code it
 scan s = text.from_i64 loop.while 99 0 and < acc text.len s not res.match text.slice s acc 1 text.eq it "," false + acc 1
 "#;
