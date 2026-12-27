@@ -31,6 +31,7 @@ Then import as usual: `import v pkg/vec3/vec3.s20`.
 | `spm info NAME [VERSION]` | Manifest, requirements, the import path and every `import`/`export` line: the whole API in a few tokens. |
 | `spm add NAME [VERSION]` | Appends `require NAME VERSION` to `spl.deps` (newest version if omitted). |
 | `spm install` | Resolves exact versions, copies files into `pkg/NAME/`, removes packages no longer required, writes `spl.lock`. |
+| `spm update NAME...` | Like install, but accepts new registry contents for a version already in `spl.lock`. Plain `install` refuses them, since a published version should never change. |
 | `spm verify` | Checks that `spl.lock` covers `spl.deps`, lists every file and requirement of its packages, and that every locked file is present and unchanged. |
 | `spm list` | Installed packages from `spl.lock`. |
 
@@ -59,6 +60,8 @@ summary 3D vectors of fixed-point numbers
 file vec3.s20
 require fixed 0.1.0
 ```
+
+`spl run` and `spl project check|build|test` stop when a file in `pkg/` no longer matches `spl.lock`, and `spm add` notes a name one letter away from another package.
 
 `spl.lock` (written by `spm install`, commit it): one `package NAME VERSION`
 line per package followed by `file pkg/NAME/FILE SHA256` lines.

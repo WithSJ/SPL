@@ -419,3 +419,38 @@ fn linked_package_directories_are_refused() {
     assert!(ran.stderr.contains("is a link"), "{ran:?}");
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
 }
+
+/// docs/SPM_SECURITY.md: a locked version is pinned, a look-alike name gets a
+/// note, and a changed installed file stops `spl` builds and runs.
+#[test]
+fn pinned_versions_look_alikes_and_checked_builds() {
+    let dir = fresh_dir("spm-pin");
+    registry(&dir);
+    assert_eq!(spm(&dir, &["--registry", "reg", "add", "base", "1.0.0"]).status, Some(0));
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    // Someone changes the published 1.0.0 in the registry.
+    write(&dir.join("reg/base/1.0.0/base.s20"), "module base\nexport two -> i64\ntwo = 3\n");
+    let ran = spm(&dir, &["install"]);
+    assert_eq!(ran.status, Some(1), "{ran:?}");
+    assert!(ran.stderr.contains("the registry copy of base 1.0.0 differs from spl.lock"), "{ran:?}");
+    assert_eq!(fs::read_to_string(dir.join("pkg/base/base.s20")).unwrap(), "module base\nexport two -> i64\ntwo = 2\n");
+    // Accepting it on purpose.
+    let ran = spm(&dir, &["update", "base"]);
+    assert_eq!(ran.status, Some(0), "{ran:?}");
+    assert!(fs::read_to_string(dir.join("pkg/base/base.s20")).unwrap().contains("two = 3"));
+
+    // A name one letter from another package gets a note.
+    write(&dir.join("reg/bose/1.0.0/spl.package"), "spl-package 1\nname bose\nversion 1.0.0\ndialect spl20\nsummary look-alike\nfile bose.s20\n");
+    write(&dir.join("reg/bose/1.0.0/bose.s20"), "module bose\nexport two -> i64\ntwo = 2\n");
+    let ran = spm(&dir, &["add", "bose"]);
+    assert_eq!(ran.status, Some(0), "{ran:?}");
+    assert!(ran.stdout.contains("note: `bose` is one letter away from `base`"), "{ran:?}");
+
+    // An edited file in pkg/ stops `spl run` and project builds.
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    write(&dir.join("pkg/base/base.s20"), "module base\nexport two -> i64\ntwo = 9\n");
+    write(&dir.join("app.s23"), "module app\nmain = 1\n");
+    let ran = run(Command::new(env!("CARGO_BIN_EXE_spl")).current_dir(&dir).args(["run", "app.s23"]));
+    assert_eq!(ran.status, Some(1), "{ran:?}");
+    assert!(ran.stderr.contains("installed packages differ from spl.lock: changed pkg/base/base.s20"), "{ran:?}");
+}
