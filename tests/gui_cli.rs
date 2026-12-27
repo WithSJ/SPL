@@ -61,8 +61,19 @@ fn replay(dir: &Path, events: &str, args: &[&str]) -> Ran {
     let mut run = Command::new(env!("CARGO_BIN_EXE_spl"));
     run.env_remove("SPL_GUI").env("PATH", "").current_dir(dir).args(["run", "app.s23"]).args(&args);
     assert_eq!(common::run(&mut run), ran, "interpreted replay of {events:?}");
-    if has_window() { assert_eq!(app(dir, true, &args), ran, "window replay of {events:?}"); }
+    if has_window() {
+        let shown = app(dir, true, &args);
+        if !no_graphics(&shown) { assert_eq!(shown, ran, "window replay of {events:?}"); }
+    }
     ran
+}
+
+/// Windows machines without a graphics driver, such as those of GitHub, have
+/// OpenGL 1.1 only, and a canvas has to say so. Linux draws without a card.
+fn no_graphics(shown: &Ran) -> bool {
+    let without = cfg!(windows) && shown.status == Some(3) && shown.stderr.starts_with("gui: a canvas needs a graphics driver with OpenGL 3.3: ");
+    if without { println!("canvases were not drawn: {}", shown.stderr); }
+    without
 }
 
 const ALL: &str = r##"module app
@@ -236,6 +247,7 @@ fn canvases_draw_and_report() {
     assert_eq!(app(&dir, false, &["--input", "events.txt"]).status, Some(0));
     if has_window() {
         let ran = app(&dir, true, &["--input", "events.txt"]);
+        if no_graphics(&ran) { return; }
         assert_eq!(ran.status, Some(3));
         assert!(ran.stderr.starts_with("gui: canvas `p`: fragment shader: ") && ran.stderr.contains('1'), "{ran:?}");
     }
@@ -270,4 +282,167 @@ fn only_window_programs_get_the_runtime() {
     fs::write(dir.join("app.s23"), window).unwrap();
     assert_eq!(spl(&dir, &["compile", "app.s23", "-o", "app.exe"]).status, Some(0));
     assert_eq!(app(&dir, false, &["--input", "app.s23", "--", "x"]), Ran::new(2, "", "host: this program takes no arguments\n"));
+}
+
+/// Keys, focus and minimizing in a window that is really shown, driven by the
+/// messages that Windows sends. It takes the focus for a moment, so it runs
+/// only with SPL_TEST_WINDOW=1.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod shown {
+    use super::*;
+    use std::{ffi::c_void, process::{Child, Stdio}, ptr::null, thread::sleep, time::{Duration, Instant}};
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowExW(parent: isize, after: isize, class: *const u16, title: *const u16) -> isize;
+        fn GetWindowThreadProcessId(window: isize, process: *mut u32) -> u32;
+        fn IsWindowVisible(window: isize) -> i32;
+        fn ShowWindow(window: isize, how: i32) -> i32;
+        fn PostMessageW(window: isize, message: u32, w: usize, l: isize) -> i32;
+        fn SendMessageTimeoutW(window: isize, message: u32, w: usize, l: isize, flags: u32, ms: u32, result: *mut usize) -> isize;
+        fn GetGUIThreadInfo(thread: u32, info: *mut c_void) -> i32;
+    }
+
+    struct Shown { child: Child, window: isize }
+
+    /// A failed test leaves no window behind.
+    impl Drop for Shown {
+        fn drop(&mut self) { let _ = self.child.kill(); }
+    }
+
+    impl Shown {
+        fn open(dir: &Path) -> Self {
+            let child = program(dir).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+            let class = "SplWindow\0".encode_utf16().collect::<Vec<_>>();
+            let start = Instant::now();
+            loop {
+                let mut window = 0;
+                loop {
+                    let mut process = 0;
+                    // SAFETY: the class name and `process` outlive the calls.
+                    window = unsafe { FindWindowExW(0, window, class.as_ptr(), null()) };
+                    if window == 0 { break; }
+                    // SAFETY: as above.
+                    unsafe { GetWindowThreadProcessId(window, &mut process) };
+                    // SAFETY: plain call.
+                    if process == child.id() && unsafe { IsWindowVisible(window) } != 0 {
+                        sleep(Duration::from_millis(300));
+                        return Shown { child, window };
+                    }
+                }
+                assert!(start.elapsed().as_secs() < 20, "no window");
+                sleep(Duration::from_millis(50));
+            }
+        }
+
+        fn send(window: isize, message: u32, w: usize, l: isize) -> usize {
+            let mut result = 0;
+            // SAFETY: `result` outlives the call; `l` is a number or a live buffer.
+            unsafe { SendMessageTimeoutW(window, message, w, l, 2, 5000, &mut result) };
+            result
+        }
+
+        fn text(window: isize) -> String {
+            let mut buffer = [0u16; 256];
+            let count = Self::send(window, 0xd, 256, buffer.as_mut_ptr() as isize);
+            String::from_utf16_lossy(&buffer[..count])
+        }
+
+        /// Waits until the control that shows `text` has the focus.
+        fn has_focus(&self, text: &str) {
+            for _ in 0..20 {
+                if self.focus() == text { return; }
+                // Another program may have come to the front: come back.
+                if self.focus() == "nothing" { Self::send(self.window, 6, 1, 0); }
+                sleep(Duration::from_millis(100));
+            }
+            panic!("`{}` has the focus, not `{text}`", self.focus());
+        }
+
+        /// Text of the control with the focus.
+        fn focus(&self) -> String {
+            // GUITHREADINFO: size, flags, then six handles, of which the second has the focus.
+            let mut info = [0usize; 9];
+            info[0] = 72;
+            // SAFETY: `info` has the 72 bytes that it says.
+            unsafe { GetGUIThreadInfo(GetWindowThreadProcessId(self.window, std::ptr::null_mut()), info.as_mut_ptr().cast()) };
+            if info[2] == 0 { "nothing".into() } else { Self::text(info[2] as isize) }
+        }
+
+        fn control(&self, text: &str) -> isize {
+            let mut control = 0;
+            loop {
+                // SAFETY: plain call; no class and no title.
+                control = unsafe { FindWindowExW(self.window, control, null(), null()) };
+                assert!(control != 0, "no control shows `{text}`");
+                if Self::text(control) == text { return control; }
+            }
+        }
+
+        fn post(&self, control: isize, message: u32, w: usize) {
+            // SAFETY: plain call.
+            unsafe { PostMessageW(control, message, w, 1) };
+            sleep(Duration::from_millis(150));
+            // Answered when the messages before it are done.
+            Self::send(self.window, 0, 0, 0);
+        }
+
+        fn close(mut self) {
+            self.post(self.window, 0x10, 0);
+            let start = Instant::now();
+            while self.child.try_wait().unwrap().is_none() && start.elapsed().as_secs() < 10 { sleep(Duration::from_millis(50)); }
+            let _ = self.child.kill();
+            let mut message = String::new();
+            std::io::Read::read_to_string(&mut self.child.stderr.take().unwrap(), &mut message).unwrap();
+            assert_eq!((self.child.wait().unwrap().code(), message.as_str()), (Some(0), ""));
+        }
+    }
+
+    #[test]
+    fn keys_and_focus() {
+        if std::env::var_os("SPL_TEST_WINDOW").is_none() { return; }
+        let source = |widgets: &str| format!("module app\ninit = 0\nview n = text.concat \"win 300 0 SplTest\\nlabel events \" text.concat text.from_i64 n \"\\n{widgets}\"\nupdate n id value = + n 1\n");
+
+        let dir = build("gui-shown", &source("input name abc\\narea note hello\\nbutton go Go\\nradio a 0 A\\nradio b 1 B\\nrow\\ngap\\nend\\n"));
+        let app = Shown::open(&dir);
+        let order = ["abc", "hello", "Go", "A", "B", "abc", "hello"];
+        app.has_focus(order[0]);
+        for step in order.windows(2) {
+            app.post(app.control(step[0]), 0x100, 9); // Tab
+            app.has_focus(step[1]);
+        }
+        app.post(app.control("hello"), 0x100, 0x1b); // Esc
+        // Another window is active, then this one again.
+        Shown::send(app.window, 6, 0, 0);
+        Shown::send(app.window, 6, 1, 0);
+        app.has_focus("hello");
+        // Minimized and restored
+        // SAFETY: plain calls.
+        unsafe { ShowWindow(app.window, 6) };
+        sleep(Duration::from_millis(300));
+        // SAFETY: as above.
+        unsafe { ShowWindow(app.window, 9) };
+        sleep(Duration::from_millis(300));
+        // None of this was an event.
+        app.control("events 0");
+        // An emoji comes in two halves and is one event.
+        let input = app.control("abc");
+        app.post(input, 0x102, 0xd83d);
+        app.control("events 0");
+        app.post(input, 0x102, 0xde00);
+        app.control("events 1");
+        app.close();
+
+        // A radio that has the focus from the start is not chosen by it.
+        let dir = build("gui-shown-radio", &source("radio a 0 A\\nradio b 1 B\\nbutton go Go\\n"));
+        let app = Shown::open(&dir);
+        app.has_focus("A");
+        app.control("events 0");
+        app.post(app.control("A"), 0x100, 0x28); // Down: `b` is on already
+        app.post(app.control("B"), 0x100, 0x28);
+        app.has_focus("A");
+        app.control("events 1");
+        app.close();
+    }
 }
