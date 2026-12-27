@@ -26,6 +26,12 @@ fn has_window() -> bool {
     std::env::var_os("SPL_TEST_WINDOW").is_some_and(|v| v == "1") || cfg!(windows)
 }
 
+/// A CI machine can have a desktop but no OpenGL for canvases. Only
+/// SPL_TEST_WINDOW=1 makes that a failure; elsewhere the window check is skipped.
+fn no_opengl(ran: &Ran) -> bool {
+    ran.stderr == "gui: Windows cannot start OpenGL\n" && std::env::var_os("SPL_TEST_WINDOW").is_none()
+}
+
 fn program(dir: &Path) -> Command {
     let mut command = Command::new(dir.join("app.exe"));
     command.env("NO_AT_BRIDGE", "1");
@@ -61,7 +67,14 @@ fn replay(dir: &Path, events: &str, args: &[&str]) -> Ran {
     let mut run = Command::new(env!("CARGO_BIN_EXE_spl"));
     run.env_remove("SPL_GUI").env("PATH", "").current_dir(dir).args(["run", "app.s23"]).args(&args);
     assert_eq!(common::run(&mut run), ran, "interpreted replay of {events:?}");
-    if has_window() { assert_eq!(app(dir, true, &args), ran, "window replay of {events:?}"); }
+    if has_window() {
+        let shown = app(dir, true, &args);
+        if no_opengl(&shown) {
+            eprintln!("window replay skipped: no OpenGL here");
+        } else {
+            assert_eq!(shown, ran, "window replay of {events:?}");
+        }
+    }
     ran
 }
 
@@ -236,6 +249,7 @@ fn canvases_draw_and_report() {
     assert_eq!(app(&dir, false, &["--input", "events.txt"]).status, Some(0));
     if has_window() {
         let ran = app(&dir, true, &["--input", "events.txt"]);
+        if no_opengl(&ran) { eprintln!("shader check skipped: no OpenGL here"); return }
         assert_eq!(ran.status, Some(3));
         assert!(ran.stderr.starts_with("gui: canvas `p`: fragment shader: ") && ran.stderr.contains('1'), "{ran:?}");
     }
