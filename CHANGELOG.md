@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- AI memory, first part (docs/AI_VIEW.md): `spl --ai-view ...` builds programs whose
+  traps also print the active calls with short views of their arguments, found by
+  replaying the run; `spl --refine --dialect spl23 map FILE` prints a compact map of
+  records and functions. Builds without `--ai-view` are unchanged. tests/ai_view_cli.rs.
 - `--refine` (SPL20, SPL21) and SPL22 onwards build a loop's next state by
   consuming the old one, through `if`, `let`, matches and helper calls, instead of
   copying it. Read-only matches and element reads borrow, and `text.at`,

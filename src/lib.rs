@@ -1,5 +1,6 @@
 //! Compiler for SPL0, the language described in `SPEC.md`.
 
+pub mod ai_view;
 pub mod ast;
 pub mod check;
 pub mod cli;
