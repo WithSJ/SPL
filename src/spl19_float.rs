@@ -57,6 +57,8 @@ pub enum FloatOp {
     TextToBytes,
     TextFromBytes,
     TextCmp,
+    // SPL23: a program's own error code, 100 or more.
+    ErrorCustom,
 }
 
 /// Resolved source name to operation.
@@ -83,7 +85,8 @@ impl FloatOp {
             | FloatOp::TextFromCodes
             | FloatOp::TextCodes
             | FloatOp::TextToBytes
-            | FloatOp::TextFromBytes => 1,
+            | FloatOp::TextFromBytes
+            | FloatOp::ErrorCustom => 1,
             FloatOp::Add
             | FloatOp::Sub
             | FloatOp::Mul
@@ -156,6 +159,7 @@ impl FloatOp {
             FloatOp::TextToBytes => "textop23_to_bytes",
             FloatOp::TextFromBytes => "textop23_from_bytes",
             FloatOp::TextCmp => "textop23_cmp",
+            FloatOp::ErrorCustom => "errorop23_custom",
         }
     }
 }
@@ -217,6 +221,7 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("text.to_bytes", FloatOp::TextToBytes),
         ("text.from_bytes", FloatOp::TextFromBytes),
         ("text.cmp", FloatOp::TextCmp),
+        ("error.custom", FloatOp::ErrorCustom),
     ]);
     table
 }
