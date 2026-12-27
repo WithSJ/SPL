@@ -255,6 +255,20 @@ fn recursion_and_raised_limits(){
         assert_eq!(ran,Ran::new(0,large,""),"{source}");
         assert_eq!(interpreted(&["--limit",flag]),ran,"{source}");
     }
+    // The first call counts as well, of `main` and of the functions of a window.
+    for (last,status) in [(9999,0),(10000,101)]{
+        for (source,args) in [
+            (format!("main args = if == len args {last} len args main vec.push args \"\""),&[][..]),
+            (format!("init = 0\nview s = text.concat \"timer tick 60000\\nlabel \" text.from_i64 s\nupdate s id v = if == s {last} s update + s 1 id v"),&["--input","events.txt"][..]),
+        ]{
+            fs::write(dir.join("events.txt"),"tick\n").unwrap();
+            fs::write(dir.join("app.s23"),format!("module app\n{source}\n")).unwrap();
+            assert_eq!(spl(&dir,&["--dialect","spl23","compile","app.s23"]).status,Some(0),"{source}");
+            let ran=run(Command::new(dir.join("build/app.exe")).args(args).current_dir(&dir));
+            assert_eq!(ran.status,Some(status),"{source}: {ran:?}");
+            assert_eq!(interpret(&dir,&[&["run","app.s23"],args].concat()),ran,"{source}");
+        }
+    }
     // The limits of a project hold for its tests and for a plain `spl run`.
     let line="0123456789abcde\n".repeat(70000);
     fs::write(dir.join("big.txt"),&line).unwrap();

@@ -11,6 +11,8 @@
   not chosen by getting the focus, an emoji is one event, and minimizing a window
   whose `row` holds only a `gap` or `line` no longer stops the program. On Linux Tab
   leaves an `area` too, and the caret in one stays when the program changes the text.
+- `spl run` counts the first call of a recursive `main`, `init`, `view` or `update`
+  towards the depth limit, like the compiled program.
 - `map` and `keep` use all processors when their body has a loop, or calls a
   function with one, and the list takes over a millisecond. Results and traps are
   those of one thread. The environment variable SPL_THREADS sets a lower number.

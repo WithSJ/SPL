@@ -64,7 +64,9 @@ impl Limits {
         if *self == Limits::default() {
             return rust;
         }
+        // Dictionaries follow the list limit.
         rust.replacen("const SPL_VEC_LIMIT:usize=65536;", &format!("const SPL_VEC_LIMIT:usize={};", self.list), 1)
+            .replacen("const SPL_DICT_LIMIT: usize = 65536;", &format!("const SPL_DICT_LIMIT: usize = {};", self.list), 1)
             .replacen("const SPL_LOOP_LIMIT:i64=1000000;", &format!("const SPL_LOOP_LIMIT:i64={};", self.fuel), 1)
             .replacen("const SPL_DEPTH_LIMIT:u32=10000;", &format!("const SPL_DEPTH_LIMIT:u32={};", self.depth), 1)
             .replacen(

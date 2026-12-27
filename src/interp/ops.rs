@@ -213,5 +213,15 @@ pub(super) fn float(op:FloatOp,[a,b,_]:[Value;3],site:Site)->Value{
             if a.int()<100{site.trap("domain")}
             Value::Error(SplError::Custom(a.int()))
         }
+        Fixed=>{
+            let d=b.int();
+            if !(0..=17).contains(&d){site.trap("domain")}
+            Value::text(format!("{:.*}",d as usize,a.float()))
+        }
+        Trace=>{
+            use std::io::Write as _;
+            let _=writeln!(std::io::stderr(),"{}",a.string());
+            b
+        }
     }
 }

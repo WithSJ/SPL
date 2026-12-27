@@ -59,6 +59,9 @@ pub enum FloatOp {
     TextCmp,
     // SPL23: a program's own error code, 100 or more.
     ErrorCustom,
+    // SPL23: fixed decimals and debug output.
+    Fixed,
+    Trace,
 }
 
 /// Resolved source name to operation.
@@ -110,7 +113,9 @@ impl FloatOp {
             | FloatOp::Shl
             | FloatOp::Shr
             | FloatOp::Ushr
-            | FloatOp::TextCmp => 2,
+            | FloatOp::TextCmp
+            | FloatOp::Fixed
+            | FloatOp::Trace => 2,
         }
     }
 
@@ -160,6 +165,8 @@ impl FloatOp {
             FloatOp::TextFromBytes => "textop23_from_bytes",
             FloatOp::TextCmp => "textop23_cmp",
             FloatOp::ErrorCustom => "errorop23_custom",
+            FloatOp::Fixed => "floatop23_fixed",
+            FloatOp::Trace => "debugop23_trace",
         }
     }
 }
@@ -222,6 +229,8 @@ pub fn builtins_v23() -> Vec<(&'static str, FloatOp)> {
         ("text.from_bytes", FloatOp::TextFromBytes),
         ("text.cmp", FloatOp::TextCmp),
         ("error.custom", FloatOp::ErrorCustom),
+        ("float.fixed", FloatOp::Fixed),
+        ("debug.trace", FloatOp::Trace),
     ]);
     table
 }

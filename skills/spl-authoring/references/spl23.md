@@ -13,6 +13,8 @@ f64 -> f64, non-finite traps overflow, /. by 0 traps div-by-zero;
 `==. !=. <. <=. >. >=.` -> bool. float.sqrt (neg traps domain) floor ceil round
 (half away from 0) abs min max pow int (trunc to i64, out of range traps).
 Records may have f64 fields: `record V x f64 y f64`. SPL19/20 res ops remain.
+float.fixed x d -> text with d decimals (0..17, else trap domain): `float.fixed
+3.14159 2` is `3.14`. DEBUG: debug.trace MSG X prints text MSG on stderr, returns X.
 BITS: bit.and bit.or bit.xor a b, bit.not a, bit.shl/shr(arith)/ushr(logical)
 a n, n 0..63 else trap domain; all i64.
 BYTES: `main args bytes = ...` reads --input raw as [i64] 0..255 (no UTF-8
