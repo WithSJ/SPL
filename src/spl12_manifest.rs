@@ -106,6 +106,8 @@ pub struct Manifest {
     pub output: String,
     /// SPL23 only: `limit NAME VALUE` lines as `NAME=VALUE`, in order.
     pub limits: Vec<String>,
+    /// SPL23 only: `backend rust` (the default) or `backend native`.
+    pub backend: String,
     pub cases: Vec<Case>,
 }
 
@@ -239,6 +241,7 @@ struct Metadata {
     entry: Option<(String, usize)>,
     output: Option<String>,
     limits: Vec<(String, usize)>,
+    backend: Option<(String, usize)>,
 }
 
 impl Metadata {
@@ -263,6 +266,20 @@ impl Metadata {
                 return fail(line, format!("duplicate 'limit {name}'"));
             }
             self.limits.push((setting, line));
+            return Ok(());
+        }
+        if key == "backend" {
+            if after_tests {
+                return fail(line, "'backend' must appear before all tests");
+            }
+            if self.backend.is_some() {
+                return fail(line, "duplicate 'backend'");
+            }
+            let value = single_value(key, rest, line)?;
+            if !matches!(value, "rust" | "native") {
+                return fail(line, "'backend' must be rust or native");
+            }
+            self.backend = Some((value.to_owned(), line));
             return Ok(());
         }
         let duplicate = match key {
@@ -348,6 +365,12 @@ impl Metadata {
                 return fail(*limit_line, "'limit' requires dialect spl23");
             }
         }
+        if let (Some(dialect), Some((_, backend_line))) = (self.dialect, &self.backend) {
+            if dialect.name != "spl23" {
+                return fail(*backend_line, "'backend' requires dialect spl23");
+            }
+        }
+        let backend = self.backend.map_or_else(|| "rust".to_owned(), |(b, _)| b);
         let limits = self.limits.into_iter().map(|(s, _)| s).collect();
         match (self.dialect, self.entry, self.output) {
             (Some(dialect), Some((entry, _)), Some(output)) => Ok(Manifest {
@@ -355,6 +378,7 @@ impl Metadata {
                 entry,
                 output,
                 limits,
+                backend,
                 cases,
             }),
             _ => fail(line, "incomplete project metadata"),
@@ -407,7 +431,7 @@ impl OpenCase {
             "stdout" => &mut self.stdout,
             "stderr" => &mut self.stderr,
             "test" => return fail(line, "tests cannot be nested; expected 'end' first"),
-            "dialect" | "entry" | "output" | HEADER => {
+            "dialect" | "entry" | "output" | "backend" | HEADER => {
                 return fail(line, format!("'{key}' is not allowed inside a test"));
             }
             _ => return unknown_key(key, line),
@@ -611,6 +635,19 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn backend_line() {
+        let head = "spl-project 1\ndialect spl23\nentry src/main.s23\noutput build/app.exe\n";
+        assert_eq!(parse(head).unwrap().backend, "rust");
+        assert_eq!(parse(&format!("{head}backend native\n")).unwrap().backend, "native");
+        assert_eq!(parse(&format!("{head}backend rust\n")).unwrap().backend, "rust");
+        assert_error(parse(&format!("{head}backend c\n")), 5, "must be rust or native");
+        assert_error(parse(&format!("{head}backend rust\nbackend native\n")), 6, "duplicate 'backend'");
+        assert_error(parse(&format!("{head}test t\nstdout o\nend\nbackend native\n")), 8, "before all tests");
+        assert_error(parse(&format!("{head}test t\nbackend native\nend\n")), 6, "not allowed inside a test");
+        assert_error(with_meta("backend native\n"), 5, "requires dialect spl23");
     }
 
     #[test]

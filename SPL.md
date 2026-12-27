@@ -12,6 +12,7 @@ spl --dialect spl23 check app.s23          types only, no Rust needed
 spl --dialect spl23 compile app.s23        writes build/app.exe
 spl --dialect spl23 compile app.s23 -o build/x.exe
 spl --refine project check|deps|test|build [spl.project]
+spl project test --backends              tests on the Rust backend and on SIR, the native reference
 spl run app.s23 [--input F] [--output F] [-- ARGS]   runs at once, no Rust needed, slower
 spl fmt app.s23                            one layout for every program; --check only reports
 spl ask count words in text               one tested example for a task, in two lines
@@ -25,6 +26,7 @@ dialect spl23
 entry src/main.s23
 output build/app.exe
 limit data 67108864        # optional, see Limits
+backend rust               # optional: rust (default) or native (not built yet; tests run on SIR)
 test basic
 arg 8                      # one literal argument per line
 input fixtures/in.txt      # optional

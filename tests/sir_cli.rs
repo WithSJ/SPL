@@ -147,3 +147,27 @@ fn random_programs_agree(){
     // Both outcomes must be common for the comparison to mean much.
     assert!(traps>=30&&values>=30,"{traps} traps, {values} values");
 }
+
+#[test]
+fn project_backends(){
+    let dir=fresh_dir("sir-backends");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.s23"),"module app\nxs = [7 8 9]\nmain = map vec.range 0 len xs * 2 at xs it\n").unwrap();
+    fs::write(dir.join("out.txt"),"[14, 16, 18]\n").unwrap();
+    let manifest=|backend:&str|fs::write(dir.join("spl.project"),format!("spl-project 1\ndialect spl23\nentry src/main.s23\n{backend}output build/app.exe\ntest one\nstdout out.txt\nend\n")).unwrap();
+    let both="backend rust:\nPASS one\n1/1 cases passed\nbackend native (SIR reference):\nPASS one\n1/1 cases passed\n";
+    manifest("");
+    assert_eq!(spl(&dir,&["project","test","--backends"]),Ran::new(0,both,""));
+    manifest("backend native\n");
+    // Until the native compiler exists, a native project's tests run on SIR and it does not build.
+    assert_eq!(spl(&dir,&["project","test"]),Ran::new(0,"PASS one\n1/1 cases passed\n",""));
+    assert_eq!(spl(&dir,&["project","test","--backends"]),Ran::new(0,both,""));
+    let build=spl(&dir,&["project","build"]);
+    assert_eq!(build.status,Some(2),"{build:?}");
+    assert!(build.stderr.contains("backend native: the native compiler is not built yet"),"{build:?}");
+    // A program that SIR cannot express yet: the Rust backend runs, SIR says why not.
+    fs::write(dir.join("src/main.s23"),"module app\nmain = \"[14, 16, 18]\"\n").unwrap();
+    manifest("");
+    let r=spl(&dir,&["project","test","--backends"]);
+    assert_eq!(r,Ran::new(0,"backend rust:\nPASS one\n1/1 cases passed\nbackend native (SIR reference):\nnot run: SIR does not support values of type text yet\n",""));
+}
