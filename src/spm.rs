@@ -1,0 +1,823 @@
+//! SPM, the SPL package manager (see SPM.md).
+//!
+//! SPM is deliberately small and offline. A registry is an ordinary local
+//! directory `REGISTRY/NAME/VERSION/` holding an `spl.package` manifest and
+//! plain SPL source files. `spm install` copies the exact versions a project
+//! requires (and what they require) into `pkg/NAME/` under the project root
+//! and records a SHA-256 for every copied file in `spl.lock`. Sources then
+//! import packages with ordinary root-relative paths such as
+//! `import v pkg/vec3/vec3.s20`. Nothing is downloaded, built or run.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+pub const VERSION: &str = "0.1.0";
+pub const DEPS_FILE: &str = "spl.deps";
+pub const LOCK_FILE: &str = "spl.lock";
+pub const PKG_DIR: &str = "pkg";
+const MANIFEST: &str = "spl.package";
+const MAX_TEXT: u64 = 256 * 1024;
+const MAX_PACKAGES: usize = 64;
+const MAX_FILES: usize = 32;
+
+const USAGE: &str = "usage: spm [--registry DIR] COMMAND
+commands:
+  search [WORD]        list registry packages (newest version of each)
+  info NAME [VERSION]  show a package's manifest and exported signatures
+  add NAME [VERSION]   require a package in spl.deps (newest if no version)
+  install              copy required packages into pkg/ and write spl.lock
+  verify               check pkg/ files against spl.lock
+  list                 list installed packages from spl.lock
+  --version            print the SPM version";
+
+/// A failure with its exit status: 1 rejected input, 2 usage, 3 I/O.
+#[derive(Debug)]
+pub struct Fail(pub u8, pub String);
+
+type R<T> = Result<T, Fail>;
+
+fn rejected<T>(message: impl Into<String>) -> R<T> {
+    Err(Fail(1, message.into()))
+}
+
+fn io_fail(what: &str, path: &Path, e: std::io::Error) -> Fail {
+    Fail(3, format!("cannot {what} `{}`: {e}", path.display()))
+}
+
+pub fn main(args: Vec<OsString>) -> ExitCode {
+    let mut out = String::new();
+    match run(args, &mut out) {
+        Ok(()) => {
+            print!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(Fail(status, message)) => {
+            print!("{out}");
+            eprintln!("spm: {message}");
+            ExitCode::from(status)
+        }
+    }
+}
+
+/// Runs one command in the current directory, appending normal output to `out`.
+pub fn run(args: Vec<OsString>, out: &mut String) -> R<()> {
+    let mut words = Vec::new();
+    for arg in args {
+        match arg.into_string() {
+            Ok(word) => words.push(word),
+            Err(_) => return Err(Fail(2, "arguments must be UTF-8".into())),
+        }
+    }
+    let mut registry_flag = None;
+    if words.first().map(String::as_str) == Some("--registry") {
+        if words.len() < 2 {
+            return Err(Fail(2, USAGE.into()));
+        }
+        registry_flag = Some(PathBuf::from(words[1].clone()));
+        words.drain(..2);
+    }
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["--version"] => {
+            let _ = writeln!(out, "spm {VERSION}");
+            Ok(())
+        }
+        ["search"] => search(&registry(registry_flag)?, "", out),
+        ["search", word] => search(&registry(registry_flag)?, word, out),
+        ["info", name] => info(&registry(registry_flag)?, name, None, out),
+        ["info", name, version] => info(&registry(registry_flag)?, name, Some(version), out),
+        ["add", name] => add(registry_flag, name, None, out),
+        ["add", name, version] => add(registry_flag, name, Some(version), out),
+        ["install"] => install(registry_flag, out),
+        ["verify"] => verify(out),
+        ["list"] => list(out),
+        _ => Err(Fail(2, USAGE.into())),
+    }
+}
+
+// ---------------------------------------------------------------- versions
+
+/// `MAJOR.MINOR.PATCH`, compared numerically.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Version(u32, u32, u32);
+
+impl Version {
+    pub fn parse(text: &str) -> Option<Version> {
+        let parts: Vec<&str> = text.split('.').collect();
+        if parts.len() != 3 {
+            return None;
+        }
+        let mut n = [0u32; 3];
+        for (slot, part) in n.iter_mut().zip(&parts) {
+            if part.is_empty() || part.len() > 6 || !part.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            if part.len() > 1 && part.starts_with('0') {
+                return None;
+            }
+            *slot = part.parse().ok()?;
+        }
+        Some(Version(n[0], n[1], n[2]))
+    }
+}
+
+impl std::fmt::Display for Version {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}.{}.{}", self.0, self.1, self.2)
+    }
+}
+
+/// Lower-case ASCII letter, then lower-case letters, digits or `_`; at most 32.
+pub fn valid_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 32
+        && bytes[0].is_ascii_lowercase()
+        && bytes.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+}
+
+/// A plain source file name such as `vec3.s20`.
+fn valid_file(name: &str) -> bool {
+    let Some((stem, ext)) = name.rsplit_once('.') else { return false };
+    valid_name(stem)
+        && ext.len() == 3
+        && ext.starts_with('s')
+        && ext[1..].bytes().all(|b| b.is_ascii_digit())
+}
+
+// --------------------------------------------------------------- manifests
+
+/// Parsed line-oriented text: a header line, then `key value` lines.
+fn parse_lines<'a>(text: &'a str, header: &str, what: &str) -> R<Vec<(usize, &'a str, &'a str)>> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut lines = Vec::new();
+    let mut saw_header = false;
+    for (index, raw) in text.lines().enumerate() {
+        let line = raw.trim_end_matches('\r');
+        let number = index + 1;
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if !saw_header {
+            if line != header {
+                return rejected(format!("{what}:{number}: expected `{header}`"));
+            }
+            saw_header = true;
+            continue;
+        }
+        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+        lines.push((number, key, value));
+    }
+    if !saw_header {
+        return rejected(format!("{what}: expected `{header}`"));
+    }
+    Ok(lines)
+}
+
+fn read_text(path: &Path) -> R<String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| io_fail("read", path, e))?;
+    if !meta.is_file() {
+        return Err(Fail(3, format!("`{}` is not a regular file", path.display())));
+    }
+    if meta.len() > MAX_TEXT {
+        return rejected(format!("`{}` is larger than {MAX_TEXT} bytes", path.display()));
+    }
+    let bytes = fs::read(path).map_err(|e| io_fail("read", path, e))?;
+    String::from_utf8(bytes).map_err(|_| Fail(1, format!("`{}` is not UTF-8", path.display())))
+}
+
+fn exists(path: &Path) -> R<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            rejected(format!("`{}` is a link", path.display()))
+        }
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(io_fail("inspect", path, e)),
+    }
+}
+
+/// One package version in a registry.
+#[derive(Clone, Debug)]
+pub struct Package {
+    pub name: String,
+    pub version: Version,
+    pub dialect: String,
+    pub summary: String,
+    pub files: Vec<String>,
+    pub requires: Vec<(String, Version)>,
+    pub dir: PathBuf,
+}
+
+fn parse_require(value: &str, at: &str) -> R<(String, Version)> {
+    let mut parts = value.split(' ');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(name), Some(version), None) if valid_name(name) => match Version::parse(version) {
+            Some(v) => Ok((name.to_owned(), v)),
+            None => rejected(format!("{at}: invalid version `{version}`")),
+        },
+        _ => rejected(format!("{at}: expected `require NAME MAJOR.MINOR.PATCH`")),
+    }
+}
+
+fn load_package(registry: &Path, name: &str, version: Version) -> R<Package> {
+    let dir = registry.join(name).join(version.to_string());
+    let path = dir.join(MANIFEST);
+    if !exists(&path)? {
+        return rejected(format!("package {name} {version} is not in the registry"));
+    }
+    let text = read_text(&path)?;
+    let what = format!("{name}/{version}/{MANIFEST}");
+    let mut package = Package {
+        name: String::new(),
+        version,
+        dialect: String::new(),
+        summary: String::new(),
+        files: Vec::new(),
+        requires: Vec::new(),
+        dir: dir.clone(),
+    };
+    let mut seen_version = false;
+    for (number, key, value) in parse_lines(&text, "spl-package 1", &what)? {
+        let at = format!("{what}:{number}");
+        match key {
+            "name" if package.name.is_empty() => package.name = value.to_owned(),
+            "version" if !seen_version => {
+                seen_version = true;
+                if Version::parse(value) != Some(version) {
+                    return rejected(format!("{at}: version does not match its directory"));
+                }
+            }
+            "dialect" if package.dialect.is_empty() => package.dialect = value.to_owned(),
+            "summary" if package.summary.is_empty() => package.summary = value.to_owned(),
+            "file" => {
+                if !valid_file(value) || package.files.iter().any(|f| f == value) {
+                    return rejected(format!("{at}: invalid or repeated file `{value}`"));
+                }
+                package.files.push(value.to_owned());
+            }
+            "require" => package.requires.push(parse_require(value, &at)?),
+            _ => return rejected(format!("{at}: unexpected `{key}`")),
+        }
+    }
+    if package.name != name {
+        return rejected(format!("{what}: name must be `{name}`"));
+    }
+    if !seen_version {
+        return rejected(format!("{what}: missing version"));
+    }
+    if !matches!(package.dialect.as_str(), "spl20" | "spl21" | "spl22") {
+        return rejected(format!("{what}: dialect must be spl20, spl21 or spl22"));
+    }
+    if package.files.is_empty() || package.files.len() > MAX_FILES {
+        return rejected(format!("{what}: needs 1 to {MAX_FILES} files"));
+    }
+    for file in &package.files {
+        let ext = &file[file.len() - 3..];
+        if ext != format!("s{}", &package.dialect[3..]) {
+            return rejected(format!("{what}: `{file}` does not match dialect {}", package.dialect));
+        }
+        if !exists(&dir.join(file))? {
+            return rejected(format!("{what}: missing file `{file}`"));
+        }
+    }
+    Ok(package)
+}
+
+/// All versions of a package, oldest first.
+fn versions(registry: &Path, name: &str) -> R<Vec<Version>> {
+    let dir = registry.join(name);
+    let mut found = Vec::new();
+    if !exists(&dir)? {
+        return Ok(found);
+    }
+    let entries = fs::read_dir(&dir).map_err(|e| io_fail("list", &dir, e))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| io_fail("list", &dir, e))?;
+        if let Some(v) = entry.file_name().to_str().and_then(Version::parse) {
+            found.push(v);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn newest(registry: &Path, name: &str) -> R<Version> {
+    match versions(registry, name)?.last() {
+        Some(v) => Ok(*v),
+        None => rejected(format!("package {name} is not in the registry")),
+    }
+}
+
+fn names(registry: &Path) -> R<Vec<String>> {
+    let entries = fs::read_dir(registry).map_err(|e| io_fail("list", registry, e))?;
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| io_fail("list", registry, e))?;
+        if let Some(name) = entry.file_name().to_str() {
+            if valid_name(name) {
+                found.push(name.to_owned());
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+// ---------------------------------------------------------------- project
+
+/// The project's `spl.deps`.
+#[derive(Debug, Default)]
+pub struct Deps {
+    pub registry: Option<PathBuf>,
+    pub requires: Vec<(String, Version)>,
+}
+
+fn read_deps() -> R<Option<Deps>> {
+    let path = Path::new(DEPS_FILE);
+    if !exists(path)? {
+        return Ok(None);
+    }
+    let text = read_text(path)?;
+    let mut deps = Deps::default();
+    for (number, key, value) in parse_lines(&text, "spm-deps 1", DEPS_FILE)? {
+        let at = format!("{DEPS_FILE}:{number}");
+        match key {
+            "registry" if deps.registry.is_none() && !value.is_empty() => {
+                deps.registry = Some(PathBuf::from(value))
+            }
+            "require" => {
+                let req = parse_require(value, &at)?;
+                if deps.requires.iter().any(|(n, _)| *n == req.0) {
+                    return rejected(format!("{at}: {} is required twice", req.0));
+                }
+                deps.requires.push(req);
+            }
+            _ => return rejected(format!("{at}: unexpected `{key}`")),
+        }
+    }
+    Ok(Some(deps))
+}
+
+fn registry_from(flag: Option<PathBuf>, deps: Option<&Deps>) -> R<PathBuf> {
+    let chosen = flag
+        .or_else(|| deps.and_then(|d| d.registry.clone()))
+        .or_else(|| std::env::var_os("SPM_REGISTRY").map(PathBuf::from));
+    match chosen {
+        Some(path) if path.is_dir() => Ok(path),
+        Some(path) => Err(Fail(3, format!("registry `{}` is not a directory", path.display()))),
+        None => Err(Fail(
+            2,
+            "no registry: pass --registry DIR, add `registry DIR` to spl.deps or set SPM_REGISTRY"
+                .into(),
+        )),
+    }
+}
+
+fn registry(flag: Option<PathBuf>) -> R<PathBuf> {
+    let deps = read_deps()?;
+    registry_from(flag, deps.as_ref())
+}
+
+/// Every package the project needs, in a stable order (dependencies first).
+pub fn resolve(registry: &Path, roots: &[(String, Version)]) -> R<Vec<Package>> {
+    let mut chosen: BTreeMap<String, Package> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    // Depth-first with an explicit stack; `true` marks "children done".
+    let mut stack: Vec<(String, Version, bool, String)> = roots
+        .iter()
+        .rev()
+        .map(|(n, v)| (n.clone(), *v, false, DEPS_FILE.to_owned()))
+        .collect();
+    let mut visiting: Vec<String> = Vec::new();
+    while let Some((name, version, done, by)) = stack.pop() {
+        if done {
+            visiting.retain(|n| *n != name);
+            if !order.contains(&name) {
+                order.push(name);
+            }
+            continue;
+        }
+        if let Some(existing) = chosen.get(&name) {
+            if existing.version != version {
+                return rejected(format!(
+                    "{by} requires {name} {version}, but {name} {} is already required",
+                    existing.version
+                ));
+            }
+            if visiting.contains(&name) {
+                return rejected(format!("dependency cycle through {name}"));
+            }
+            continue;
+        }
+        let package = load_package(registry, &name, version)?;
+        visiting.push(name.clone());
+        stack.push((name.clone(), version, true, by));
+        for (dep, dv) in package.requires.iter().rev() {
+            stack.push((dep.clone(), *dv, false, format!("{name} {version}")));
+        }
+        chosen.insert(name, package);
+        if chosen.len() > MAX_PACKAGES {
+            return rejected(format!("more than {MAX_PACKAGES} packages"));
+        }
+    }
+    Ok(order.into_iter().map(|n| chosen.remove(&n).unwrap()).collect())
+}
+
+// ------------------------------------------------------------------- lock
+
+/// One locked file: project-relative path and SHA-256.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LockedFile {
+    pub path: String,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LockedPackage {
+    pub name: String,
+    pub version: Version,
+    pub files: Vec<LockedFile>,
+}
+
+fn read_lock() -> R<Option<Vec<LockedPackage>>> {
+    let path = Path::new(LOCK_FILE);
+    if !exists(path)? {
+        return Ok(None);
+    }
+    let text = read_text(path)?;
+    let mut packages: Vec<LockedPackage> = Vec::new();
+    for (number, key, value) in parse_lines(&text, "spm-lock 1", LOCK_FILE)? {
+        let at = format!("{LOCK_FILE}:{number}");
+        match key {
+            "package" => {
+                let (name, version) = parse_require(value, &at)?;
+                packages.push(LockedPackage { name, version, files: Vec::new() });
+            }
+            "file" => {
+                let Some(last) = packages.last_mut() else {
+                    return rejected(format!("{at}: `file` before `package`"));
+                };
+                let (path, hash) = value.split_once(' ').unwrap_or((value, ""));
+                let prefix = format!("{PKG_DIR}/{}/", last.name);
+                let ok_path = path.strip_prefix(&prefix).is_some_and(|f| f == MANIFEST || valid_file(f));
+                let ok_hash = hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+                if !ok_path || !ok_hash {
+                    return rejected(format!("{at}: expected `file {prefix}FILE SHA256`"));
+                }
+                last.files.push(LockedFile { path: path.to_owned(), sha256: hash.to_owned() });
+            }
+            _ => return rejected(format!("{at}: unexpected `{key}`")),
+        }
+    }
+    Ok(Some(packages))
+}
+
+fn render_lock(packages: &[LockedPackage]) -> String {
+    let mut text = String::from("spm-lock 1\n# Written by spm install. Do not edit.\n");
+    for p in packages {
+        let _ = writeln!(text, "package {} {}", p.name, p.version);
+        for f in &p.files {
+            let _ = writeln!(text, "file {} {}", f.path, f.sha256);
+        }
+    }
+    text
+}
+
+/// Hash of a project file, or None when it is missing.
+fn file_hash(path: &Path) -> R<Option<String>> {
+    if !exists(path)? {
+        return Ok(None);
+    }
+    let meta = fs::symlink_metadata(path).map_err(|e| io_fail("inspect", path, e))?;
+    if !meta.is_file() {
+        return rejected(format!("`{}` is not a regular file", path.display()));
+    }
+    let bytes = fs::read(path).map_err(|e| io_fail("read", path, e))?;
+    Ok(Some(sha256_hex(&bytes)))
+}
+
+/// Problems with installed files compared to the lock.
+fn drift(lock: &[LockedPackage]) -> R<Vec<String>> {
+    let mut problems = Vec::new();
+    for p in lock {
+        for f in &p.files {
+            match file_hash(Path::new(&f.path))? {
+                None => problems.push(format!("missing {}", f.path)),
+                Some(h) if h != f.sha256 => problems.push(format!("changed {}", f.path)),
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(problems)
+}
+
+// --------------------------------------------------------------- commands
+
+fn summary_line(p: &Package) -> String {
+    format!("{} {} {}  {}", p.name, p.version, p.dialect, p.summary)
+}
+
+fn search(registry: &Path, word: &str, out: &mut String) -> R<()> {
+    for name in names(registry)? {
+        let Ok(version) = newest(registry, &name) else { continue };
+        let p = load_package(registry, &name, version)?;
+        if word.is_empty() || p.name.contains(word) || p.summary.contains(word) {
+            let _ = writeln!(out, "{}", summary_line(&p));
+        }
+    }
+    Ok(())
+}
+
+fn info(registry: &Path, name: &str, version: Option<&str>, out: &mut String) -> R<()> {
+    if !valid_name(name) {
+        return rejected(format!("invalid package name `{name}`"));
+    }
+    let version = match version {
+        Some(v) => Version::parse(v).ok_or_else(|| Fail(1, format!("invalid version `{v}`")))?,
+        None => newest(registry, name)?,
+    };
+    let p = load_package(registry, name, version)?;
+    let _ = writeln!(out, "{}", summary_line(&p));
+    for (dep, v) in &p.requires {
+        let _ = writeln!(out, "require {dep} {v}");
+    }
+    for file in &p.files {
+        let _ = writeln!(out, "import {}/{}/{}", PKG_DIR, p.name, file);
+        let text = read_text(&p.dir.join(file))?;
+        for line in text.lines() {
+            let line = line.trim_end_matches('\r');
+            if line.starts_with("export ") || line.starts_with("import ") {
+                let _ = writeln!(out, "  {line}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn add(flag: Option<PathBuf>, name: &str, version: Option<&str>, out: &mut String) -> R<()> {
+    if !valid_name(name) {
+        return rejected(format!("invalid package name `{name}`"));
+    }
+    let deps = read_deps()?;
+    let registry = registry_from(flag.clone(), deps.as_ref())?;
+    let version = match version {
+        Some(v) => Version::parse(v).ok_or_else(|| Fail(1, format!("invalid version `{v}`")))?,
+        None => newest(&registry, name)?,
+    };
+    load_package(&registry, name, version)?;
+    let path = Path::new(DEPS_FILE);
+    let mut text = match &deps {
+        Some(d) => {
+            if let Some((_, v)) = d.requires.iter().find(|(n, _)| n == name) {
+                return rejected(format!("{DEPS_FILE} already requires {name} {v}"));
+            }
+            read_text(path)?
+        }
+        None => {
+            let mut t = String::from("spm-deps 1\n");
+            if let Some(r) = &flag {
+                let _ = writeln!(t, "registry {}", r.display());
+            }
+            t
+        }
+    };
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    let _ = writeln!(text, "require {name} {version}");
+    fs::write(path, text).map_err(|e| io_fail("write", path, e))?;
+    let _ = writeln!(out, "added {name} {version}; run spm install");
+    Ok(())
+}
+
+fn install(flag: Option<PathBuf>, out: &mut String) -> R<()> {
+    let Some(deps) = read_deps()? else {
+        return rejected(format!("no {DEPS_FILE} here; run spm add NAME first"));
+    };
+    let registry = registry_from(flag, Some(&deps))?;
+    let wanted = resolve(&registry, &deps.requires)?;
+    let old = read_lock()?.unwrap_or_default();
+
+    // Refuse to touch packages whose installed files were edited by hand.
+    let problems: Vec<String> =
+        drift(&old)?.into_iter().filter(|p| p.starts_with("changed ")).collect();
+    if !problems.is_empty() {
+        return rejected(format!(
+            "installed files differ from {LOCK_FILE}; restore or remove them first: {}",
+            problems.join(", ")
+        ));
+    }
+
+    // Build the new lock from registry contents, before writing anything.
+    let mut lock = Vec::new();
+    let mut copies: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for p in &wanted {
+        let mut files = Vec::new();
+        let mut names: Vec<&str> = vec![MANIFEST];
+        names.extend(p.files.iter().map(String::as_str));
+        for file in names {
+            let from = p.dir.join(file);
+            let bytes = fs::read(&from).map_err(|e| io_fail("read", &from, e))?;
+            let to = format!("{PKG_DIR}/{}/{file}", p.name);
+            files.push(LockedFile { path: to.clone(), sha256: sha256_hex(&bytes) });
+            copies.push((from, PathBuf::from(to)));
+        }
+        lock.push(LockedPackage { name: p.name.clone(), version: p.version, files });
+    }
+
+    // A file that exists but is not in the old lock is someone else's: keep it.
+    let old_paths: Vec<&str> =
+        old.iter().flat_map(|p| p.files.iter().map(|f| f.path.as_str())).collect();
+    for (_, to) in &copies {
+        let to_str = to.to_string_lossy();
+        if exists(to)? && !old_paths.contains(&to_str.as_ref()) {
+            let new_hash = lock
+                .iter()
+                .flat_map(|p| &p.files)
+                .find(|f| f.path == to_str)
+                .map(|f| f.sha256.clone());
+            if file_hash(to)? != new_hash {
+                return rejected(format!("`{to_str}` exists and is not managed by spm"));
+            }
+        }
+    }
+    if exists(Path::new(PKG_DIR))? && !Path::new(PKG_DIR).is_dir() {
+        return rejected(format!("`{PKG_DIR}` is not a directory"));
+    }
+
+    let mut changed = 0;
+    for (from, to) in &copies {
+        let bytes = fs::read(from).map_err(|e| io_fail("read", from, e))?;
+        if file_hash(to)? == Some(sha256_hex(&bytes)) {
+            continue;
+        }
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|e| io_fail("create", parent, e))?;
+        }
+        fs::write(to, &bytes).map_err(|e| io_fail("write", to, e))?;
+        changed += 1;
+    }
+
+    // Remove files of packages that are no longer needed (they match the old lock).
+    let new_paths: Vec<String> =
+        lock.iter().flat_map(|p| p.files.iter().map(|f| f.path.clone())).collect();
+    for p in &old {
+        let mut removed_any = false;
+        for f in &p.files {
+            if !new_paths.contains(&f.path) && exists(Path::new(&f.path))? {
+                fs::remove_file(&f.path).map_err(|e| io_fail("remove", Path::new(&f.path), e))?;
+                removed_any = true;
+                changed += 1;
+            }
+        }
+        if removed_any {
+            let dir = Path::new(PKG_DIR).join(&p.name);
+            let _ = fs::remove_dir(&dir); // Only succeeds when empty.
+        }
+    }
+
+    let text = render_lock(&lock);
+    let lock_path = Path::new(LOCK_FILE);
+    if read_lock()?.as_deref() != Some(lock.as_slice()) {
+        fs::write(lock_path, text).map_err(|e| io_fail("write", lock_path, e))?;
+    }
+    for p in &lock {
+        let _ = writeln!(out, "{} {}", p.name, p.version);
+    }
+    let _ = writeln!(out, "installed {} packages, {} files changed", lock.len(), changed);
+    Ok(())
+}
+
+fn verify(out: &mut String) -> R<()> {
+    let Some(lock) = read_lock()? else {
+        return rejected(format!("no {LOCK_FILE} here; run spm install"));
+    };
+    if let Some(deps) = read_deps()? {
+        for (name, version) in &deps.requires {
+            if !lock.iter().any(|p| p.name == *name && p.version == *version) {
+                return rejected(format!("{LOCK_FILE} does not lock {name} {version}; run spm install"));
+            }
+        }
+    }
+    let problems = drift(&lock)?;
+    if !problems.is_empty() {
+        return rejected(problems.join("\n"));
+    }
+    let files: usize = lock.iter().map(|p| p.files.len()).sum();
+    let _ = writeln!(out, "ok: {} packages, {files} files match {LOCK_FILE}", lock.len());
+    Ok(())
+}
+
+fn list(out: &mut String) -> R<()> {
+    let Some(lock) = read_lock()? else {
+        return rejected(format!("no {LOCK_FILE} here; run spm install"));
+    };
+    for p in &lock {
+        let _ = writeln!(out, "{} {}", p.name, p.version);
+    }
+    Ok(())
+}
+
+// ----------------------------------------------------------------- SHA-256
+
+/// SHA-256 (FIPS 180-4) as lower-case hex.
+pub fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut message = data.to_vec();
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in message.chunks(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.chunks(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (slot, value) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *slot = slot.wrapping_add(value);
+        }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_known_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(
+            sha256_hex(&vec![b'a'; 1_000_000]),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+    }
+
+    #[test]
+    fn versions_and_names() {
+        assert_eq!(Version::parse("1.2.3"), Some(Version(1, 2, 3)));
+        assert!(Version::parse("1.2").is_none());
+        assert!(Version::parse("01.2.3").is_none());
+        assert!(Version::parse("1.2.x").is_none());
+        assert!(Version::parse("0.10.0") > Version::parse("0.9.9"));
+        assert!(valid_name("vec3") && valid_name("text_x"));
+        assert!(!valid_name("Vec3") && !valid_name("3d") && !valid_name("a-b") && !valid_name(""));
+        assert!(valid_file("vec3.s20") && !valid_file("vec3.rs") && !valid_file("../x.s20"));
+    }
+}
