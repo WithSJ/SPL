@@ -138,6 +138,15 @@ pub(crate) fn interpret_cases(entry:&str,limits:&[String],cases:&[PreparedCase])
     run_all(&spl,&words,cases)
 }
 
+/// Like [`interpret_cases`], with words such as `--sir` right after `run`.
+pub(crate) fn interpret_with(entry:&str,words:&[String],cases:&[PreparedCase])->Result<String,String>{
+    let spl=std::env::current_exe().map_err(|e|format!("cannot resolve spl: {}",e.kind()))?;
+    let mut all=vec!["run"];
+    all.extend(words.iter().map(String::as_str));
+    all.push(entry);
+    run_all(&spl,&all,cases)
+}
+
 fn run_all(executable:&Path,prefix:&[&str],cases:&[PreparedCase])->Result<String,String>{
     let cwd=std::env::current_dir().map_err(|e|format!("cannot resolve project directory: {}",e.kind()))?;
     let results:Vec<OnceLock<Result<Vec<String>,String>>>=cases.iter().map(|_|OnceLock::new()).collect();
