@@ -1,0 +1,13 @@
+module app
+# Input file: a CSV table whose first line holds the column names.
+# Argument: a column name. Prints the sum of that column. Column names are
+# matched without regard to upper and lower case, and the table may have
+# spaces around names. Example: -- score with header "id,Score" sums column 2.
+num t = res.match text.parse_i64 text.trim_ascii t it 0
+cells l = text.split l ","
+lower t = text.from_codes map text.codes t if and >= it 65 <= it 90 + it 32 it
+index hs name = opt.match vec.find_index hs text.eq it name it -1
+column rows i = map rows num at cells it i
+body s = res.match vec.slice text.split s "\n" 1 - len text.split s "\n" 1 keep it not text.is_blank_ascii it []
+header s = map cells at text.split s "\n" 0 lower it
+main args input = let i index header input lower at args 0 text.from_i64 sum column body input i

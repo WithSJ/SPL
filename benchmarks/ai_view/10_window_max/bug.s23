@@ -1,0 +1,9 @@
+module app
+# Arguments: K, then numbers. Prints the largest sum of K consecutive numbers.
+# Example: -- 2 1 5 2 8 prints 10
+num t = res.match text.parse_i64 t it 0
+nums args = map args num it
+rest xs = res.match vec.slice xs 1 - len xs 1 it []
+wsum xs i k = fold vec.range i + i k 0 + acc at xs it
+best xs k = fold vec.range 0 - len xs 1 wsum xs 0 k max acc wsum xs it k
+main args = let xs nums args text.from_i64 best rest xs at xs 0

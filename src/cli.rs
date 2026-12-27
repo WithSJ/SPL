@@ -68,6 +68,9 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
         crate::ai_view::enable();
         return run(rest.iter().map(OsString::from).collect());
     }
+    if let ["mem",rest @ ..] = args.as_slice() {
+        return run_mem(rest);
+    }
     if let ["--refine","project",rest @ ..] = args.as_slice() {
         return run_project_tool(rest,true);
     }
@@ -449,3 +452,40 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
 
 struct ProjectTestExe(String);
 impl Drop for ProjectTestExe {fn drop(&mut self){let _=fs::remove_file(&self.0);}}
+
+const MEM_USAGE:&str="usage: spl mem ask PROGRAM.exe --fn MODULE.NAME [--limit N] [-- PROGRAM ARGUMENTS...]\n       (PROGRAM.exe must be built with spl --ai-view)\n";
+/// `spl mem ask`: runs a program built with `--ai-view` and shows the first
+/// calls of one function with their arguments and results, then how the run
+/// ended. SPL runs are deterministic, so asking again gives the same answer.
+fn run_mem(args:&[&str])->Result<String,Failure>{
+    let (exe,rest)=match args{
+        ["--help"]=>return Ok(MEM_USAGE.into()),
+        ["ask",exe,rest @ ..]=>(*exe,rest),
+        _=>return Err(Failure::Refused(MEM_USAGE.into())),
+    };
+    let (mut watch,mut limit,mut program)=(None,5usize,Vec::new());
+    let mut i=0;
+    while i<rest.len(){
+        match rest[i]{
+            "--fn" if i+1<rest.len()=>{watch=Some(rest[i+1]);i+=2}
+            "--limit" if i+1<rest.len()=>{limit=rest[i+1].parse().ok().filter(|n|(1..=1000).contains(n)).ok_or_else(||Failure::Refused("--limit must be 1 to 1000".into()))?;i+=2}
+            "--"=>{program=rest[i+1..].to_vec();break}
+            _=>return Err(Failure::Refused(MEM_USAGE.into())),
+        }
+    }
+    let watch=watch.ok_or_else(||Failure::Refused(MEM_USAGE.into()))?;
+    let root=Root::current().map_err(Failure::Failed)?;
+    let path=root.fixture(exe).map_err(Failure::Refused)?;
+    let ran=std::process::Command::new(&path).args(&program).env("SPL_VIEW_WATCH",watch).env("SPL_VIEW_LIMIT",limit.to_string())
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).output()
+        .map_err(|e|Failure::Failed(format!("cannot run {exe}: {e}")))?;
+    let stderr=String::from_utf8_lossy(&ran.stderr);
+    let mut out=String::new();let mut found=false;
+    for line in stderr.lines(){
+        if let Some(view)=line.strip_prefix("spl-view "){out.push_str(view);out.push('\n');found=true}
+        else{out.push_str(line);out.push('\n')}
+    }
+    if !found{return Err(Failure::Rejected(format!("spl mem: {exe} printed no views; build it with spl --ai-view")))}
+    out.push_str(&match ran.status.code(){Some(c)=>format!("exit {c}\n"),None=>"exit (stopped by a signal)\n".into()});
+    Ok(out)
+}

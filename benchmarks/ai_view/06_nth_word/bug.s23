@@ -1,0 +1,7 @@
+module app
+# Arguments: N, then words. Prints the N-th word, counting from 1.
+# Example: -- 2 red green blue prints word=green
+num t = res.match text.parse_i64 t it 0
+rest xs = res.match vec.slice xs 1 - len xs 1 it []
+pick ws n = at ws n
+main args = let n num at args 0 text.concat "word=" pick rest args n

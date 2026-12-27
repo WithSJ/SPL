@@ -53,3 +53,27 @@ fn build(r:&Path,view:bool,out:&str)->common::Ran{
     assert!(frame.contains("..")&&frame.ends_with(" n=0"),"{frame}");
     assert!(frame.len()<200,"{frame}");
 }
+const LOOKUP:&str="module app\nlower t = text.from_codes map text.codes t if and >= it 65 <= it 90 + it 32 it\nindex hs name = opt.match vec.find_index hs text.eq it name it -1\nmain args = let hs map [\"id\" \" Score \"] lower it at hs index hs at args 0\n";
+#[test]fn mem_ask_shows_calls_with_their_results(){
+    let r=fresh_dir("aiv-ask");
+    put(&r,"app.s23",LOOKUP);
+    let c=spl(&r,&["--ai-view","--refine","--dialect","spl23","compile","app.s23","-o","build/v.exe"]);assert_eq!(c.status,Some(0),"{c:?}");
+    let a=spl(&r,&["mem","ask","build/v.exe","--fn","app.index","--","--","score"]);
+    assert_eq!(a.status,Some(0),"{a:?}");
+    let lines:Vec<&str>=a.stdout.lines().collect();
+    assert_eq!(lines[0],"call 1 app.index hs=[n=2: \"id\" \" score \"] name=\"score\" -> -1","{a:?}");
+    assert_eq!(lines[1],"trap[index] at app.s23:4:50","{a:?}");
+    assert_eq!(lines[2],"app.index: 1 calls, 1 shown","{a:?}");
+    assert_eq!(*lines.last().unwrap(),"exit 101","{a:?}");
+    let two=spl(&r,&["mem","ask","build/v.exe","--fn","app.lower","--limit","1","--","--","id"]);
+    assert_eq!(two.stdout,"call 1 app.lower t=\"id\" -> \"id\"\napp.lower: 2 calls, 1 shown\nexit 0\n","{two:?}");
+}
+#[test]fn mem_ask_needs_an_ai_view_build(){
+    let r=fresh_dir("aiv-ask-plain");
+    put(&r,"app.s23",LOOKUP);
+    let c=spl(&r,&["--refine","--dialect","spl23","compile","app.s23","-o","build/p.exe"]);assert_eq!(c.status,Some(0),"{c:?}");
+    let a=spl(&r,&["mem","ask","build/p.exe","--fn","app.index","--","--","id"]);
+    assert_eq!(a.status,Some(1),"{a:?}");
+    assert!(a.stderr.contains("build it with spl --ai-view"),"{a:?}");
+    assert_eq!(spl(&r,&["mem","ask","build/p.exe"]).status,Some(2));
+}

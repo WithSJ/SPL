@@ -1,0 +1,9 @@
+module app
+record S name text total i64 count i64
+# Each argument is name:total:count. Prints name=average for each, one per line.
+# Example: -- ann:30:3 prints ann=10
+num t = res.match text.parse_i64 t it 0
+parse t = let p text.split t ":" S.new at p 0 num at p 2 num at p 1
+avg s = / S.total s S.count s
+line s = text.concat text.concat S.name s "=" text.from_i64 avg s
+main args = text.join map args line parse it "\n"

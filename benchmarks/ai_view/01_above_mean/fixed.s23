@@ -1,0 +1,10 @@
+module app
+# Prints the average of the scores that are above the mean score.
+# Arguments: the scores. Example: -- 10 20 30 40 prints 35
+num t = res.match text.parse_i64 t it 0
+nums args = map args num it
+mean xs = / sum xs len xs
+top xs = fold xs 0 max acc it
+above xs t = keep xs > it t
+avg xs = / sum xs len xs
+main args = let xs nums args text.from_i64 avg above xs mean xs

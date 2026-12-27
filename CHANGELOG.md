@@ -6,6 +6,9 @@
   traps also print the active calls with short views of their arguments, found by
   replaying the run; `spl --refine --dialect spl23 map FILE` prints a compact map of
   records and functions. Builds without `--ai-view` are unchanged. tests/ai_view_cli.rs.
+- `spl mem ask PROGRAM --fn NAME` shows the first calls of a function with their
+  arguments and results, in a program built with `--ai-view`. Trap card benchmark:
+  benchmarks/ai_view/RESULTS.md (no gain on 12 small seeded bugs).
 - `--refine` (SPL20, SPL21) and SPL22 onwards build a loop's next state by
   consuming the old one, through `if`, `let`, matches and helper calls, instead of
   copying it. Read-only matches and element reads borrow, and `text.at`,
