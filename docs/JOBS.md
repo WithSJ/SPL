@@ -32,6 +32,9 @@ reply s status answer = S.new if == status 0 + S.step s 1 2 text.join answer ""
 | `["replace" path t]`, `["replace_hex" path hex]` | `[]`; readers see the old or the new content | write |
 | `["run" seconds program arg ...]` | `[exit stdout stderr]` | run |
 | `["http" seconds method url body name value ...]` | `[status body name value ...]`, names in lower case | net |
+| `["tcp" seconds host:port hex]` | `[hex]`: sends the bytes, closes the sending side, returns all that comes back | net |
+| `["udp" seconds host:port hex]` | `[hex]`: sends one datagram, returns the first one back | net |
+| `["dns" host]` | the host's addresses, each once | net, any port of that host |
 
 `append`, `write` and `replace` return after the data was synced to the disk, so a
 journal line written before a step is there after a crash.
