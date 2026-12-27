@@ -13,13 +13,20 @@ fn interpret(dir:&Path,sir:bool)->Ran{
     run(c.arg("main.s23"))
 }
 
-/// Builds `main.s23` with the native backend and runs it.
-fn native(dir:&Path)->Ran{
+/// The native backend makes x86-64 code; elsewhere it says so and nothing runs.
+const NATIVE:bool=cfg!(target_arch="x86_64")&&(cfg!(target_os="linux")||cfg!(windows));
+
+/// Builds `main.s23` with the native backend and runs it; `None` where it cannot build yet.
+fn native(dir:&Path)->Option<Ran>{
     let _=fs::remove_dir_all(dir.join("build"));
     fs::write(dir.join("spl.project"),"spl-project 1\ndialect spl23\nentry main.s23\nbackend native\noutput build/native.exe\n").unwrap();
     let built=spl(dir,&["project","build"]);
+    if !NATIVE{
+        assert_eq!(built,Ran::new(3,"","spl: backend native: this first version makes x86-64 code for Linux and Windows only\n"));
+        return None
+    }
     assert_eq!(built.status,Some(0),"{built:?}");
-    run(Command::new(dir.join("build/native.exe")).current_dir(dir))
+    Some(run(Command::new(dir.join("build/native.exe")).current_dir(dir)))
 }
 
 /// The interpreter, SIR, the Rust backend and the native backend agree on `source`.
@@ -31,7 +38,7 @@ fn agree(dir:&Path,source:&str)->Ran{
     assert_eq!(built.status,Some(0),"{source}\n{built:?}");
     let rust=run(Command::new(dir.join("build/app.exe")).current_dir(dir));
     assert_eq!(sir,rust,"Rust backend and SIR differ on\n{source}");
-    assert_eq!(sir,native(dir),"native backend and SIR differ on\n{source}");
+    if let Some(n)=native(dir){assert_eq!(sir,n,"native backend and SIR differ on\n{source}");}
     sir
 }
 
@@ -156,7 +163,7 @@ fn random_programs_agree(){
         assert_eq!(checked.status,Some(0),"seed {seed} does not check:\n{source}\n{checked:?}");
         let sir=interpret(&dir,true);
         assert_eq!(sir,interpret(&dir,false),"seed {seed}:\n{source}");
-        assert_eq!(sir,native(&dir),"native backend, seed {seed}:\n{source}");
+        if let Some(n)=native(&dir){assert_eq!(sir,n,"native backend, seed {seed}:\n{source}");}
         if sir.status==Some(101){traps+=1}else{values+=1}
     }
     // Both outcomes must be common for the comparison to mean much.
@@ -170,15 +177,20 @@ fn project_backends(){
     fs::write(dir.join("src/main.s23"),"module app\nxs = [7 8 9]\nmain = map vec.range 0 len xs * 2 at xs it\n").unwrap();
     fs::write(dir.join("out.txt"),"[14, 16, 18]\n").unwrap();
     let manifest=|backend:&str|fs::write(dir.join("spl.project"),format!("spl-project 1\ndialect spl23\nentry src/main.s23\n{backend}output build/app.exe\ntest one\nstdout out.txt\nend\n")).unwrap();
-    let both="backend rust:\nPASS one\n1/1 cases passed\nbackend native:\nPASS one\n1/1 cases passed\nSIR reference:\nPASS one\n1/1 cases passed\n";
+    let pass="PASS one\n1/1 cases passed\n";
+    let native_part=if NATIVE{pass.to_owned()}else{"not run: backend native: this first version makes x86-64 code for Linux and Windows only\n".to_owned()};
+    let both=format!("backend rust:\n{pass}backend native:\n{native_part}SIR reference:\n{pass}");
+    let both=both.as_str();
     manifest("");
     assert_eq!(spl(&dir,&["project","test","--backends"]),Ran::new(0,both,""));
     manifest("backend native\n");
     // A native project builds and tests with the native backend.
-    assert_eq!(spl(&dir,&["project","test"]),Ran::new(0,"PASS one\n1/1 cases passed\n",""));
     assert_eq!(spl(&dir,&["project","test","--backends"]),Ran::new(0,both,""));
-    assert_eq!(spl(&dir,&["project","build"]),Ran::new(0,"wrote build/app.exe\n",""));
-    assert_eq!(run(Command::new(dir.join("build/app.exe")).current_dir(&dir)),Ran::new(0,"[14, 16, 18]\n",""));
+    if NATIVE{
+        assert_eq!(spl(&dir,&["project","test"]),Ran::new(0,pass,""));
+        assert_eq!(spl(&dir,&["project","build"]),Ran::new(0,"wrote build/app.exe\n",""));
+        assert_eq!(run(Command::new(dir.join("build/app.exe")).current_dir(&dir)),Ran::new(0,"[14, 16, 18]\n",""));
+    }
     // A program that SIR cannot express yet: the Rust backend runs, SIR says why not.
     fs::write(dir.join("src/main.s23"),"module app\nmain = \"[14, 16, 18]\"\n").unwrap();
     manifest("");

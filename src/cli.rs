@@ -604,6 +604,7 @@ fn run_project_tool(args:&[&str],refined:bool)->Result<String,Failure>{
                 Ok(r)=>(true,r),
                 // A program SIR cannot express yet is reported, not failed.
                 Err(Failure::Rejected(r)) if r.contains("SIR does not support")=>(true,format!("not run: {}\n",r.split(": ").last().unwrap_or(&r))),
+                Err(Failure::Failed(r)) if r.contains(crate::native::X64_ONLY)=>(true,format!("not run: {}\n",crate::native::X64_ONLY)),
                 Err(Failure::Rejected(r)|Failure::Failed(r)|Failure::Refused(r)|Failure::Format(r,_))=>(false,r),
             };
             let ((native_ok,native_report),(sir_ok,sir_report))=(other("native"),other("sir"));

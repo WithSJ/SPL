@@ -19,10 +19,13 @@ use std::process::Command;
 const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libsplrt.a"));
 const RUNTIME_LIBS: &str = include_str!(concat!(env!("OUT_DIR"), "/splrt.libs"));
 
+/// Why the native backend refuses on other processors.
+pub const X64_ONLY: &str = "backend native: this first version makes x86-64 code for Linux and Windows only";
+
 /// Builds `sir` into an executable inside `temp`.
 pub fn compile(sir: &crate::sir::Module, files: &[(usize, String)], limits: crate::spl23_limits::Limits, temp: &TempDir) -> Result<PathBuf, String> {
-    if !cfg!(target_arch = "x86_64") {
-        return Err("backend native: this first version makes x86-64 code only".into());
+    if !(cfg!(target_arch = "x86_64") && (cfg!(target_os = "linux") || cfg!(windows))) {
+        return Err(X64_ONLY.into());
     }
     let windows = cfg!(windows);
     let settings = codegen::Settings { list: limits.list, depth: limits.depth, data: limits.data, windows };
