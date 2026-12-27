@@ -43,21 +43,21 @@ functions, for example `spm doc yaml`.
 | 31 | LaTeX table | out/latex | - | full | escaping, tabular | done |
 | 32 | Wavefront OBJ | mesh/obj | basic | basic | vertices and faces | done |
 | 33 | STL (ASCII) | mesh/stl | basic | full | triangles; normals written as 0 0 0 | done |
-| 34 | PPM / PGM / PBM | image/pnm | full | full | plain-text P1 P2 P3 | planned |
-| 35 | BMP | image/bmp | basic | full | 24/32-bit uncompressed | planned |
-| 36 | PNG | image/png | full | full | all colour types and bit depths, no interlace; written uncompressed | planned |
-| 37 | GIF | image/gif | header | - | size, frames, comments | planned |
-| 38 | JPEG | image/jpeg | header | - | size, components, segments | planned |
-| 39 | WebP | image/webp | header | - | size, kind | planned |
-| 40 | TGA | image/tga | basic | full | uncompressed and RLE true-colour | planned |
-| 41 | ICO | image/ico | basic | full | directory and embedded images | planned |
-| 42 | WAV | audio/wav | full | full | PCM 8/16/24/32-bit | planned |
-| 43 | MIDI | audio/midi | basic | basic | notes and tempo | planned |
-| 44 | MP3 | audio/mp3 | header | - | ID3v1/v2 tags, frame header, duration estimate | planned |
-| 45 | FLAC | audio/flac | header | - | stream info, tags | planned |
-| 46 | OGG | audio/ogg | header | - | pages, codec, duration | planned |
-| 47 | MP4 / MOV / M4A | video/mp4 | header | - | box tree, duration, tracks, codecs, size | planned |
-| 48 | AVI | video/avi | header | - | size, frames, fps, codecs | planned |
+| 34 | PPM / PGM / PBM | image/pnm | full | full | plain-text P1 P2 P3 | done |
+| 35 | BMP | image/bmp | basic | full | 24/32-bit uncompressed | done |
+| 36 | PNG | image/png | full | full | all colour types and bit depths, no interlace; written uncompressed | done |
+| 37 | GIF | image/gif | header | - | size, frames, comments | done |
+| 38 | JPEG | image/jpeg | header | - | size, components, segments | done |
+| 39 | WebP | image/webp | header | - | size, kind | done |
+| 40 | TGA | image/tga | basic | full | uncompressed and RLE true-colour | done |
+| 41 | ICO | image/ico | basic | full | directory and embedded images | done |
+| 42 | WAV | audio/wav | full | full | PCM 8/16/24/32-bit | done |
+| 43 | MIDI | audio/midi | basic | basic | notes and tempo | done |
+| 44 | MP3 | audio/mp3 | header | - | ID3v1/v2 tags, frame header, duration estimate | done |
+| 45 | FLAC | audio/flac | header | - | stream info, tags | done |
+| 46 | OGG | audio/ogg | header | - | pages, codec, duration | done |
+| 47 | MP4 / MOV / M4A | video/mp4 | header | - | box tree, duration, tracks, codecs, size | done |
+| 48 | AVI | video/avi | header | - | size, frames, fps, codecs | done |
 | 49 | ZIP | archive/zip | full | full | stored and deflate read; written stored; no ZIP64 or encryption | planned |
 | 50 | GZIP | archive/gzip | full | full | written uncompressed | planned |
 | 51 | TAR | archive/tar | full | full | ustar; no long-name extensions | planned |

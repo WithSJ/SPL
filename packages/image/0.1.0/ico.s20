@@ -1,0 +1,17 @@
+module ico
+#: ICO icon files: directory and embedded PNG or BMP images.
+import b pkg/bytes/bytes.s20
+#: [width height bits size offset ...], five numbers per image
+export entries [i64] -> res [i64]
+#: file bytes of image i, [] if missing; PNG images can go to png.read
+export image [i64] i64 -> [i64]
+#: icon holding one PNG file of the given width and height (up to 256)
+export build i64 i64 [i64] -> [i64]
+side n = if == n 0 256 n
+field d i k = if == k 0 self.side at d i if == k 1 self.side at d + i 1 if == k 2 b.le d + i 6 2 if == k 3 b.le d + i 8 4 b.le d + i 12 4
+all_ d n = map vec.range 0 * 5 n self.field d + 6 * 16 / it 5 % it 5
+fits v n = all vec.range 0 / len v 5 <= + at v + 3 * 5 it at v + 4 * 5 it n
+check v n = if self.fits v n res.ok v res.err error.invalid_text
+entries d = if and b.is_at d 0 [0 0 1 0] >= len d + 6 * 16 b.le d 4 2 self.check self.all_ d b.le d 4 2 len d res.err error.invalid_text
+image d i = res.match self.entries d if and >= i 0 < * 5 i len it b.cut d at it + 4 * 5 i at it + 3 * 5 i [] []
+build w h v = vec.concat vec.concat [0 0 1 0 1 0 % w 256 % h 256 0 0 1 0 32 0] vec.concat b.put_le len v 4 b.put_le 22 4 v

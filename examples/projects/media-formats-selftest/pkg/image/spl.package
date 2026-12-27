@@ -1,0 +1,20 @@
+spl-package 1
+name image
+version 0.1.0
+dialect spl20
+summary Images: PNG, BMP, TGA, PPM/PGM/PBM pixels in and out; ICO; GIF, JPEG, WebP headers.
+file pix.s20
+file png.s20
+file bmp.s20
+file tga.s20
+file pnm.s20
+file ico.s20
+file gif.s20
+file jpeg.s20
+file webp.s20
+require strx 0.1.0
+require ascii 0.1.0
+require cut 0.1.0
+require uni 0.1.0
+require bytes 0.1.0
+require deflate 0.1.0

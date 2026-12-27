@@ -1,0 +1,30 @@
+module images
+import b pkg/bytes/bytes.s20
+import p pkg/image/png.s20
+import m pkg/image/bmp.s20
+import t pkg/image/tga.s20
+import n pkg/image/pnm.s20
+import i pkg/image/ico.s20
+import g pkg/image/gif.s20
+import j pkg/image/jpeg.s20
+import w pkg/image/webp.s20
+import x pkg/image/pix.s20
+import z pkg/deflate/zlib.s20
+import e pkg/deflate/deflate.s20
+export run text [i64] -> text
+export back text [i64] -> text
+export pnmt text -> text
+export pixt -> text
+export zt [i64] -> text
+# Case helpers for the image package.
+nums v = text.join map v text.from_i64 it " "
+r x = res.match x self.nums it text.concat "ERR" text.from_i64 error.code it
+two a c = text.join [self.r a self.r c] "\n"
+wd x = res.match x at it 0 1
+back q d = if text.eq q "png" b.to_hex p.build self.wd p.info d res.match p.read d it [] if text.eq q "bmp" b.to_hex m.build self.wd p.info d res.match p.read d it [] if text.eq q "tga" b.to_hex t.build self.wd p.info d res.match p.read d it [] if text.eq q "ico" b.to_hex i.build self.wd p.info d 9 d if text.eq q "ppm" n.ppm self.wd p.info d res.match p.read d it [] if text.eq q "pgm" n.pgm self.wd p.info d res.match p.read d it [] n.pbm self.wd p.info d res.match p.read d it []
+run q d = if text.eq q "png" text.join [self.two p.info d p.read d text.join p.texts d "|"] "\n" if text.eq q "bmp" self.two m.info d m.read d if text.eq q "tga" self.two t.info d t.read d if text.eq q "ico" text.join [self.r i.entries d b.to_hex i.image d 1] "\n" if text.eq q "gif" text.join [self.r g.info d text.join g.comments d "|"] "\n" if text.eq q "jpeg" text.join [self.r j.info d self.nums j.segments d j.comment d] "\n" if text.eq q "webp" self.r w.info d "?"
+pnmt s = text.join [self.two n.info s n.read s self.two n.info "P1 3 1 101" n.read "P1 3 1 101" self.two n.info "P6 1 1 255" n.read "P3 1 1 255 1 2"] "\n"
+sh q = res.match q b.to_hex it text.concat "ERR" text.from_i64 error.code it
+zt d = text.join [self.sh z.read d self.sh z.read vec.push d 0 self.sh z.read z.build [1 2 3] self.sh e.inflate e.store [] 0 self.sh e.inflate [7] 0 self.sh e.inflate [] 0] "\n"
+c = x.rgba 10 20 30 40
+pixt = self.nums vec.concat [x.rgb 1 2 3 x.red self.c x.green self.c x.blue self.c x.alpha self.c x.gray x.rgb 255 0 0 if x.opaque [self.c] 1 0] vec.concat x.set x.fill 2 2 7 2 1 1 9 x.flip [1 2 3 4] 2

@@ -1,0 +1,21 @@
+module jpeg
+#: JPEG headers: size, components, segments, comment. No pixel decoding.
+import b pkg/bytes/bytes.s20
+#: [width height components bits progressive]; error if no frame header is found
+export info [i64] -> res [i64]
+#: [marker offset length ...] of the segments before the image data
+export segments [i64] -> [i64]
+#: comment segment (ASCII), "" if none
+export comment [i64] -> text
+last v = at v - len v 1
+stop d i = or or < i 0 > + i 4 len d or != at d i 255 == at d + i 1 218
+follow d i = + + i 2 b.be d + i 2 2
+walk d = loop.while 65536 [2] not self.stop d self.last acc vec.push acc self.follow d self.last acc
+segs d = keep self.walk d and < + it 3 len d == at d it 255
+segv d v = map vec.range 0 * 3 len v if == % it 3 0 at d + at v / it 3 1 if == % it 3 1 at v / it 3 b.be d + at v / it 3 2 2
+is_jpeg d = b.is_at d 0 [255 216 255]
+segments d = if self.is_jpeg d self.segv d self.segs d []
+is_sof m = and and >= m 192 <= m 207 not any [196 200 204] == it m
+infov d i = if > + i 10 len d res.err error.invalid_text res.ok [b.be d + i 7 2 b.be d + i 5 2 at d + i 9 at d + i 4 if == % - at d + i 1 192 4 2 1 0]
+info d = if self.is_jpeg d opt.match vec.find self.segs d self.is_sof at d + it 1 self.infov d it res.err error.invalid_text res.err error.invalid_text
+comment d = if self.is_jpeg d opt.match vec.find self.segs d == at d + it 1 254 b.tag d + it 4 - b.be d + it 2 2 2 "" ""

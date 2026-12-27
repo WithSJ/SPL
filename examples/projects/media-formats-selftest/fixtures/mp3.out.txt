@@ -1,0 +1,4 @@
+20 3 64 22050 1 22
+574
+TIT2|Título|TPE1|Asha|TALB|ABC|TSSE|Lavf60.16.101
+TÃ­tulo|Asha|ABC||
