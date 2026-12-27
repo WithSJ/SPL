@@ -60,7 +60,7 @@ impl RecordOp {
     }
     pub fn arity(self,schemas:&[RecordSchema])->Option<usize>{
         let schema=schemas.get(self.record())?;
-        if !(1..=8).contains(&schema.fields.len()){return None}
+        if !(1..=16).contains(&schema.fields.len()){return None}
         match self{
             Self::New{..}=>Some(schema.fields.len()),
             Self::Get{field,..}=>schema.fields.get(field).map(|_|1),
@@ -80,7 +80,7 @@ pub fn validate_schema(schema:&RecordSchema)->Result<(),String>{
         return Err(format!("record '{}' must have a qualified module.Type name",schema.name))
     };
     if !identifier(module)||!identifier(record){return Err("invalid nominal record name".into())}
-    if !(1..=8).contains(&schema.fields.len()){return Err(format!("record '{}' requires 1 to 8 scalar fields",schema.name))}
+    if !(1..=16).contains(&schema.fields.len()){return Err(format!("record '{}' requires 1 to 16 fields",schema.name))}
     if record.len()+4>64{return Err("record constructor exceeds qualified token limit".into())}
     let mut ops=BTreeSet::from(["new".to_owned()]);
     for (field,_) in &schema.fields{
@@ -118,8 +118,8 @@ mod tests{
             assert!(!s.is_copy(),"{types:?}");
             assert!(validate_schema(&s).is_ok(),"{types:?}");
         }
-        assert!(validate_schema(&schema(&[FieldType::Text;8])).is_ok());
-        assert!(validate_schema(&schema(&[FieldType::Text;9])).is_err());
+        assert!(validate_schema(&schema(&[FieldType::Text;16])).is_ok());
+        assert!(validate_schema(&schema(&[FieldType::Text;17])).is_err());
         assert!(validate_schema(&schema(&[])).is_err());
     }
     #[test] fn invalid_and_conflicting_schema_names(){

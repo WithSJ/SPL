@@ -50,3 +50,14 @@ fn both(r:&Path,b:&str,input:&str)->(common::Ran,String){
     let (n,_)=both(&r,"record W seen dict text\nget1 w = opt.match dict.get W.seen w \"k\" it \"?\"\nmain args input = text.concat get1 W.new dict.set dict.empty 2 \"k\" \"v\" text.of dict.len W.seen W.new dict.empty 0","");
     assert_eq!(n.stdout,"v0\n","{n:?}");
 }
+#[test]fn records_hold_up_to_16_fields(){
+    let r=fresh_dir("data23-fields");
+    let fields:String=(1..=16).map(|i|format!(" f{i} text")).collect();
+    let values:String=(1..=16).map(|i|format!(" \"v{i}\"")).collect();
+    let (n,_)=both(&r,&format!("record R{fields}\nmain args input = text.concat R.f1 R.with_f1 R.new{values} \"a\" R.f16 R.new{values}"),"");
+    assert_eq!(n.stdout,"av16\n","{n:?}");
+    let fields:String=(1..=17).map(|i|format!(" f{i} i64")).collect();
+    put(&r,"app.s23",&format!("module app\nrecord R{fields}\nmain args input = \"\"\n"));
+    let c=spl(&r,&["--dialect","spl23","check","app.s23"]);
+    assert_eq!(c.status,Some(1));assert!(c.stderr.contains("record has more than 16 fields"),"{c:?}");
+}
