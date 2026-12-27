@@ -1,0 +1,38 @@
+module vec3
+# 3D vectors of fixed-point numbers (see the fixed package).
+import f pkg/fixed/fixed.s20
+record V x i64 y i64 z i64
+export record V
+export v i64 i64 i64 -> V
+export x V -> i64
+export y V -> i64
+export z V -> i64
+export add V V -> V
+export sub V V -> V
+export mul V V -> V
+export scale V i64 -> V
+export neg V -> V
+export dot V V -> i64
+export cross V V -> V
+export norm V -> i64
+export unit V -> V
+export lerp V V i64 -> V
+export reflect V V -> V
+export text V -> text
+v a b c = V.new a b c
+x p = V.x p
+y p = V.y p
+z p = V.z p
+add a b = V.new + V.x a V.x b + V.y a V.y b + V.z a V.z b
+sub a b = V.new - V.x a V.x b - V.y a V.y b - V.z a V.z b
+mul a b = V.new f.mul V.x a V.x b f.mul V.y a V.y b f.mul V.z a V.z b
+scale a k = V.new f.mul V.x a k f.mul V.y a k f.mul V.z a k
+neg a = V.new - 0 V.x a - 0 V.y a - 0 V.z a
+dot a b = + + f.mul V.x a V.x b f.mul V.y a V.y b f.mul V.z a V.z b
+cross a b = V.new - f.mul V.y a V.z b f.mul V.z a V.y b - f.mul V.z a V.x b f.mul V.x a V.z b - f.mul V.x a V.y b f.mul V.y a V.x b
+norm a = f.sqrt self.dot a a
+unit a = self.unitl a self.norm a
+unitl a l = if == l 0 a V.new f.div V.x a l f.div V.y a l f.div V.z a l
+lerp a b t = self.add a self.scale self.sub b a t
+reflect d n = self.sub d self.scale n * 2 self.dot d n
+text a = text.join [f.text V.x a f.text V.y a f.text V.z a] " "
