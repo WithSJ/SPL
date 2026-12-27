@@ -136,7 +136,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
     // Scalar-only records retain the exact earlier Copy layout; a record
     // containing Text owns its Strings and is Clone, never Copy.
     for (id,record) in module.records.iter().enumerate(){
-        let fields=record.fields.iter().enumerate().map(|(i,(_,t))|format!("f{i}:{}",if *t==FieldType::Text{"String"}else{t.spelling()})).collect::<Vec<_>>().join(",");
+        let fields=record.fields.iter().enumerate().map(|(i,(_,t))|format!("f{i}:{}",t.rust())).collect::<Vec<_>>().join(",");
         let derive=if record.is_copy(){"Clone,Copy"}else{"Clone"};
         writeln!(output,"#[allow(non_camel_case_types)] #[derive({derive})] pub struct R_{id}{{{fields}}}").expect("string formatting");
         let mut fmt=format!("f.debug_struct({:?})",record.name);
@@ -742,11 +742,11 @@ impl Emit<'_>{
                     // An escaping Text field is an owned value. Clone only
                     // that field, not its whole record; scalar fields still
                     // copy directly from a non-Copy or borrowed record.
-                    if schema.fields[field].1==FieldType::Text{return format!("({}).f{field}.clone()",local(id))}
+                    if schema.fields[field].1.owned(){return format!("({}).f{field}.clone()",local(id))}
                     if self.borrowed_items.contains(&id)||!schema.is_copy(){return format!("({}).f{field}",local(id))}
                 }
                 if let Some(element)=self.element_ref(&args[0]){
-                    return format!("{element}.f{field}{}",if schema.fields[field].1==FieldType::Text{".clone()"}else{""})
+                    return format!("{element}.f{field}{}",if schema.fields[field].1.owned(){".clone()"}else{""})
                 }
                 // The evaluated temporary owns its fields, so projection can
                 // move out its Text without a second clone.
