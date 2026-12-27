@@ -9,3 +9,5 @@
 *.exe
 *.pdb
 __pycache__/
+# Test fixtures may be archives or binaries on purpose.
+!**/fixtures/**
