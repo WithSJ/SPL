@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 #[allow(dead_code)]
 #[path="spl11_host_runtime.rs"]
-mod host;
+pub(crate) mod host;
 mod value;
 mod ops;
 mod loops;

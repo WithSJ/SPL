@@ -479,6 +479,8 @@ fn interpreted_entry(root:&Root,file:&str)->Result<(spl2_project::Project,spl1d_
 fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
     let root=Root::current().map_err(Failure::Failed)?;
     let mut args=args.peekable();
+    // `spl run --sir`: the same program through SPL's own intermediate language.
+    let sir=args.next_if(|a|a=="--sir").is_some();
     let mut limits=crate::spl23_limits::Limits::default();
     let mut set=Vec::new();
     while args.next_if(|a|a=="--limit").is_some(){
@@ -497,6 +499,18 @@ fn interpret(args:impl Iterator<Item=OsString>)->Result<String,Failure>{
     let (project,checked)=interpreted_entry(&root,&file)?;
     let extra=crate::interp::extra_stack(&checked,limits);
     let args:Vec<OsString>=args.collect();
+    if sir{
+        if !checked.spl23||!checked.has_main(){return Err(Failure::Refused("--sir runs an SPL23 program with main".into()))}
+        let module=crate::sir::build(&checked).map_err(|e|Failure::Rejected(format!("spl23: {file}: {e}")))?;
+        let sir_limits=crate::sir::eval::Limits{list:limits.list as usize,depth:limits.depth as u64};
+        let thread=std::thread::Builder::new().stack_size(STACK_BYTES+extra*4)
+            .spawn(move||crate::sir::run_main(&module,&project.source_map,sir_limits,args.into_iter()));
+        return match thread.map(|t|t.join()){
+            Ok(Ok(()))=>Ok(String::new()),
+            Ok(Err(_))=>Err(Failure::Failed("internal error".into())),
+            Err(e)=>Err(Failure::Failed(format!("cannot start a thread: {e}"))),
+        }
+    }
     let program=move||match checked.window(){
         Some(functions)=>crate::interp::run_window(checked,project.source_map,functions,limits,args),
         None if checked.job().is_some()=>crate::interp::run_job(&checked,&project.source_map,checked.job().unwrap(),limits,args),

@@ -13,6 +13,7 @@ pub mod lexer;
 pub mod parser;
 pub mod paths;
 pub mod rustc;
+pub mod sir;
 pub mod spl1d_parse;
 pub mod spl1d_check;
 pub mod spl1d_emit;
