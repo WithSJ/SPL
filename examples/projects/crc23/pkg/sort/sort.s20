@@ -1,0 +1,23 @@
+module sort
+#: Sort and search [i64]; insertion based, for up to a few thousand items.
+#: ascending copy
+export asc [i64] -> [i64]
+#: descending copy
+export desc [i64] -> [i64]
+#: ascending without duplicates
+export uniq [i64] -> [i64]
+#: reversed copy
+export rev [i64] -> [i64]
+#: true if non-decreasing
+export is_asc [i64] -> bool
+#: insert x into an ascending list
+export insert [i64] i64 -> [i64]
+#: count of items < x
+export rank [i64] i64 -> i64
+insert s x = vec.concat vec.push keep s <= it x x keep s > it x
+asc s = fold s [] self.insert acc it
+rev s = map vec.range 0 len s at s - - len s 1 it
+desc s = self.rev self.asc s
+uniq s = fold self.asc s [] if and > len acc 0 == at acc - len acc 1 it acc vec.push acc it
+is_asc s = all vec.range 1 len s <= at s - it 1 at s it
+rank s x = len keep s < it x

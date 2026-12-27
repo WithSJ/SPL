@@ -3,6 +3,13 @@
 SPL23 is an explicitly selected dialect (`--dialect spl23`, manifest `dialect
 spl23`, sources `.s23`). It is SPL22 plus `let` and usable floats. SPL20, SPL21 and SPL22 are unchanged.
 
+## Imports
+
+An SPL23 project may import `.s20` and `.s22` modules as well as `.s23`, so SPM
+packages (written in SPL20) work in SPL23 projects. The entry file stays `.s23`.
+An imported older module is read with SPL23 rules; the only difference that can
+matter is that `let` is a reserved word.
+
 ## let
 
 ```text

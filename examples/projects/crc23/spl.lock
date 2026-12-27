@@ -1,0 +1,5 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package sort 0.1.0
+file pkg/sort/spl.package 1d7986bd154ca6114ac81c4e907093438d9e566f6890d1d1cd70a5cd284dbc2f
+file pkg/sort/sort.s20 ebd26fc87ab072fe21f598b0620ff81c779a91a13fd9530622b67230f4fa667c
