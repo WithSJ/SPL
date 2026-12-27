@@ -220,6 +220,15 @@ pub(super) fn float(op:FloatOp,[a,b,c]:[Value;3],site:Site)->Value{
             let ys=spl_gl_map(a.string(),b.int(),&xs,site.program.list_limit()).unwrap_or_else(|kind|site.trap(kind));
             Value::res(ys.map(|ys|Value::List(Rc::new(List::Values(ys.into_iter().map(Float).collect())))))
         }
+        TextByte=>Value::Int(usize::try_from(b.int()).ok().and_then(|i|a.string().as_bytes().get(i)).map_or_else(||site.trap("index"),|&x|i64::from(x))),
+        TextCut=>{
+            let s=a.string();
+            let part=usize::try_from(b.int()).ok().zip(usize::try_from(c.int()).ok()).and_then(|(x,n)|x.checked_add(n).and_then(|e|s.get(x..e)));
+            Value::text(part.unwrap_or_else(||site.trap("index")).to_owned())
+        }
+        IsDigit=>Bool((48..=57).contains(&a.int())),
+        IsAlpha=>Bool((65..=90).contains(&a.int())||(97..=122).contains(&a.int())),
+        IsSpace=>Bool(matches!(a.int(),9|10|13|32)),
         TextFromCode=>Value::text(code(a.int()).to_string()),
         TextFromCodes=>Value::text(a.slice().iter().copied().map(code).collect()),
         TextCodes=>Value::ints(a.string().chars().map(|c|c as i64).collect()),

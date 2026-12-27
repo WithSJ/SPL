@@ -766,6 +766,11 @@ impl Emit<'_>{
             F::Fixed=>format!("{{let x:f64={};let d:i64={};if !(0..=17).contains(&d){{{};}}format!(\"{{:.*}}\",d as usize,x)}}",v(0),v(1),self.trap(n,"domain")),
             // Both operands evaluate L-to-R first; then the message goes to
             // stderr (write errors are ignored) and the value is returned unchanged.
+            F::TextByte=>format!("{{let s:&str={};let i:i64={};usize::try_from(i).ok().and_then(|i|s.as_bytes().get(i)).map(|&b|i64::from(b)).unwrap_or_else(||{})}}",self.text_ref(&args[0]),v(1),self.trap(n,"index")),
+            F::TextCut=>format!("{{let s:&str={};let a:i64={};let c:i64={};usize::try_from(a).ok().zip(usize::try_from(c).ok()).and_then(|(a,c)|a.checked_add(c).and_then(|e|s.get(a..e))).map(str::to_owned).unwrap_or_else(||{})}}",self.text_ref(&args[0]),v(1),v(2),self.trap(n,"index")),
+            F::IsDigit=>format!("{{let c:i64={};(48..=57).contains(&c)}}",v(0)),
+            F::IsAlpha=>format!("{{let c:i64={};(65..=90).contains(&c)||(97..=122).contains(&c)}}",v(0)),
+            F::IsSpace=>format!("{{let c:i64={};matches!(c,9|10|13|32)}}",v(0)),
             F::Trace=>format!("{{let m:&str={};let x={};{{use std::io::Write as _;let _=writeln!(std::io::stderr(),\"{{}}\",m);}}x}}",self.text_ref(&args[0]),v(1)),
             // Display matches text.from_i64, text.from_bool and float.to_text.
             F::TextOf=>if args[0].ty==Type::Text{v(0)}else{format!("({}).to_string()",v(0))},
