@@ -16,6 +16,9 @@ pub enum VecOp {
     Find,
     FindIndex,
     Slice,
+    // SPL23: stable ascending sort, and by a key computed from `it`.
+    Sort,
+    SortBy,
 }
 
 impl VecOp {
@@ -28,7 +31,9 @@ impl VecOp {
             | VecOp::Split
             | VecOp::Join
             | VecOp::Find
-            | VecOp::FindIndex => 2,
+            | VecOp::FindIndex
+            | VecOp::SortBy => 2,
+            VecOp::Sort => 1,
             VecOp::Slice => 3,
         }
     }
@@ -44,6 +49,8 @@ impl VecOp {
             VecOp::Find => "vecop_vec_find",
             VecOp::FindIndex => "vecop_vec_find_index",
             VecOp::Slice => "vecop_vec_slice",
+            VecOp::Sort => "vecop_vec_sort",
+            VecOp::SortBy => "vecop_vec_sort_by",
         }
     }
 }
@@ -65,6 +72,13 @@ pub fn builtins() -> Vec<(&'static str, VecOp)> {
 pub fn builtins_v15() -> Vec<(&'static str, VecOp)> {
     let mut all = builtins();
     all.push(("vec.slice", VecOp::Slice));
+    all
+}
+
+/// The SPL23 builtins: everything in [`builtins_v15`], then the sorts.
+pub fn builtins_v23() -> Vec<(&'static str, VecOp)> {
+    let mut all = builtins_v15();
+    all.extend([("vec.sort", VecOp::Sort), ("vec.sort_by", VecOp::SortBy)]);
     all
 }
 

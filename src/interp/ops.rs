@@ -102,7 +102,25 @@ pub(super) fn vector(op:VecOp,[a,b,c]:[Value;3],site:Site)->Value{
             }
             Value::text(out)
         }
-        Find|FindIndex=>unreachable!("checked find"),
+        Find|FindIndex|SortBy=>unreachable!("checked find"),
+        Sort=>{
+            let mut xs=a.list().clone();
+            match &mut xs{
+                List::Ints(v)=>v.sort(),
+                List::Values(v)=>v.sort_by(order),
+            }
+            Value::List(std::rc::Rc::new(xs))
+        }
+    }
+}
+
+/// Order of sort keys: i64, bool, text or f64 (always finite).
+pub(super) fn order(a:&Value,b:&Value)->std::cmp::Ordering{
+    match (a,b){
+        (Int(x),Int(y))=>x.cmp(y),
+        (Bool(x),Bool(y))=>x.cmp(y),
+        (Float(x),Float(y))=>x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
+        _=>a.string().cmp(b.string()),
     }
 }
 

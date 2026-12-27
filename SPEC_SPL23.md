@@ -215,3 +215,18 @@ fact n = if < n 2 1 * n fact - n 1
 even n = if == n 0 true odd - n 1
 odd n = if == n 0 false even - n 1
 ```
+
+## Sorting
+
+`vec.sort xs` returns `xs` in ascending order; `vec.sort_by xs KEY` orders
+`xs` by KEY, an expression of the element `it`, computed once per element.
+Both are stable (equal keys keep their order). Elements of `vec.sort` and keys
+of `vec.sort_by` are `i64`, `bool` (false first), `text` (by Unicode code
+points, like `text.cmp`) or `f64`; anything else is a check error ("sort key
+must be i64, bool, text or f64"). For descending order negate a number key;
+for a tie break sort by the second key first, then by the first:
+
+```text
+record P name text val i64
+top ps = vec.slice vec.sort_by vec.sort_by ps P.name it - 0 P.val it 0 5
+```
