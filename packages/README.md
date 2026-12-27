@@ -13,6 +13,7 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | strx | 0.1.0 | Text helpers: `repeat pad_left pad_right replace find count upper lower reverse words lines capitalize` (case changes ASCII only). |
 | json | 0.1.0 | Build JSON text: `str num bool null arr obj strs nums`; `obj` takes `[key value ...]` with plain keys and rendered values. |
 | stats | 0.2.0 | Statistics of `[i64]` with fixed-point results: `total low high mean median variance stddev` (population variance; `opt` when empty). |
+| gui | 0.1.0 | Native windows for SPL23 programs with `init`, `view` and `update`: labels, buttons, inputs, lists, sliders, rows, grids. See `docs/GUI.md`. |
 
 Why fixed point: SPL20 `f64` has no literals, cannot be a record field and every
 operation returns `res f64`, so a vector type over `f64` is not expressible and

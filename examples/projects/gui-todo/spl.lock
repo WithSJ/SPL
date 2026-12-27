@@ -1,0 +1,5 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package gui 0.1.0
+file pkg/gui/spl.package 06bb795bb1ca989a65c05d1e0e72ee3043e79a894e5b449e08bf924569dd8103
+file pkg/gui/gui.s20 65f0df9f3d5c45b3d2c8e031fa428eb4ab0dd42b1524b0c626f2bf597787d815

@@ -9,8 +9,8 @@ Three workers share the plan. To avoid duplicate work:
 
 - **Compiler worker (Duet thread):** language and checker items below.
 - **PC session with Codex:** loop and copy speed (merged: consumed loop state, text
-  cursor for `text.at`, borrowed rows), GUI and graphics libraries, release
-  packaging, and items 10, 11, 13 and 14 below (marked **PC**).
+  cursor for `text.at`, borrowed rows), GUI (done: docs/GUI.md) and graphics
+  libraries, release packaging, and items 10, 11, 13 and 14 below (marked **PC**).
 - **Formats session:** the 57 file format libraries in SPM.
 
 ## 1. How memory works today

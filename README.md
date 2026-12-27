@@ -21,6 +21,8 @@ Windows compiler hash no longer applies; see Releases for the current checksums.
 - SPM, an offline package manager built for AI: `spm search|info|add|install|verify|list`
   plus token-cheap docs `spm guide`, `spm index`, `spm doc NAME[.FN]`. See SPM.md,
   packages/llms.txt and docs/SPM_AI_DOCS.md.
+- Window programs with the native widgets of Windows and Linux (SPL23, package gui):
+  see docs/GUI.md and examples/projects/gui-todo.
 - Packages (0.1.0, SPL20): fixed, vec3, ppm, sort, rand, strx, json, stats, kv, csv, ascii, ini.
 - Ray tracer examples: examples/projects/raytracer (SPL20) and raytracer23 (SPL23),
   with a benchmark against Python and Rust in benchmarks/raytracer.

@@ -12,6 +12,18 @@ host="$(rustc -vV | sed -n 's/^host: //p')"
 export CARGO_NET_OFFLINE=true
 cargo metadata --offline --locked --no-deps --format-version 1 >/dev/null
 cargo test --offline --locked --target "$host"
+# Window programs once more on real GTK widgets. A failure becomes an annotation,
+# which is readable without the log.
+if command -v xvfb-run && ldconfig -p | grep -q 'libgtk-3\.so\.0'; then
+  if ! SPL_TEST_WINDOW=1 xvfb-run -a cargo test --offline --locked --target "$host" --test gui_cli >gui.log 2>&1; then
+    cat gui.log
+    grep -A6 'panicked at' gui.log | cut -c1-900 | head -20 | sed 's/^/::error title=GTK::/'
+    exit 1
+  fi
+  cat gui.log
+else
+  echo '::warning title=GTK::no xvfb-run or GTK 3 here: windows were not tested'
+fi
 cargo build --release --offline --locked --target "$host"
 spl="$root/target/$host/release/spl"
 spm="$root/target/$host/release/spm"

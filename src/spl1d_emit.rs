@@ -12,6 +12,7 @@ use std::fmt::Write;
 
 mod consume;
 mod cursor;
+mod gui;
 use consume::Moves;
 
 /// SPL22 dictionary support, emitted only for modules checked with dictionaries.
@@ -103,15 +104,21 @@ pub fn emit_project_moves(module:&CheckedModule,source_map:&[(usize,String)])->S
 fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize_owned_text:bool,borrow_owned_iteration:bool,host:bool,fuse_split_count:bool,borrow_text_calls:bool,borrow_record_calls:bool,move_vec_state:bool,fuse_keep_count:bool,dict:bool,moves:bool)->String {
     // Earlier modes have no dictionary runtime; never emit a dangling SplDict.
     assert!(dict||!module.dict,"dictionary modules require emit_project_dict");
-    let mut output=String::from(
-        "#![forbid(unsafe_code)]\n#![allow(dead_code,unreachable_code,unused_parens,non_snake_case,unused_variables,unused_mut)]\n"
+    let window=if host{module.window()}else{None};
+    let mut output=String::from(if window.is_some(){gui::HEADER}else{"#![forbid(unsafe_code)]\n"});
+    output.push_str(
+        "#![allow(dead_code,unreachable_code,unused_parens,non_snake_case,unused_variables,unused_mut)]\n"
     );
     if let Some(files)=source_map {
         // Rust Debug formatting emits correctly escaped string literals, never
         // raw path text. One shared table avoids duplication at every trap site.
         writeln!(output,"const PROJECT_FILES:&[&str]=&[{}];",
             files.iter().map(|(_,file)|format!("{file:?}")).collect::<Vec<_>>().join(",")).expect("string formatting");
-        output.push_str("#[cold] #[inline(never)] fn trap(k:&str,f:usize,l:usize,c:usize)->!{eprintln!(\"trap[{}] at {}:{}:{}\",k,PROJECT_FILES.get(f).copied().unwrap_or(\"<project>\"),l,c);std::process::exit(101)}\n");
+        output.push_str(if window.is_some(){
+            "#[cold] #[inline(never)] fn trap(k:&str,f:usize,l:usize,c:usize)->!{let m=format!(\"trap[{}] at {}:{}:{}\",k,PROJECT_FILES.get(f).copied().unwrap_or(\"<project>\"),l,c);eprintln!(\"{m}\");spl_gui::alert(&m);std::process::exit(101)}\n"
+        }else{
+            "#[cold] #[inline(never)] fn trap(k:&str,f:usize,l:usize,c:usize)->!{eprintln!(\"trap[{}] at {}:{}:{}\",k,PROJECT_FILES.get(f).copied().unwrap_or(\"<project>\"),l,c);std::process::exit(101)}\n"
+        });
     }else{
         output.push_str("#[cold] #[inline(never)] fn trap(k:&str,l:u32,c:u32)->!{eprintln!(\"trap[{}] at {}:{}\",k,l,c);std::process::exit(101)}\n");
     }
@@ -179,6 +186,7 @@ fn emit_impl(module:&CheckedModule,source_map:Option<&[(usize,String)]>,optimize
         while let Some(func)=facts.pending(&done){output.push_str(&cx.consuming_function(func));done.insert(func);}
     }
     if facts.cursors.get(){output.push_str(cursor::RUNTIME);}
+    if let Some(functions)=window{gui::entry(&mut output,module,functions);}
     if let Some(f)=module.funcs.iter().find(|f|f.name=="main"){
         let fmt=if matches!(f.ret,Type::Seq(_)|Type::OwnedSeq(_)|Type::Tuple(_)|Type::Record{..}|Type::Option(_)|Type::Result(_)|Type::Error|Type::Dict(_)){"{:?}"}else{"{}"};
         if host{

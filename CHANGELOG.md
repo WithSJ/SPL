@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Window programs: an SPL23 root module with `init`, `view` and `update` instead of
+  `main` opens a native window (Windows controls, GTK 3 on Linux). Package gui 0.1.0
+  builds the view, `--input events.txt` replays events without a window for project
+  tests, and `SPL_GUI_SHOT=shot.png` saves a picture. See docs/GUI.md.
 - `--refine` (SPL20, SPL21) and SPL22 onwards build a loop's next state by
   consuming the old one, through `if`, `let`, matches and helper calls, instead of
   copying it. Read-only matches and element reads borrow, and `text.at`,

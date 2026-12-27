@@ -9,6 +9,7 @@ Use: spm add NAME; spm install; then import ALIAS as doc shows and call ALIAS.FN
 ascii: ASCII codes and character classes.
 csv: CSV/TSV, RFC 4180: quotes, doubled quotes, delimiters and newlines inside quotes. d is the delimiter, e.g. "," or "\t".
 fixed: Fixed-point decimals: raw i64 = value*10000 (4 places). Checked: overflow traps.
+gui: Native windows (Windows, GTK 3 on Linux) for an SPL23 root module without main: init = STATE; view STATE = gui.window ...; update STATE id value = STATE per event. "" is no widget.
 ini: INI files: [section], key = value or key: value, ; and # comments.
 json: Build JSON text. Values are rendered text; obj takes [key value ...] with plain keys.
 kv: Flat key/value lists [k1 v1 k2 v2 ...], returned by every config parser.
