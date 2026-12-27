@@ -71,12 +71,16 @@ pub enum ExprKind {
     /// A built-in or user function with exactly its declared number of
     /// arguments. The second argument of `get` is always `Int(0..=7)`.
     Apply { name: String, args: Vec<Expr> },
+    /// SPL23 only: a function passed by name to a parameter declared `NAME/N`.
+    /// Expanded into copies by the project loader before checking.
+    FnRef(String),
     /// SPL23 only: `let NAME VALUE BODY` binds `NAME` to `VALUE` inside `BODY`.
     Let { name: String, value: Box<Expr>, body: Box<Expr> },
     /// SPL23 only: a finite float literal, stored as its IEEE-754 bits.
     Float(u64),
 }
 
+#[derive(Clone)]
 struct Token<'a> {
     /// Source spelling. A text literal keeps its quotes here, so it can never
     /// be mistaken for a name or a delimiter.
@@ -89,6 +93,8 @@ struct Token<'a> {
 struct Definition<'a> {
     name: &'a str,
     params: Vec<&'a str>,
+    /// SPL23: `Some(n)` for a function parameter written `NAME/n`.
+    fn_arity: Vec<Option<usize>>,
     body: Vec<Token<'a>>,
     span: Span,
 }
@@ -363,6 +369,29 @@ fn definitions(
         };
         let body = head.split_off(eq + 1);
         head.truncate(eq);
+        // SPL23: a parameter `cmp/2` takes a function of two arguments.
+        let mut fn_arity = Vec::new();
+        if floats {
+            let mut merged = Vec::with_capacity(head.len());
+            let mut i = 0;
+            while i < head.len() {
+                if i > 0 && head.get(i + 1).is_some_and(|t| t.text == "/") {
+                    let Some(n) = head.get(i + 2).and_then(|t| t.text.parse::<usize>().ok()).filter(|n| (1..=8).contains(n)) else {
+                        return fail(head[i + 1].span, "a function parameter is written NAME/N with N from 1 to 8");
+                    };
+                    merged.push(head[i].clone());
+                    fn_arity.push(Some(n));
+                    i += 3;
+                } else {
+                    if i > 0 {
+                        fn_arity.push(None);
+                    }
+                    merged.push(head[i].clone());
+                    i += 1;
+                }
+            }
+            head = merged;
+        }
         if head.len() - 1 > MAX_PARAMS {
             return fail(span, "too many parameters");
         }
@@ -379,9 +408,11 @@ fn definitions(
         if defs.len() == MAX_FUNCS {
             return fail(span, "too many functions");
         }
+        let fn_arity = if fn_arity.is_empty() { vec![None; params.len()] } else { fn_arity };
         defs.push(Definition {
             name,
             params,
+            fn_arity,
             body,
             span,
         });
@@ -406,6 +437,8 @@ struct BodyParser<'a> {
     allow_let: bool,
     /// Names bound by enclosing `let` expressions, innermost last.
     lets: Vec<String>,
+    /// SPL23: which parameters of each local function take functions.
+    fn_params: &'a HashMap<&'a str, Vec<Option<usize>>>,
     next: usize,
 }
 
@@ -413,6 +446,9 @@ impl BodyParser<'_> {
     /// Unqualified keys in `externs` are never consulted, so an import cannot
     /// introduce or shadow a local name.
     fn arity(&self, text: &str) -> Option<usize> {
+        if let Some(n) = self.fn_param(text) {
+            return Some(n);
+        }
         if self.scoped {
             if let Some(name) = text.strip_prefix("self.") {
                 return self.arities.get(name).copied();
@@ -422,6 +458,26 @@ impl BodyParser<'_> {
             return self.externs?.get(text).copied();
         }
         builtin_arity(text).or_else(|| self.arities.get(text).copied())
+    }
+
+    /// Arity of the current definition's function parameter `text`, if any.
+    fn fn_param(&self, text: &str) -> Option<usize> {
+        let i = self.def.params.iter().position(|p| *p == text)?;
+        self.def.fn_arity.get(i).copied().flatten()
+    }
+
+    /// Parses the name given for a function parameter: a local function, an
+    /// imported `alias.name`, a built-in, or a function parameter passed on.
+    fn fn_ref(&mut self) -> Result<Expr, Diagnostic> {
+        let Some(token) = self.def.body.get(self.next) else {
+            return fail(self.def.span, "missing function name");
+        };
+        let (text, span) = (token.text, token.span);
+        if token.literal.is_some() || (self.arity(text).is_none() && self.fn_param(text).is_none()) {
+            return fail(span, format!("expected a function name, found `{text}`"));
+        }
+        self.next += 1;
+        Ok(Expr { kind: ExprKind::FnRef(text.to_owned()), span })
     }
 
     fn expr(&mut self, depth: usize) -> Result<Expr, Diagnostic> {
@@ -479,7 +535,7 @@ impl BodyParser<'_> {
                 ExprKind::Let { name: name_text.to_owned(), value: Box::new(value), body: Box::new(body?) }
             }
             _ if self.lets.iter().any(|l| l == text) => ExprKind::Var(text.to_owned()),
-            _ if self.def.params.contains(&text) => ExprKind::Var(text.to_owned()),
+            _ if self.def.params.contains(&text) && self.fn_param(text).is_none() => ExprKind::Var(text.to_owned()),
             _ if self.allow_let && is_float(text) => match text.parse::<f64>() {
                 Ok(value) if value.is_finite() => ExprKind::Float(value.to_bits()),
                 _ => return fail(span, "float literal outside finite f64"),
@@ -497,8 +553,14 @@ impl BodyParser<'_> {
                     return fail(span, "too many parameters");
                 }
                 let mut args = Vec::with_capacity(arity);
-                for _ in 0..arity {
-                    args.push(self.expr(depth + 1)?);
+                let local = if self.fn_param(text).is_some() || is_qualified(text) { None } else { Some(text.strip_prefix("self.").unwrap_or(text)) };
+                let kinds = local.and_then(|name| self.fn_params.get(name)).cloned();
+                for i in 0..arity {
+                    if kinds.as_ref().is_some_and(|k| k.get(i).copied().flatten().is_some()) {
+                        args.push(self.fn_ref()?);
+                    } else {
+                        args.push(self.expr(depth + 1)?);
+                    }
                 }
                 if text == "get" {
                     check_projection(&args[1])?;
@@ -679,6 +741,11 @@ fn parse_module_full(
         }
     }
     let arities: HashMap<&str, usize> = defs.iter().map(|d| (d.name, d.params.len())).collect();
+    let fn_params: HashMap<&str, Vec<Option<usize>>> = defs
+        .iter()
+        .filter(|d| d.fn_arity.iter().any(Option::is_some))
+        .map(|d| (d.name, d.fn_arity.clone()))
+        .collect();
     let mut funcs = Vec::with_capacity(defs.len());
     for def in &defs {
         if !scoped && def.params.iter().any(|p| arities.contains_key(p)) {
@@ -692,6 +759,7 @@ fn parse_module_full(
             scoped,
             allow_let,
             lets: Vec::new(),
+            fn_params: &fn_params,
             next: 0,
         };
         let body = parser.expr(0)?;
@@ -724,6 +792,7 @@ mod tests {
             ExprKind::Tuple(items) => format!("{{{}}}", join(items)),
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
             ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
+            ExprKind::FnRef(name) => format!("&{name}"),
             ExprKind::Float(bits) => format!("{:?}", f64::from_bits(*bits)),
         }
     }
@@ -1177,6 +1246,7 @@ mod spl9_scope_tests {
             ExprKind::Apply { name, args } => format!("({name} {})", join(args)),
             ExprKind::Let { name, value, body } => format!("(let {name} {} {})", show(value), show(body)),
             ExprKind::Float(bits) => format!("{:?}", f64::from_bits(*bits)),
+            ExprKind::FnRef(name) => format!("&{name}"),
         }
     }
 
