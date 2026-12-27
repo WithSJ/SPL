@@ -1,0 +1,11 @@
+spm-lock 1
+# Written by spm install. Do not edit.
+package fixed 0.1.0
+file pkg/fixed/spl.package 6303ab4d8bbf373560157b75f9cadb7d4f607b05547263e6994ed903184f7205
+file pkg/fixed/fixed.s20 caee85ada51179cc33919d2d2c7849b17aec2b752e73afb2aa3d501aaca3f1bc
+package vec3 0.1.0
+file pkg/vec3/spl.package 9a77722e7ccd9344414a32ab869a218729cea2dbdd3cdecf31bb394a3346b3c7
+file pkg/vec3/vec3.s20 7d9c08fed1a7a59be2a095b5831aa4726de44395eec5c66512c5ea59ff2c9abc
+package ppm 0.1.0
+file pkg/ppm/spl.package a7a3371ac6b22e846ce0df3e3054a86ac71c38a41c618e13c3e986c8e802882f
+file pkg/ppm/ppm.s20 46384d0923261858738e0c3470336144552cb100d713e11d6ed9dede57895abc

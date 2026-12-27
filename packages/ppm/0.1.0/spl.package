@@ -1,0 +1,8 @@
+spl-package 1
+name ppm
+version 0.1.0
+dialect spl20
+summary plain-text PPM (P3) images from fixed-point colours
+file ppm.s20
+require fixed 0.1.0
+require vec3 0.1.0

@@ -1,0 +1,6 @@
+spl-package 1
+name fixed
+version 0.1.0
+dialect spl20
+summary fixed-point decimals (raw i64 = value*10000): mul div sqrt lerp floor text
+file fixed.s20

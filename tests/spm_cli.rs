@@ -1,0 +1,193 @@
+//! End-to-end tests for the `spm` package manager binary.
+
+mod common;
+
+use common::{Ran, fresh_dir, run};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+fn spm(dir: &Path, args: &[&str]) -> Ran {
+    run(Command::new(env!("CARGO_BIN_EXE_spm"))
+        .current_dir(dir)
+        .env_remove("SPM_REGISTRY")
+        .args(args))
+}
+
+fn write(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A registry with `base 1.0.0`, `base 1.1.0` and `top 0.1.0` (needs base 1.0.0).
+fn registry(root: &Path) {
+    let reg = root.join("reg");
+    write(
+        &reg.join("base/1.0.0/spl.package"),
+        "spl-package 1\nname base\nversion 1.0.0\ndialect spl20\nsummary basic numbers\nfile base.s20\n",
+    );
+    write(&reg.join("base/1.0.0/base.s20"), "module base\nexport two -> i64\ntwo = 2\n");
+    write(
+        &reg.join("base/1.1.0/spl.package"),
+        "spl-package 1\nname base\nversion 1.1.0\ndialect spl20\nsummary basic numbers\nfile base.s20\n",
+    );
+    write(&reg.join("base/1.1.0/base.s20"), "module base\nexport two -> i64\ntwo = + 1 1\n");
+    write(
+        &reg.join("top/0.1.0/spl.package"),
+        "spl-package 1\nname top\nversion 0.1.0\ndialect spl20\nsummary uses base\nfile top.s20\nrequire base 1.0.0\n",
+    );
+    write(
+        &reg.join("top/0.1.0/top.s20"),
+        "module top\nimport b pkg/base/base.s20\nexport four -> i64\nfour = * 2 b.two\n",
+    );
+}
+
+#[test]
+fn version_and_usage() {
+    let dir = fresh_dir("spm-version");
+    assert_eq!(spm(&dir, &["--version"]), Ran::new(0, "spm 0.1.0\n", ""));
+    let ran = spm(&dir, &["bogus"]);
+    assert_eq!(ran.status, Some(2));
+    assert!(ran.stderr.starts_with("spm: usage: spm"));
+    let ran = spm(&dir, &["search"]);
+    assert_eq!(ran.status, Some(2));
+    assert!(ran.stderr.contains("no registry"));
+}
+
+#[test]
+fn search_and_info_show_newest_and_exports() {
+    let dir = fresh_dir("spm-search");
+    registry(&dir);
+    assert_eq!(
+        spm(&dir, &["--registry", "reg", "search"]),
+        Ran::new(0, "base 1.1.0 spl20  basic numbers\ntop 0.1.0 spl20  uses base\n", "")
+    );
+    assert_eq!(
+        spm(&dir, &["--registry", "reg", "search", "uses"]),
+        Ran::new(0, "top 0.1.0 spl20  uses base\n", "")
+    );
+    assert_eq!(
+        spm(&dir, &["--registry", "reg", "info", "top"]),
+        Ran::new(
+            0,
+            "top 0.1.0 spl20  uses base\nrequire base 1.0.0\nimport pkg/top/top.s20\n  import b pkg/base/base.s20\n  export four -> i64\n",
+            ""
+        )
+    );
+    let ran = spm(&dir, &["--registry", "reg", "info", "base", "9.9.9"]);
+    assert_eq!(ran, Ran::new(1, "", "spm: package base 9.9.9 is not in the registry\n"));
+}
+
+#[test]
+fn add_install_verify_and_compile() {
+    let dir = fresh_dir("spm-install");
+    registry(&dir);
+    assert_eq!(
+        spm(&dir, &["--registry", "reg", "add", "top"]),
+        Ran::new(0, "added top 0.1.0; run spm install\n", "")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("spl.deps")).unwrap(),
+        "spm-deps 1\nregistry reg\nrequire top 0.1.0\n"
+    );
+    assert_eq!(
+        spm(&dir, &["install"]),
+        Ran::new(0, "base 1.0.0\ntop 0.1.0\ninstalled 2 packages, 4 files changed\n", "")
+    );
+    // The older base was chosen because top requires exactly 1.0.0.
+    assert_eq!(fs::read_to_string(dir.join("pkg/base/base.s20")).unwrap(), "module base\nexport two -> i64\ntwo = 2\n");
+    let lock = fs::read_to_string(dir.join("spl.lock")).unwrap();
+    assert!(lock.starts_with("spm-lock 1\n"));
+    assert!(lock.contains("package base 1.0.0\nfile pkg/base/spl.package "));
+    assert_eq!(spm(&dir, &["verify"]), Ran::new(0, "ok: 2 packages, 4 files match spl.lock\n", ""));
+    assert_eq!(spm(&dir, &["list"]), Ran::new(0, "base 1.0.0\ntop 0.1.0\n", ""));
+    assert_eq!(
+        spm(&dir, &["install"]),
+        Ran::new(0, "base 1.0.0\ntop 0.1.0\ninstalled 2 packages, 0 files changed\n", "")
+    );
+
+    // The installed packages work with ordinary root-relative imports.
+    write(&dir.join("main.s20"), "module app\nimport t pkg/top/top.s20\nmain = t.four\n");
+    let ran = common::spl(&dir, &["--refine", "--dialect", "spl20", "check", "main.s20"]);
+    assert_eq!(ran.status, Some(0), "{ran:?}");
+}
+
+#[test]
+fn verify_and_install_refuse_local_edits() {
+    let dir = fresh_dir("spm-drift");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.1.0\n");
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    fs::write(dir.join("pkg/base/base.s20"), "module base\nexport two -> i64\ntwo = 3\n").unwrap();
+    assert_eq!(spm(&dir, &["verify"]), Ran::new(1, "", "spm: changed pkg/base/base.s20\n"));
+    let ran = spm(&dir, &["install"]);
+    assert_eq!(ran.status, Some(1));
+    assert!(ran.stderr.contains("installed files differ from spl.lock"), "{ran:?}");
+    // A missing file is reported and restored by install.
+    fs::remove_file(dir.join("pkg/base/base.s20")).unwrap();
+    assert_eq!(spm(&dir, &["verify"]), Ran::new(1, "", "spm: missing pkg/base/base.s20\n"));
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    assert_eq!(spm(&dir, &["verify"]).status, Some(0));
+}
+
+#[test]
+fn install_refuses_unmanaged_files_and_conflicts() {
+    let dir = fresh_dir("spm-conflict");
+    registry(&dir);
+    write(&dir.join("pkg/base/base.s20"), "module base\nmine = 1\n");
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.0.0\n");
+    let ran = spm(&dir, &["install"]);
+    assert_eq!(ran, Ran::new(1, "", "spm: `pkg/base/base.s20` exists and is not managed by spm\n"));
+    assert_eq!(fs::read_to_string(dir.join("pkg/base/base.s20")).unwrap(), "module base\nmine = 1\n");
+
+    let other = fresh_dir("spm-conflict-versions");
+    registry(&other);
+    write(&other.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.1.0\nrequire top 0.1.0\n");
+    let ran = spm(&other, &["install"]);
+    assert_eq!(
+        ran,
+        Ran::new(1, "", "spm: top 0.1.0 requires base 1.0.0, but base 1.1.0 is already required\n")
+    );
+    assert!(!other.join("pkg").exists());
+}
+
+#[test]
+fn dropped_packages_are_removed() {
+    let dir = fresh_dir("spm-drop");
+    registry(&dir);
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire top 0.1.0\n");
+    assert_eq!(spm(&dir, &["install"]).status, Some(0));
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire base 1.0.0\n");
+    assert_eq!(
+        spm(&dir, &["install"]),
+        Ran::new(0, "base 1.0.0\ninstalled 1 packages, 2 files changed\n", "")
+    );
+    assert!(!dir.join("pkg/top").exists());
+    assert_eq!(spm(&dir, &["list"]), Ran::new(0, "base 1.0.0\n", ""));
+}
+
+#[test]
+fn bad_manifests_are_rejected() {
+    let dir = fresh_dir("spm-bad");
+    registry(&dir);
+    write(
+        &dir.join("reg/evil/1.0.0/spl.package"),
+        "spl-package 1\nname evil\nversion 1.0.0\ndialect spl20\nfile ../escape.s20\n",
+    );
+    write(&dir.join("spl.deps"), "spm-deps 1\nregistry reg\nrequire evil 1.0.0\n");
+    let ran = spm(&dir, &["install"]);
+    assert_eq!(ran.status, Some(1));
+    assert!(ran.stderr.contains("invalid or repeated file `../escape.s20`"), "{ran:?}");
+    write(&dir.join("spl.deps"), "spm-deps 1\nrequire base 1.0.0\nrequire base 1.1.0\n");
+    let ran = spm(&dir, &["--registry", "reg", "install"]);
+    assert_eq!(ran, Ran::new(1, "", "spm: spl.deps:3: base is required twice\n"));
+}
+
+/// Every package in the repository registry has a valid manifest.
+#[test]
+fn repository_registry_is_valid() {
+    let reg = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages");
+    let ran = run(Command::new(env!("CARGO_BIN_EXE_spm")).arg("--registry").arg(&reg).arg("search"));
+    assert_eq!(ran.status, Some(0), "{ran:?}");
+    assert!(ran.stdout.contains("vec3 0.1.0 spl20"), "{ran:?}");
+}

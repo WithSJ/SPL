@@ -25,6 +25,7 @@ pub mod spl12_manifest;
 pub mod spl12_runner;
 pub mod spl19_float;
 pub mod spl21_compact;
+pub mod spm;
 
 /// Runs the whole front end: lex, parse, check.
 pub fn analyze(source: &[u8]) -> diag::Result<check::Checked> {

@@ -1,0 +1,5 @@
+spm-deps 1
+registry ../../../packages
+require fixed 0.1.0
+require vec3 0.1.0
+require ppm 0.1.0

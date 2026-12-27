@@ -14,7 +14,11 @@ cargo metadata --offline --locked --no-deps --format-version 1 >/dev/null
 cargo test --offline --locked --target "$host"
 cargo build --release --offline --locked --target "$host"
 spl="$root/target/$host/release/spl"
+spm="$root/target/$host/release/spm"
 test -x "$spl"
+test -x "$spm"
+"$spm" --version
+"$spm" --registry "$root/packages" search
 readelf -h "$spl"
 "$spl" --refine --dialect spl20 --version
 "$spl" --refine --dialect spl22 --version
@@ -35,6 +39,7 @@ for dir in "$root"/examples/projects/* "$root"/skills/spl-authoring/assets/*; do
   [[ -f "$dir/spl.project" ]] || continue
   (
     cd "$dir"
+    if [[ -f spl.deps ]]; then "$spm" verify; fi
     project_cmd spl.project check
     project_cmd spl.project deps
     if grep -q '^test ' spl.project; then project_cmd spl.project test; fi

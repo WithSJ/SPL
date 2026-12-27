@@ -1,0 +1,14 @@
+module ppm
+# Plain-text PPM (P3) images from fixed-point colours in 0..1.
+import f pkg/fixed/fixed.s20
+import c pkg/vec3/vec3.s20
+export header i64 i64 -> text
+export byte i64 -> i64
+export pixel c.V -> text
+export gamma c.V -> c.V
+export image i64 i64 [text] -> text
+header w h = text.concat "P3\n" text.concat text.join [text.from_i64 w text.from_i64 h "255"] " " "\n"
+byte a = / * f.clamp a 0 10000 255 10000
+pixel p = text.join [text.from_i64 self.byte c.x p text.from_i64 self.byte c.y p text.from_i64 self.byte c.z p] " "
+gamma p = c.v f.sqrt c.x p f.sqrt c.y p f.sqrt c.z p
+image w h rows = text.concat self.header w h text.join rows "\n"
