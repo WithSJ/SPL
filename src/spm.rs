@@ -27,6 +27,9 @@ const MAX_FILES: usize = 32;
 
 const USAGE: &str = "usage: spm [--registry DIR] COMMAND
 commands:
+  index                one line per package: the entry point for an AI
+  doc NAME[.FN]        a package's API, or one function with its source line
+  guide                how an AI should use SPM, in a few lines
   search [WORD]        list registry packages (newest version of each)
   info NAME [VERSION]  show a package's manifest and exported signatures
   add NAME [VERSION]   require a package in spl.deps (newest if no version)
@@ -85,6 +88,12 @@ pub fn run(args: Vec<OsString>, out: &mut String) -> R<()> {
     match words.as_slice() {
         ["--version"] => {
             let _ = writeln!(out, "spm {VERSION}");
+            Ok(())
+        }
+        ["index"] => index(&registry(registry_flag)?, out),
+        ["doc", target] => doc(&registry(registry_flag)?, target, out),
+        ["guide"] => {
+            out.push_str(GUIDE);
             Ok(())
         }
         ["search"] => search(&registry(registry_flag)?, "", out),
@@ -517,6 +526,133 @@ fn drift(lock: &[LockedPackage]) -> R<Vec<String>> {
     Ok(problems)
 }
 
+// ------------------------------------------------------------- AI docs
+
+/// Printed by `spm guide`: the whole protocol an AI needs, kept tiny.
+pub const GUIDE: &str = "SPM: SPL libraries for AI. Load only what the task needs:
+1. spm index            one line per package
+2. spm doc NAME         its functions: name params -> result: description
+3. spm doc NAME.FN      one function with its source line
+Use: spm add NAME; spm install; then import ALIAS pkg/NAME/NAME.sNN and call ALIAS.FN.
+";
+
+/// One exported item of a package source, from `#:` doc lines before `export`.
+#[derive(Debug, PartialEq)]
+pub struct ApiItem {
+    pub name: String,
+    /// The export line without `export `, e.g. `dot V V -> i64` or `record V`.
+    pub sig: String,
+    pub doc: String,
+    /// The definition line `NAME params = body`, if any.
+    pub source: String,
+}
+
+/// Package description and exported items of one SPL source.
+pub fn api(text: &str) -> (String, Vec<ApiItem>) {
+    let mut package_doc = String::new();
+    let mut pending: Vec<&str> = Vec::new();
+    let mut items: Vec<ApiItem> = Vec::new();
+    let mut seen_code = false;
+    for raw in text.lines() {
+        let line = raw.trim_end_matches('\r');
+        if let Some(doc) = line.strip_prefix("#:") {
+            // The first doc line before any code describes the package.
+            if !seen_code && package_doc.is_empty() {
+                package_doc = doc.trim().to_owned();
+            } else {
+                pending.push(doc.trim());
+            }
+            continue;
+        }
+        if line.starts_with("module ") || line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        seen_code = true;
+        if let Some(sig) = line.strip_prefix("export ") {
+            let name = sig.strip_prefix("record ").unwrap_or(sig);
+            let name = name.split(' ').next().unwrap_or("").to_owned();
+            items.push(ApiItem { name, sig: sig.to_owned(), doc: pending.join(" "), source: String::new() });
+        } else if let Some((head, _)) = line.split_once(" = ") {
+            let name = head.split(' ').next().unwrap_or("");
+            if let Some(item) = items.iter_mut().find(|i| i.name == name && !i.sig.starts_with("record ")) {
+                item.source = line.to_owned();
+            }
+        }
+        pending.clear();
+    }
+    (package_doc, items)
+}
+
+fn package_api(p: &Package) -> R<(String, Vec<ApiItem>)> {
+    let mut doc = String::new();
+    let mut items = Vec::new();
+    for file in &p.files {
+        let (d, mut i) = api(&read_text(&p.dir.join(file))?);
+        if doc.is_empty() {
+            doc = d;
+        }
+        items.append(&mut i);
+    }
+    if doc.is_empty() {
+        doc = p.summary.clone();
+    }
+    Ok((doc, items))
+}
+
+fn index(registry: &Path, out: &mut String) -> R<()> {
+    out.push_str("# SPL packages. spm doc NAME: functions. spm doc NAME.FN: one function.\n");
+    for name in names(registry)? {
+        let Ok(version) = newest(registry, &name) else { continue };
+        let p = load_package(registry, &name, version)?;
+        let (doc, _) = package_api(&p)?;
+        let _ = writeln!(out, "{name}: {doc}");
+    }
+    Ok(())
+}
+
+fn doc(registry: &Path, target: &str, out: &mut String) -> R<()> {
+    let (name, function) = match target.split_once('.') {
+        Some((n, f)) => (n, Some(f)),
+        None => (target, None),
+    };
+    if !valid_name(name) {
+        return rejected(format!("invalid package name `{name}`"));
+    }
+    let p = load_package(registry, name, newest(registry, name)?)?;
+    let (pdoc, items) = package_api(&p)?;
+    match function {
+        None => {
+            let _ = writeln!(out, "{} {}: {pdoc}", p.name, p.version);
+            let files: Vec<String> = p.files.iter().map(|f| format!("pkg/{}/{f}", p.name)).collect();
+            let _ = writeln!(out, "import ALIAS {}", files.join(" | "));
+            if !p.requires.is_empty() {
+                let deps: Vec<&str> = p.requires.iter().map(|(n, _)| n.as_str()).collect();
+                let _ = writeln!(out, "needs {}", deps.join(" "));
+            }
+            for item in &items {
+                if item.doc.is_empty() {
+                    let _ = writeln!(out, "{}", item.sig);
+                } else {
+                    let _ = writeln!(out, "{}: {}", item.sig, item.doc);
+                }
+            }
+        }
+        Some(f) => {
+            let Some(item) = items.iter().find(|i| i.name == f) else {
+                return rejected(format!("{name} has no exported `{f}`; run spm doc {name}"));
+            };
+            let _ = writeln!(out, "{name}.{}", item.sig);
+            if !item.doc.is_empty() {
+                let _ = writeln!(out, "{}", item.doc);
+            }
+            if !item.source.is_empty() {
+                let _ = writeln!(out, "{}", item.source);
+            }
+        }
+    }
+    Ok(())
+}
+
 // --------------------------------------------------------------- commands
 
 fn summary_line(p: &Package) -> String {
@@ -807,6 +943,17 @@ mod tests {
             sha256_hex(&vec![b'a'; 1_000_000]),
             "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
         );
+    }
+
+    #[test]
+    fn api_reads_doc_lines() {
+        let src = "module m\n#: Package line.\n#: adds one\nexport inc i64 -> i64\nrecord P x i64\nexport record P\nexport bare -> i64\n# plain comment\ninc x = + x 1\nbare = 2\nhelper = 3\n";
+        let (doc, items) = api(src);
+        assert_eq!(doc, "Package line.");
+        assert_eq!(items.len(), 3);
+        assert_eq!((items[0].sig.as_str(), items[0].doc.as_str(), items[0].source.as_str()), ("inc i64 -> i64", "adds one", "inc x = + x 1"));
+        assert_eq!((items[1].name.as_str(), items[1].doc.as_str()), ("P", ""));
+        assert_eq!((items[2].sig.as_str(), items[2].source.as_str()), ("bare -> i64", "bare = 2"));
     }
 
     #[test]

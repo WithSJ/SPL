@@ -1,12 +1,17 @@
 module csv
-# RFC 4180 CSV (and any one-character delimiter, e.g. "\t" for TSV):
-# quoted fields, doubled quotes, delimiters and newlines inside quotes.
+#: CSV/TSV, RFC 4180: quotes, doubled quotes, delimiters and newlines inside quotes. d is the delimiter, e.g. "," or "\t".
 import x pkg/strx/strx.s20
+#: split text into records (keeps quoted newlines)
 export records text -> [text]
+#: fields of one record
 export fields text text -> [text]
+#: one record from fields, quoting when needed
 export row [text] text -> text
+#: quote one field if needed
 export quote text text -> text
+#: join records with newlines
 export table [text] text -> text
+#: field c of record r (0-based), none if missing
 export cell text text i64 i64 -> opt text
 odd s = == % x.count s "\"" 2 1
 glue st line = if and > len st 0 self.odd at st - len st 1 put st - len st 1 text.concat at st - len st 1 text.concat "\n" line vec.push st line

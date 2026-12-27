@@ -22,6 +22,10 @@ Then import as usual: `import v pkg/vec3/vec3.s20`.
 
 | Command | Effect |
 | --- | --- |
+| `spm guide` | How an AI should use SPM, in five lines. |
+| `spm index` | One line per package (`name: description`): the entry point for an AI. |
+| `spm doc NAME` | Import path, dependencies and every export as `fn params -> result: description`. |
+| `spm doc NAME.FN` | One function: signature, description and its source line. |
 | `spm search [WORD]` | Newest version of every registry package, filtered by name or summary. |
 | `spm info NAME [VERSION]` | Manifest, requirements, the import path and every `import`/`export` line: the whole API in a few tokens. |
 | `spm add NAME [VERSION]` | Appends `require NAME VERSION` to `spl.deps` (newest version if omitted). |
@@ -69,6 +73,14 @@ line per package followed by `file pkg/NAME/FILE SHA256` lines.
 - `install` never overwrites a file it did not write: a hand-edited or unmanaged
   file under `pkg/` stops the install with a message. Links are refused.
 - Limits: 64 packages per project, 32 files per package, 256 KiB per text file.
+
+## Docs for AI
+
+Package sources carry their docs: the first `#:` line is the package line and
+`#:` lines just before an `export` describe it. `spm index`, `spm doc NAME`
+and `spm doc NAME.FN` print them level by level, so an AI loads only what a
+task needs. Design and measurements: `docs/SPM_AI_DOCS.md`. `packages/llms.txt`
+is the generated index for tools that read files.
 
 ## Repository registry
 

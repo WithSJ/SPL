@@ -1,12 +1,18 @@
 module kv
-# Flat key/value lists [k1 v1 k2 v2 ...]: the shape every config parser
-# in the registry returns.
+#: Flat key/value lists [k1 v1 k2 v2 ...], returned by every config parser.
+#: value of key k, first match
 export val [text] text -> opt text
+#: true if key k exists
 export has [text] text -> bool
+#: all keys
 export keys [text] -> [text]
+#: all values
 export values [text] -> [text]
+#: replace k or append k v
 export set [text] text text -> [text]
+#: number of pairs
 export count [text] -> i64
+#: "k<sep>v" lines
 export lines [text] text -> text
 idx kv k = vec.find_index self.keys kv text.eq it k
 val kv k = opt.match self.idx kv k opt.some at kv + 1 * 2 it opt.none

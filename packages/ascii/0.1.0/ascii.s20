@@ -1,12 +1,20 @@
 module ascii
-# ASCII character codes and classes: ord, chr, hex, digits and letters.
+#: ASCII codes and character classes.
+#: code of the first scalar, -1 for ""
 export ord text -> i64
+#: text for code 32..126, LF, TAB or CR, else ""
 export chr i64 -> text
+#: two uppercase hex digits of n%256
 export hex2 i64 -> text
+#: value of two hex digits
 export unhex text -> opt i64
+#: 0-9
 export is_digit text -> bool
+#: A-Z or a-z
 export is_alpha text -> bool
+#: digit or letter
 export is_alnum text -> bool
+#: space, tab, LF or CR
 export is_space text -> bool
 printable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 ord c = res.match text.at c 0 it -1

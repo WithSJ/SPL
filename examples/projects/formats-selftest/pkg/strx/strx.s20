@@ -1,17 +1,28 @@
 module strx
-# Text helpers missing from the core: repeat, pad, replace, find, case,
-# reverse, words and lines.
+#: Text helpers the core lacks. Case changes are ASCII only.
+#: s repeated n times (n<=0 gives "")
 export repeat text i64 -> text
+#: pad s on the left with c to length n
 export pad_left text i64 text -> text
+#: pad s on the right with c to length n
 export pad_right text i64 text -> text
+#: replace every a with b
 export replace text text text -> text
+#: scalar index of first a, or -1
 export find text text -> i64
+#: non-overlapping occurrences of a
 export count text text -> i64
+#: ASCII upper case
 export upper text -> text
+#: ASCII lower case
 export lower text -> text
+#: reverse scalars
 export reverse text -> text
+#: split on spaces, tabs and newlines, dropping empties
 export words text -> [text]
+#: split on LF, dropping CR
 export lines text -> [text]
+#: first scalar upper case
 export capitalize text -> text
 lo = ["a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "l" "m" "n" "o" "p" "q" "r" "s" "t" "u" "v" "w" "x" "y" "z"]
 hi = ["A" "B" "C" "D" "E" "F" "G" "H" "I" "J" "K" "L" "M" "N" "O" "P" "Q" "R" "S" "T" "U" "V" "W" "X" "Y" "Z"]

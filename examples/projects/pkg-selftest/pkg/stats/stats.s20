@@ -1,13 +1,20 @@
 module stats
-# Summary statistics of [i64]; averages are fixed-point (value x 10000).
+#: Statistics of [i64]; averages are fixed-point; opt is none for empty input.
 import s pkg/sort/sort.s20
 import f pkg/fixed/fixed.s20
+#: sum
 export total [i64] -> i64
+#: minimum
 export low [i64] -> opt i64
+#: maximum
 export high [i64] -> opt i64
+#: average (fixed)
 export mean [i64] -> opt i64
+#: median (fixed)
 export median [i64] -> opt i64
+#: population variance (fixed)
 export variance [i64] -> opt i64
+#: population standard deviation (fixed)
 export stddev [i64] -> opt i64
 total v = sum v
 low v = if == len v 0 opt.none opt.some fold v at v 0 min acc it

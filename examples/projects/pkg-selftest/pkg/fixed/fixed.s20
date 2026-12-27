@@ -1,15 +1,26 @@
 module fixed
-# Fixed-point decimal numbers: raw i64 = value * 10000 (4 decimal places).
+#: Fixed-point decimals: raw i64 = value*10000 (4 places). Checked: overflow traps.
+#: 1.0 (10000)
 export one -> i64
+#: integer n to fixed
 export of i64 -> i64
+#: a/b of integers as fixed (truncates)
 export frac i64 i64 -> i64
+#: a*b; traps if |a*b| exceeds about 9.2e10
 export mul i64 i64 -> i64
+#: a/b; b=0 traps
 export div i64 i64 -> i64
+#: square root; negative gives 0
 export sqrt i64 -> i64
+#: absolute value
 export abs i64 -> i64
+#: a limited to lo..hi
 export clamp i64 i64 i64 -> i64
+#: a+(b-a)*t
 export lerp i64 i64 i64 -> i64
+#: largest integer <= a (plain i64)
 export floor i64 -> i64
+#: decimal text with 4 places, e.g. -0.5000
 export text i64 -> text
 one = 10000
 of n = * n 10000
