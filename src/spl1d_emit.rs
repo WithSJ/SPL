@@ -419,6 +419,8 @@ impl Emit<'_>{
         else if let Some((id,field))=self.local_text_field(n){format!("({}).f{field}.as_str()",local(id))}
         else if let Some(element)=self.element_ref(n){format!("{element}.as_str()")}
         else if let Some((element,field))=self.element_field(n){format!("{element}.f{field}.as_str()")}
+        // Refinement D: a literal is lent as a static str, with no allocation.
+        else if let (Some(_),CheckedKind::Text(v))=(self.moves,&n.kind){format!("{v:?}")}
         else{format!("&({})",self.expr(n,false))}
     }
     /// Read-only argument to a private non-Copy record parameter. A checked
@@ -577,6 +579,13 @@ impl Emit<'_>{
             V::Push=>format!("{{let xs={};let item={};if xs.len()>=SPL_VEC_LIMIT{{{fail};}}let mut out=xs.to_vec();out.push(item);out}}",ar(0),v(1)),
             V::Concat=>format!("{{let l={};let r={};let total=l.len().checked_add(r.len()).filter(|n|*n<=SPL_VEC_LIMIT).unwrap_or_else(||{fail});let mut out=Vec::with_capacity(total);out.extend_from_slice(l);out.extend_from_slice(r);out}}",ar(0),ar(1)),
             V::Repeat=>format!("{{let item={};let count={};let n=usize::try_from(count).ok().filter(|n|*n<=SPL_VEC_LIMIT).unwrap_or_else(||{fail});vec![item;n]}}",v(0),v(1)),
+            // Refinement D: a one-character literal delimiter splits by char,
+            // which searches with memchr; the parts are the same.
+            V::Split if self.moves.is_some()&&matches!(&args[1].kind,CheckedKind::Text(d) if d.chars().count()==1)=>{
+                let CheckedKind::Text(d)=&args[1].kind else{unreachable!()};
+                let c=d.chars().next().expect("one character");
+                format!("{{let s:&str={};let mut out=Vec::with_capacity((s.matches({c:?}).count()+1).min(SPL_VEC_LIMIT+1));for part in s.split({c:?}){{if out.len()>=SPL_VEC_LIMIT{{{fail};}}out.push(part.to_owned());}}out}}",r(0))
+            }
             V::Split=>{
                 // Empty delimiter means exactly one text value per Unicode
                 // scalar, not extra leading/trailing empty elements.
@@ -911,7 +920,12 @@ impl Emit<'_>{
                 format!("{arr}.fold({},|{a},{x}|{val})",self.expr(&args[1],false))
             }
             Keep=>{
-                if borrow_item{
+                // Refinement D: a computed list is consumed, so kept items move
+                // instead of being copied (benchmark 4.2). Locals keep the copy.
+                let temporary=!matches!(args[0].kind,CheckedKind::Local(_))&&self.element_ref(&args[0]).is_none()&&!matches!(args[0].kind,CheckedKind::RecordApply{..});
+                if borrow_item&&self.moves.is_some()&&temporary{
+                    format!("({}).into_iter().filter(|borrowed|{{let {x}=borrowed;{}}}).collect::<{}>()",self.expr(&args[0],false),body_cx.expr(&args[1],false),rtype(&n.ty,false))
+                }else if borrow_item{
                     format!("({}).iter().filter(|borrowed|{{let {x}=*borrowed;{}}}).cloned().collect::<{}>()",self.expr(&args[0],true),body_cx.expr(&args[1],false),rtype(&n.ty,false))
                 }else if owned_seq(&args[0].ty){
                     format!("({}).iter().filter(|borrowed|{{let {x}=(**borrowed).clone();{}}}).cloned().collect::<{}>()",self.expr(&args[0],true),body_cx.expr(&args[1],false),rtype(&n.ty,false))
