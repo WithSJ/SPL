@@ -36,3 +36,9 @@ jobs:
       - name: Native locked build, regressions, examples and link probes
         shell: bash
         run: bash ci/linux-preflight.sh
+      - name: Package the tested build and check the archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n '1s/^# SPL \(v[0-9.]*[0-9]\).*/\1/p' RELEASE_NOTES.md)"
+          python3 ci/package.py unix "$version" release-output

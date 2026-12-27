@@ -14,7 +14,7 @@ Published with SPM (see ../SPM.md). Inspect any package with
 | json | 0.3.0 | `json` (strict read to nodes, build), `jsonl`, `geojson`. 0.1.0 only builds JSON. |
 | stats | 0.2.0 | Statistics of `[i64]` with fixed-point results: `total low high mean median variance stddev` (population variance; `opt` when empty). |
 | gui | 0.1.0 | Native windows for SPL23 programs with `init`, `view` and `update`: labels, buttons, inputs, lists, sliders, rows, grids. See `docs/GUI.md`. |
-| gpu | 0.1.0 | Graphics card canvases for `gui` windows (OpenGL 3.3): 2D shapes, GLSL shaders, 3D meshes, mouse and keys. See `docs/GPU.md`. |
+| gpu | 0.2.0 | Graphics card (OpenGL): lists computed by GLSL functions; canvases for `gui` windows with 2D shapes, shaders, 3D meshes, mouse and keys. See `docs/GPU.md`. |
 | cut | 0.1.0 | Slice text without traps: `sub drop before after before_last after_last between strip unquote only`. |
 | uni | 0.2.0 | Code points, UTF-8 bytes and text: `chr text codes enc dec`. |
 | bytes | 0.2.0 | `bytes` (integers, search, hex on `[i64]` bytes), `bits` (bit fields, CRC-32, Adler-32). |

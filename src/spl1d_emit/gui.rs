@@ -15,6 +15,11 @@ const SHARED:&str=include_str!("../gui_runtime/shared.rs");
 const WINDOWS:&str=include_str!("../gui_runtime/win.rs");
 const GTK:&str=include_str!("../gui_runtime/gtk.rs");
 
+/// The fixed runtime of `gl.map`, also in programs without a window.
+pub(super) fn graphics(output:&mut String){
+    let (map,call)=(include_str!("../gl_runtime/map.rs"),include_str!("../gl_runtime/entry.rs"));
+    write!(output,"#[allow(unsafe_code,dead_code)]\nmod spl_gl{{\n#[macro_use]\nmod dl{{\n{DL}}}\n{map}}}\n{call}").expect("string formatting");
+}
 pub(super) fn entry(output:&mut String,module:&CheckedModule,[init,view,update]:[usize;3]){
     let native=|system:&str,code:&str|format!("#[cfg({system})] #[allow(unsafe_code)]\nmod native{{use super::*;use super::dl::*;\n{code}{GL}{SHARED}}}\n");
     write!(output,"\nmod spl_gui{{\n{CORE}#[allow(unsafe_code)] #[macro_use]\nmod dl{{\n{DL}}}\n{}{}}}\n",native("windows",WINDOWS),native("unix",GTK)).expect("string formatting");
