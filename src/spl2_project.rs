@@ -235,6 +235,9 @@ pub struct Project {
     pub signatures:BTreeMap<String,Signature>,
     pub source_map:Vec<(usize,String)>,
     pub display_names:BTreeMap<String,String>,
+    /// Source parameter names by function symbol, in declaration order.
+    /// Checked parameters are renamed `p0`, `p1`, ...; AI views show these.
+    pub param_names:BTreeMap<String,Vec<String>>,
     pub root_name:String,
     pub records:Vec<RecordSchema>,
     pub record_ops:BTreeMap<String,RecordOp>,
@@ -283,6 +286,7 @@ impl Project{
             shift_cols(&mut f.body,copies*COPY_COL_STEP);f.span.col=settle(f.span.col)+copies*COPY_COL_STEP;
             rename_all(&mut f.body,&renamed);
             if let Some(shown)=self.display_names.get(name).cloned(){self.display_names.insert(f.name.clone(),shown);}
+            if let Some(ps)=self.param_names.get(name).cloned(){self.param_names.insert(f.name.clone(),ps);}
             self.ast.funcs.push(f);
         }
         let copy=renamed[&callee].clone();
@@ -332,6 +336,7 @@ impl Project{
                 for (p,t) in f.params.iter().zip(&targets){ match t{Some(t)=>{map.insert(p.clone(),t.clone());}None=>keep.push(p.clone())} }
                 f.params=keep;substitute_fns(&mut f.body,&map);
                 if let Some(shown)=self.display_names.get(&callee).cloned(){self.display_names.insert(name.clone(),shown);}
+                if let Some(ps)=self.param_names.get(&callee).cloned(){self.param_names.insert(name.clone(),ps);}
                 self.ast.funcs.push(f);made.insert(key,name.clone());name
             };
             for f in &mut self.ast.funcs{ if calls_param(&f.body,&f.params){continue} if replace_fn_call(&mut f.body,&callee,&targets,&copy){break} }
@@ -519,7 +524,7 @@ fn link(loader: &mut Loader<'_>) -> Result<Project, ProjectError> {
         }
     }
     let mut record_ops=BTreeMap::new();let mut adt_ops=BTreeMap::new();let mut text_ops=BTreeMap::new();let mut vec_ops=BTreeMap::new();let mut control_ops=BTreeMap::new();let mut float_ops=BTreeMap::new();let mut dict_ops=DictMap::new();
-    let mut funcs=Vec::new();let mut signatures=BTreeMap::new();let mut source_map=Vec::new();let mut display_names=BTreeMap::new();let mut offset=0;
+    let mut funcs=Vec::new();let mut signatures=BTreeMap::new();let mut source_map=Vec::new();let mut display_names=BTreeMap::new();let mut param_names=BTreeMap::new();let mut offset=0;
     for (index,unit) in loader.units.iter().enumerate(){
         let mut arities=HashMap::new();let mut external_names=BTreeMap::new();
         for (alias,&dest) in &unit.edges {
@@ -596,6 +601,7 @@ fn link(loader: &mut Loader<'_>) -> Result<Project, ProjectError> {
         for f in &mut module.funcs {
             let original=f.name.clone();f.name=symbol(index,&original);
             display_names.insert(f.name.clone(),format!("{}.{}",unit.source.name,original));
+            param_names.insert(f.name.clone(),f.params.clone());
             // Alpha-rename parameters to a namespace disjoint from all linked function symbols.
             // SPL23: root `main args bytes` keeps a marker the checker reads as raw input.
             let raw=spl23&&index==0&&original=="main";
@@ -605,5 +611,5 @@ fn link(loader: &mut Loader<'_>) -> Result<Project, ProjectError> {
         }
         funcs.extend(module.funcs);offset+=unit.source.lines;
     }
-    Ok(Project{ast:Module{funcs},signatures,source_map,display_names,root_name,records,record_ops,adt_ops,text_ops,vec_ops,control_ops,float_ops,dict_ops})
+    Ok(Project{ast:Module{funcs},signatures,source_map,display_names,param_names,root_name,records,record_ops,adt_ops,text_ops,vec_ops,control_ops,float_ops,dict_ops})
 }

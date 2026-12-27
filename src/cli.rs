@@ -77,6 +77,12 @@ fn run(args: Vec<OsString>) -> Result<String, Failure> {
     if let ["fmt", rest @ ..] = args.as_slice() {
         return crate::formatter::run(rest);
     }
+    // AI memory: `--ai-view` before any other argument adds trap cards to the
+    // programs this command builds. Without it nothing changes.
+    if let ["--ai-view",rest @ ..] = args.as_slice() {
+        crate::ai_view::enable();
+        return run(rest.iter().map(OsString::from).collect());
+    }
     if let ["--refine","project",rest @ ..] = args.as_slice() {
         return run_project_tool(rest,true);
     }
@@ -315,7 +321,7 @@ const SPL20_USAGE:&str="usage: spl --dialect spl20 check|deps|expand|compile ENT
 
 const SPL21_USAGE:&str="usage: spl --dialect spl21 check|deps|expand|compile ENTRY.s21 [-o OUT.exe|OUT.rs]\n       spl --dialect spl21 --version | --help\n";
 
-const SPL23_USAGE:&str="usage: spl [--refine] --dialect spl23 check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl --dialect spl23 --version | --help\n";
+const SPL23_USAGE:&str="usage: spl [--ai-view] [--refine] --dialect spl23 check|deps|expand|compile ENTRY.s23 [-o OUT.exe|OUT.rs]\n       spl [--refine] --dialect spl23 map ENTRY.s23\n       spl --dialect spl23 --version | --help\n";
 
 const SPL22_USAGE:&str="usage: spl [--refine] --dialect spl22 check|deps|expand|compile ENTRY.s22 [-o OUT.exe|OUT.rs]\n       spl --dialect spl22 --version | --help\n";
 
@@ -327,6 +333,7 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
         ["--help"]=>return Ok(usage.to_owned()),
         ["--version"]=>return Ok(if refined{format!("spl {} ({version}; refinement A+C+B)\n",env!("CARGO_PKG_VERSION"))}else{format!("spl {} ({version})\n",env!("CARGO_PKG_VERSION"))}),
         [command @ ("check"|"deps"|"expand"|"compile"), file]=>(*command,*file,None),
+        ["map", file] if dict_enabled||refined=>("map",*file,None),
         [command @ ("expand"|"compile"), file,"-o",out]=>(*command,*file,Some(*out)),
         _=>return Err(Failure::Refused(format!("bad usage\n{usage}"))),
     };
@@ -339,10 +346,12 @@ fn run_project(args:&[&str],records_enabled:bool,adt_enabled:bool,text_enabled:b
     let checked=if float_vec_enabled{check_current(&mut project,dialect)}else if float_enabled{spl1d_check::check_with_project_float(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops,&project.float_ops)}else if text_fields_enabled{spl1d_check::check_with_project_text_fields(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vector_payload_enabled{spl1d_check::check_with_project_vector_payload(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if host_enabled{spl1d_check::check_with_project_host(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if control_enabled{spl1d_check::check_with_project_control(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops,&project.control_ops)}else if vec_enabled{spl1d_check::check_with_project_vec(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops,&project.vec_ops)}else if text_enabled{spl1d_check::check_with_project_text(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops,&project.text_ops)}else if adt_enabled{spl1d_check::check_with_project_adt(&project.ast,&project.signatures,&project.record_ops,&project.records,&project.adt_ops)}else if records_enabled{spl1d_check::check_with_project(&project.ast,&project.signatures,&project.record_ops,&project.records)}else{spl1d_check::check_with_signatures(&project.ast,&project.signatures)}
         .map_err(|e|shown(project.diagnostic(e)))?;
     if command=="check" { return Ok(format!("{}\n",project.signature_line(&checked))) }
+    if command=="map" { return Ok(crate::ai_view::schema_map(&checked,&project.display_names,&project.param_names,&project.source_map,&project.root_name)) }
     if command=="compile" && !checked.has_main() && checked.window().is_none(){
         return Err(Failure::Rejected(format!("{dialect}: {file}:1:1: {}",if spl23{"compile requires root main, or init, view and update"}else if host_enabled{"compile requires root main"}else{"compile requires zero-argument root main"})))
     }
     let rust=if dict_enabled||refined{spl1d_emit::emit_project_moves(&checked,&project.source_map)}else if borrowed_calls_enabled{spl1d_emit::emit_project_borrowed_calls(&checked,&project.source_map)}else if fused_count_enabled{spl1d_emit::emit_project_fused_count(&checked,&project.source_map)}else if host_enabled{spl1d_emit::emit_project_host(&checked,&project.source_map)}else if borrowed_enabled{spl1d_emit::emit_project_borrowed(&checked,&project.source_map)}else if optimized_enabled{spl1d_emit::emit_project_optimized(&checked,&project.source_map)}else{spl1d_emit::emit_project(&checked,&project.source_map)};
+    let rust=if crate::ai_view::enabled()&&(dict_enabled||refined){crate::ai_view::instrument(&rust,&checked,&project.display_names,&project.param_names)}else{rust};
     let extension=if command=="expand"{"rs"}else{"exe"};
     let output=|out:&str|root.output(out,extension).map_err(Failure::Refused);
     let chosen=out.map(output).transpose()?;
