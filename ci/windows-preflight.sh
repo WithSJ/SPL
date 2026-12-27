@@ -15,7 +15,7 @@ gcc --version | head -1
 export CARGO_NET_OFFLINE=true
 cargo metadata --offline --locked --no-deps --format-version 1 >/dev/null
 # Plain cargo commands: the default target comes from .cargo/config.toml.
-cargo test --offline --locked
+SPL_TEST_WINDOW=1 cargo test --offline --locked
 cargo build --release --offline --locked
 spl="$root/target/$target/release/spl.exe"
 spm="$root/target/$target/release/spm.exe"
