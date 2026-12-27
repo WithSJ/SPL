@@ -2,6 +2,9 @@ name: Release
 # Builds the Linux, Windows and source archives for a tag and publishes them
 # as a GitHub pre-release, with RELEASE_NOTES.md as the text. Runs on a pushed
 # v* tag, or from the Actions tab (Release > Run workflow) with the tag name.
+# Run by hand with a tag that does not exist yet, it releases the commit it
+# ran on (the branch picked in the Actions tab, normally main) and the
+# release creates the tag there.
 on:
   push:
     tags: ['v*.*.*']
@@ -31,8 +34,15 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           export GIT_TERMINAL_PROMPT=0
           git init
-          git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"
-          git checkout --detach "refs/tags/$TAG"
+          if git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG:refs/tags/$TAG"; then
+            git checkout --detach "refs/tags/$TAG"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            # A new tag: release the commit this run is for; publishing makes the tag.
+            git -c credential.helper= fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+            git checkout --detach "$GITHUB_SHA"
+          else
+            exit 1
+          fi
       - name: Build and test
         shell: bash
         run: bash ci/linux-preflight.sh
@@ -52,7 +62,8 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" release-output/* --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" release-output/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then where=(--verify-tag); else where=(--target "$GITHUB_SHA"); fi
+            gh release create "$TAG" release-output/* --repo "$GITHUB_REPOSITORY" "${where[@]}" --prerelease \
               --title "SPL (Spell) $TAG" --notes-file RELEASE_NOTES.md
           fi
   windows:

@@ -61,7 +61,16 @@ fn replay(dir: &Path, events: &str, args: &[&str]) -> Ran {
     let mut run = Command::new(env!("CARGO_BIN_EXE_spl"));
     run.env_remove("SPL_GUI").env("PATH", "").current_dir(dir).args(["run", "app.s23"]).args(&args);
     assert_eq!(common::run(&mut run), ran, "interpreted replay of {events:?}");
-    if has_window() { assert_eq!(app(dir, true, &args), ran, "window replay of {events:?}"); }
+    if has_window() {
+        let shown = app(dir, true, &args);
+        // A CI machine can have a desktop but no OpenGL for canvases. Only
+        // SPL_TEST_WINDOW=1 makes that a failure; elsewhere the replay is skipped.
+        if shown.stderr == "gui: Windows cannot start OpenGL\n" && std::env::var_os("SPL_TEST_WINDOW").is_none() {
+            eprintln!("window replay skipped: no OpenGL here");
+        } else {
+            assert_eq!(shown, ran, "window replay of {events:?}");
+        }
+    }
     ran
 }
 
